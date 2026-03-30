@@ -827,7 +827,7 @@ manager 基于裁决收口
 当前建议外层 Workflow 只负责：
 
 1. 选择当前 step
-2. 根据 topology 中的依赖关系，调用 `prepare_step_context()` 从 `upstream_results` 中提取当前 step 可见的上游结果包集合（局部变量 `latest_upstream_results`）
+2. 根据 topology 中的依赖关系，从 `upstream_results` 中提取当前 step 可见的上游结果包集合（即 `latest_upstream_results`）
 3. 调用当前 step 的执行单元
 4. 接收当前 step 的结果包
 5. 更新 `LangGraph` graph state
@@ -965,22 +965,13 @@ def merge_upstream_results(
 
 LangGraph 的 `StateGraph` 中所有节点共享同一份 state，不存在"节点只看到自己上游 state 子集"的机制。因此 `latest_upstream_results` 需要在每个 step 执行前，由 Workflow 调度层根据 topology 依赖关系从 `upstream_results` 中提取可见子集：
 
-```python
-def prepare_step_context(state: WorkflowState, current_step_id: str) -> dict[str, DepartmentResultPackage]:
-    """从 upstream_results 中提取当前 step 的直接上游，返回为局部变量供 Department 使用"""
-    topology = state["topology"]
-    direct_upstream_ids = topology["dependencies"][current_step_id]
+**提取规则**：
+1. 根据 `topology.dependencies[current_step_id]` 确定直接上游 step 列表
+2. 从 `upstream_results` 中取每个上游 step 的最新结果包（`[-1]`）
+3. 组装为 `dict[str, DepartmentResultPackage]`，作为 Department 的输入
 
-    return {
-        step_id: state["upstream_results"][step_id][-1]  # 取最新版本
-        for step_id in direct_upstream_ids
-        if step_id in state["upstream_results"]
-    }
-```
-
-> **并行安全说明**：`prepare_step_context()` 返回计算结果作为局部变量传入 Department 执行函数，
-> 不直接覆写 graph state 中的 `latest_upstream_results`。这样在并行分支中不存在竞态。
-> `latest_upstream_results` 字段可从 `WorkflowState` 中移除，改为 Department 执行函数的入参。
+> **并行安全说明**：`latest_upstream_results` 由调度层计算后作为局部变量传入 Department，
+> 不写入 graph state，在并行分支中不存在竞态。
 
 这不是可见性控制机制，而是上下文注入选择器。state 本身仍然全局可见，但每个 step 的 prompt 只注入计算出的上游结果内容（包含 `final_result` + `data_attachments`）。
 
@@ -991,7 +982,7 @@ def prepare_step_context(state: WorkflowState, current_step_id: str) -> dict[str
 
 > `state["run"]["user_input"]`
 
-`prepare_step_context()` 在检测到无上游依赖时，应将 `user_input` 作为输入注入到 Department 的执行上下文中。
+调度层在检测到无上游依赖时，应将 `user_input` 作为输入注入到 Department 的执行上下文中。
 
 `user_input` 由 Workflow 启动 API 的调用方传入，写入 `RunInfo` 后不可变：
 
@@ -1096,8 +1087,8 @@ class WorkflowState(TypedDict, total=False):
     topology: TopologyInfo
 
     # === 上游结果流转 ===
-    # 注意：latest_upstream_results 建议从 graph state 移除，
-    # 改为 prepare_step_context() 的返回值（局部变量），避免并行竞态。
+    # 注意：latest_upstream_results 不在 graph state 中，
+    # 由调度层计算后作为局部变量传入 Department。
     # 见 9.4E 节并行安全说明。
 
     upstream_results: Annotated[
@@ -1116,7 +1107,7 @@ class WorkflowState(TypedDict, total=False):
 
 当前建议重点说明：
 
-- `latest_upstream_results` **不存在于 graph state 中**，它是 `prepare_step_context()` 的返回值（局部变量），见 9.4E 节
+- `latest_upstream_results` **不存在于 graph state 中**，它由调度层根据 topology 计算得出（局部变量），见 9.4E 节
 - `upstream_results` 和 `step_runtime` 使用 reducer 支持并行分支合并
 - **`department_runs` 从 graph state 中移除**，Department 内部运行状态只写入数据库的 `step_runs` 表，不污染 graph state。这样 graph state 只承载流转必要的信息，Department 内部细节通过可观测性系统事后查询
 - **`artifacts` 从 graph state 中移除**，Department 内部中间产物（看板内容、辩论日志等）只写入数据库，不膨胀 graph state
@@ -1147,7 +1138,7 @@ class WorkflowState(TypedDict, total=False):
 
 > `latest_upstream_results` 不再是 graph state 的字段。
 
-它是 `prepare_step_context()` 的返回值（局部变量），在每个 step 执行前由调度层根据 `topology.dependencies` 从 `upstream_results` 中计算得出（见 9.4E 节），作为 Department 执行函数的入参传入。
+它由调度层在每个 step 执行前根据 `topology.dependencies` 从 `upstream_results` 中计算得出（见 9.4E 节），作为 Department 的输入传入。
 
 这样做的原因：
 - 避免在并行分支中对 graph state 产生竞态覆写
@@ -1167,7 +1158,7 @@ class WorkflowState(TypedDict, total=False):
 - 常规场景下每个 step 只有一个结果包
 - `retry_department` 重试场景下会追加新版本的结果包
 
-`prepare_step_context()` 始终取 `[-1]`（最新版本）写入 `latest_upstream_results`。
+调度层始终取 `[-1]`（最新版本）作为 `latest_upstream_results`。
 
 它不是默认输入，而是历史追溯来源。
 
@@ -1218,11 +1209,11 @@ class WorkflowState(TypedDict, total=False):
 
 当前建议：
 
-> `latest_upstream_results` 是 `prepare_step_context()` 的返回值，保存当前 step 要消费的上游最新结果包集合。
+> `latest_upstream_results` 保存当前 step 要消费的上游最新结果包集合。
 
 如果某一步有多个上游，就在这里同时保存多个上游的最新结果包。
 
-这里的范围由 Workflow 调度层在 step 执行前根据 `topology.dependencies` 计算（见 9.4E 节），结果作为 Department 执行函数的入参传入。
+这里的范围由 Workflow 调度层在 step 执行前根据 `topology.dependencies` 计算（见 9.4E 节），作为 Department 的输入传入。
 
 ### 12.3 upstream_results
 
@@ -1253,7 +1244,7 @@ class WorkflowState(TypedDict, total=False):
 
 ### 13.1 默认消费
 
-下游 Department 默认消费 `prepare_step_context()` 返回的上游结果包集合（即 `latest_upstream_results` 局部变量）。
+下游 Department 默认消费 `latest_upstream_results`（当前 step 可见的上游最新结果包集合）。
 
 这是默认输入。
 
@@ -1266,7 +1257,7 @@ class WorkflowState(TypedDict, total=False):
 
 当前版本的消费模型极简：
 
-> 下游 Agent 只通过 `prepare_step_context()` 返回的上游结果包消费上游输出。
+> 下游 Agent 只通过 `latest_upstream_results` 消费上游输出。
 > 每个结果包包含 `final_result`（分析结论）+ `data_attachments`（原始数据）。
 > 不提供额外的补读工具。
 
@@ -1286,7 +1277,7 @@ class WorkflowState(TypedDict, total=False):
 
 当前只保留一个最小约定：
 
-> 默认读取 `prepare_step_context()` 返回的上游结果（`latest_upstream_results` 局部变量，包含 `final_result` + `data_attachments`）
+> 默认读取 `latest_upstream_results`（包含 `final_result` + `data_attachments`）
 
 然后按当前 actor 身份，把输入整理成执行所需材料，例如：
 
@@ -1458,7 +1449,7 @@ Workflow 启动，快照运行时配置
   ↓
 Workflow 按 DAG 依赖执行 step
   ↓
-prepare_step: 根据 topology 计算 latest_upstream_results
+prepare_step: 根据 topology 提取 latest_upstream_results
   ↓
 如果 step 是 Agent，则走单人 Department 简化路径
 如果 step 是 Department，则走标准路径
@@ -2050,7 +2041,7 @@ Department 内部复杂度被封装，对外通过 `final_result` + 可选 `data
 7. `data_attachments` 作为可选的结构化数据附件独立传递，由系统从工具调用返回中自动收集
 8. `latest_upstream_results` 由 Workflow 调度层在 step 执行前根据 topology 计算注入，不是 LangGraph 原生可见性过滤
 9. `upstream_results` 保存完整的上游历史结果包池，使用 reducer 支持并行合并
-10. 下游 Agent 只通过 `prepare_step_context()` 返回的 `latest_upstream_results`（局部变量）消费上游输出，当前版本不提供额外补读工具
+10. 下游 Agent 只通过 `latest_upstream_results` 消费上游输出，当前版本不提供额外补读工具
 11. 第一个 step（无上游依赖）的输入来源是 `state["run"]["user_input"]`
 12. Workflow 最终输出为 DAG 终端节点的结果包集合
 13. 错误处理分五层，Department 失败策略按 step 可配置，失败 step 在下游以占位结果包表示
