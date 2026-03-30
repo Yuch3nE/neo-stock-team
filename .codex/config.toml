@@ -1,0 +1,35 @@
+# [mcp_servers.code-index]
+# type = "stdio"
+# command = "uvx"
+# args = ["code-index-mcp", "--project-path", "/data/lyc/development/stock_park"]
+
+# [mcp_servers.context7]
+# url = "https://mcp.context7.com/mcp"
+# http_headers = { "CONTEXT7_API_KEY" = "ctx7sk-22c05d7d-6b18-46ec-a6c2-6810611353db" }
+
+[mcp_servers.context7]
+args = ["-y", "@upstash/context7-mcp", "--api-key", "ctx7sk-22c05d7d-6b18-46ec-a6c2-6810611353db"]
+command = "npx"
+
+[mcp_servers.serena]
+command = "uvx"
+args = ["--from", 
+        "git+https://github.com/oraios/serena", 
+        "serena", "start-mcp-server", 
+        "--context", 
+        "codex", 
+        "--project",
+        "/data/lyc/development/stock_park/",
+        "--mode",
+        "planning",
+        "--mode",
+        "editing",
+        "--mode",
+        "interactive",
+        "--mode",
+        "onboarding"]
+startup_timeout_sec = 1800
+
+[mcp_servers.exa]
+url = "https://mcp.exa.ai/mcp?exaApiKey=ecdc0ae6-81e6-4df8-ba3c-f997afb808ef&tools=web_search_exa,web_search_advanced_exa,get_code_context_exa,crawling_exa,company_research_exa,people_search_exa,deep_researcher_start,deep_researcher_check,deep_search_exa"
+
