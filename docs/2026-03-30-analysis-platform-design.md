@@ -1252,6 +1252,95 @@ class WorkflowState(TypedDict, total=False):
 
 这一步只是节点执行前的输入整理，不应继续扩展成新的中间框架层。
 
+### 14.1 Agent 迭代过程中的上下文压缩
+
+在 Department 内部协作中，Agent 的消息上下文可能因为以下原因不断膨胀：
+
+- 多轮协作（如 roundtable 多轮发言、debate 多轮攻防）
+- 工具调用返回大量结构化数据
+- 多个成员的历史输出被注入当前 Agent 的上下文
+
+当累积的消息 token 数接近模型上下文窗口时，需要自动压缩。
+
+#### 触发条件
+
+> 当 Agent 单次 LLM 调用的输入消息 token 数超过配置阈值时，自动触发上下文压缩。
+
+具体阈值建议：
+
+- `max_tokens_before_summary`：触发压缩的阈值（建议为模型上下文窗口的 70%）
+- `max_tokens`：压缩后保留的最大 token 数（建议为模型上下文窗口的 50%）
+- `max_summary_tokens`：摘要本身的最大 token 数（建议 512）
+
+#### 压缩策略
+
+采用 **滚动摘要**（Running Summary）策略：
+
+1. 将超出阈值的旧消息用 LLM 压缩为一条摘要消息
+2. 保留最近的消息不动
+3. 后续如果再次超出阈值，基于已有摘要增量更新，不重复处理历史消息
+
+压缩后的消息序列结构为：
+
+```text
+[system_message] + [summary_message] + [recent_messages]
+```
+
+#### 推荐实现方式
+
+优先使用 `langmem` 的 Short Term Memory 能力：
+
+- **函数式调用**：`langmem.short_term.summarize_messages()` — 适合第一阶段 Department 内部纯 Python 编排，在每次 LLM 调用前检查并压缩
+- **图节点方式**：`langmem.short_term.SummarizationNode` — 适合第二阶段 Department 内部迁移为 LangGraph 子图后，作为 LLM 调用前的固定节点
+
+第一阶段的典型用法：
+
+```python
+from langmem.short_term import summarize_messages, RunningSummary
+
+def invoke_agent_with_compression(
+    messages: list,
+    running_summary: RunningSummary | None,
+    model,
+    max_tokens: int,
+) -> tuple[AIMessage, RunningSummary | None]:
+    """在 Agent LLM 调用前自动压缩上下文"""
+    result = summarize_messages(
+        messages,
+        running_summary=running_summary,
+        model=model.bind(max_tokens=512),  # 摘要模型限制输出长度
+        max_tokens=max_tokens,
+        max_tokens_before_summary=int(max_tokens * 1.4),
+        max_summary_tokens=512,
+    )
+    response = model.invoke(result.messages)
+    return response, result.running_summary
+```
+
+#### 压缩的适用范围
+
+| 场景 | 是否启用压缩 | 说明 |
+|------|-------------|------|
+| Department 内部多轮协作 | 是 | 轮次累积可能超窗口 |
+| Agent 内部多轮工具调用（ReAct） | 是 | 工具返回数据可能很大 |
+| manager 收口 | 视情况 | 如果成员输出很多，收口 prompt 也可能超窗口 |
+| 单人 Department 单次执行 | 否 | 只有一次 LLM 调用，不存在累积 |
+
+#### data_attachments 与压缩的交互
+
+`data_attachments` 不参与消息压缩流程。它们在 prompt 注入时作为独立的结构化数据块，不混入消息历史。这意味着：
+
+- 压缩只处理消息序列（`messages`），不处理 `data_attachments`
+- `data_attachments` 的大小由 6.3 节的 token 上限独立控制
+- Agent 的实际可用上下文 = 模型上下文窗口 - `data_attachments` token 数 - 系统提示 token 数
+
+因此 `max_tokens_before_summary` 的配置需要考虑 `data_attachments` 的预留空间。
+
+#### 阶段实现
+
+- **第一阶段**：在 Department 内部的 Python 编排中，使用 `summarize_messages()` 函数，`RunningSummary` 作为 Department 内部的局部状态维护
+- **第二阶段**：迁移为 `SummarizationNode`，`RunningSummary` 存入 LangGraph 子图 state 的 `context` 字段，获得 checkpoint 恢复能力
+
 ---
 
 ## 15. 当前推荐的整体执行链
