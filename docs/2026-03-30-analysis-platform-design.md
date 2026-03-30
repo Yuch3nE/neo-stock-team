@@ -359,6 +359,22 @@ manager 收口
 - 不强调显式讨论
 - 最像线性流水线
 
+#### 4.1.1 Sequential 模式的上下文注入策略
+
+每个成员执行时，prompt 中注入的上下文包括：
+
+1. **Department objective**（任务目标，所有成员共享）
+2. **上游结果**（`latest_upstream_results` 中的 `final_result` + `data_attachments`，仅第一个成员注入）
+3. **前序成员输出**：采用**累积注入**——成员 C 可以看到成员 A 和成员 B 的全部输出，而非只看成员 B
+
+选择累积注入的原因：
+- sequential 模式中每个成员分析角度不同（如基本面、技术面、宏观面），后续成员需要综合前序分析
+- 如果只注入上一个成员的输出，则信息传递链可能丢失早期分析的细节
+- 上下文过长时，通过 14.1 节描述的上下文压缩机制（langmem short_term）自动处理
+
+> 上游结果只在第一个成员执行时注入 prompt。后续成员通过前序成员的输出间接获取上游信息，
+> 避免重复注入导致 prompt 膨胀。
+
 ### 4.2 board_collaboration
 
 运行流程：
@@ -1933,7 +1949,42 @@ steps:
     on_failure: fail_workflow       # 风控是必须步骤
 ```
 
-### 17.6 关键设计决策
+### 17.6 错误级联链
+
+五层错误处理之间的传播路径：
+
+```text
+LLM 调用失败
+  → 重试 3 次（exponential_backoff）
+  → 耗尽 → mark_agent_failed
+        ↓
+工具调用失败
+  → 重试 2 次（fixed_interval）
+  → 耗尽 → return_tool_unavailable → LLM 收到提示，可换工具或跳过
+  → 如果 LLM 后续调用也失败 → mark_agent_failed
+        ↓
+Agent 标记 failed
+  → 框架在 Agent 执行上下文中记录失败状态
+  → Department 协作继续推进到下一个成员（sequential）或继续攻防（debate）
+  → Manager 收口时，prompt 中自动注入成员失败信息：
+    "[成员 X 执行失败，未产出分析结果]"
+  → Manager 基于现有信息决定能否完成收口
+  → 如果 Manager 自身也失败 → Department 标记 failed
+        ↓
+Department 标记 failed
+  → 查询 step 配置的 on_failure 策略
+  → fail_workflow：Workflow 终止
+  → skip_and_continue：下游收到占位结果包
+  → retry_department（二阶）：checkpoint 回滚重试
+```
+
+关键规则：
+- **Agent 失败不自动终止 Department**：交给 Manager 决定（Manager 可能基于其他成员的结果完成收口）
+- **工具失败不自动终止 Agent**：LLM 收到"工具不可用"提示后可自行调整策略
+- **Department 失败的影响范围由 Workflow 配置决定**：不同 step 可配置不同策略
+- **Manager 失败 = Department 失败**：Manager 是收口的唯一出口，Manager 失败意味着 Department 无法生成 `final_result`
+
+### 17.7 关键设计决策
 
 - 不做自动重试循环（避免陷入无限重试）
 - Agent 级失败由 manager 兜底处理（manager 在收口时能看到哪些成员失败了）
