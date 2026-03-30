@@ -220,6 +220,64 @@ departments:
 - 输出以 `data_attachments` 形式传递，保持原始数据结构
 - 下游分析 Department 的 prompt 模板中可显式引用 `data_attachments`
 
+#### 3.2.1 数据预取 Agent
+
+在数据研究 Department 之前，建议配置一个**数据预取 Agent** 作为 DAG 的首个 step：
+
+```yaml
+agents:
+  - id: data_prefetch_agent
+    name: 数据预取助手
+    system_prompt: |
+      你是数据预取助手。根据用户的研究标的，依次调用以下工具获取基础数据：
+      1. get_market_overview — 大盘整体数据
+      2. get_stock_history — 标的近 90 天历史数据
+      3. get_realtime_quote — 标的当日行情
+      4. get_stock_basic_info — 标的基本信息（公司概况、财务摘要）
+      请逐一调用所有工具，确保全部获取。
+    tools:
+      - get_market_overview
+      - get_stock_history
+      - get_realtime_quote
+      - get_stock_basic_info
+```
+
+设计要点：
+
+- **预取 Agent 走单人 Department 简化路径**（直接输出 → `final_result` + `data_attachments`）
+- **LLM 自动从 user_input 解析参数**（如"分析 000001" → `symbol="000001"`），无需硬编码参数传递
+- **工具返回的结构化数据自动收集为 `data_attachments`**，通过 `latest_upstream_results` 自然流转给下游
+- **prompt 极简**，一次 function calling 调用即可完成，token 消耗低
+- **基础数据确定性高**：预取 Agent 确保必需数据一定获取到；数据研究 Department 的成员 Agent 可以根据分析需要自主调用工具补充额外数据
+
+对应的 Workflow 配置：
+
+```yaml
+steps:
+  - id: data_prefetch
+    uses: data_prefetch_agent         # 单人 step，固定工具集，确保基础数据
+
+  - id: data_research
+    uses: data_research_dept          # 下游消费 data_prefetch 的 data_attachments
+    depends_on: [data_prefetch]       # 成员 Agent 可额外补充数据
+
+  - id: research
+    uses: research_dept
+    depends_on: [data_research]
+
+  - id: debate
+    uses: debate_dept
+    depends_on: [research]
+
+  - id: risk
+    uses: risk_dept
+    depends_on: [debate]
+```
+
+这样数据来源自然分为两层：
+1. **预取层**（data_prefetch_agent）：确定性数据，系统确保获取，执行快
+2. **补充层**（data_research_dept 成员）：灵活数据，Agent 自主决策，按需补充
+
 ### 3.3 Workflow
 
 `Workflow` 表达的是：
@@ -280,17 +338,24 @@ Agent 执行
 
 ```yaml
 steps:
+  - id: data_prefetch
+    uses: data_prefetch_agent
+
   - id: data_research
     uses: data_research_dept
+    depends_on: [data_prefetch]
 
   - id: research
     uses: research_dept
+    depends_on: [data_research]
 
   - id: debate
     uses: debate_dept
+    depends_on: [research]
 
   - id: risk
     uses: risk_dept
+    depends_on: [debate]
 ```
 
 ---
