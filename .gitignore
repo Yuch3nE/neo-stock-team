@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+.venv/
+.env
+.env.*
+pip-wheel-metadata/
+htmlcov/
+.tox/
+.pytest_cache/
+.pytype/
+cover/
+coverage.xml
+*.cover
+*.py,cover
+.cache
+nosetests.xml
+coverage-report/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# IDE
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# macOS
+.DS_Store
+
+# Logs
+logs/
+*.log
+
+# Build
+*.o
+*.a
+*.so
+
+# Misc
+*.swp
+*.swo
+*~
+
+# Local environment
+*.local
+
+# Ignore Python Bytecode
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
+
