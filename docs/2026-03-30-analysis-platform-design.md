@@ -1341,6 +1341,64 @@ def invoke_agent_with_compression(
 - **第一阶段**：在 Department 内部的 Python 编排中，使用 `summarize_messages()` 函数，`RunningSummary` 作为 Department 内部的局部状态维护
 - **第二阶段**：迁移为 `SummarizationNode`，`RunningSummary` 存入 LangGraph 子图 state 的 `context` 字段，获得 checkpoint 恢复能力
 
+### 14.2 langmem 能力规划
+
+当前系统选择 `langmem` 作为 Agent 记忆能力的基础库。`langmem` 提供四类记忆能力，
+本节规划各能力在 Neo Stock Team 中的适用场景和引入阶段。
+
+#### 能力总览
+
+| langmem 能力 | 说明 | 系统中的场景 | 引入阶段 |
+|:---|:---|:---|:---|
+| Short Term Memory | 消息超窗口时自动摘要压缩 | Department 多轮协作、Agent 多轮工具调用 | **第一阶段（已采纳，见 14.1）** |
+| Semantic Memory (Collection) | 按条目存储/检索事实知识，支持语义搜索 | Agent 跨 Workflow 复用分析知识 | **第二阶段** |
+| Episodic Memory | 保存成功交互作为 few-shot 示例 | 辩论攻防模式积累、有效分析路径复用 | **第三阶段** |
+| Procedural Memory (Prompt Optimization) | 基于反馈自动优化 Agent 的 system prompt | Agent prompt 持续优化 | **远期（依赖反馈闭环）** |
+
+#### 第二阶段：Semantic Memory Collection
+
+最直接的场景是 Agent 跨 Workflow 复用分析知识。
+
+```text
+首次分析贵州茅台：
+  → 基本面研究员发现 "Q3 营收同比增长 15%，毛利率 92%"
+  → Workflow 完成后，后台异步提取关键发现为 semantic memory
+  → 存入 LangGraph Store，namespace=("agent_knowledge", "{agent_id}")
+
+再次分析贵州茅台：
+  → 研究员执行前搜索历史知识
+  → 找到上次分析的关键发现，作为已知背景注入 prompt
+  → 聚焦增量变化，避免重复搜集已知数据
+```
+
+实现方式建议：
+
+- 提取时机：Workflow 完成后异步提取（Background Memory Formation），不影响运行时延迟
+- 存储：使用 `LangGraph Store`（`AsyncPostgresStore`），与 LangGraph 原生集成
+- 检索：Agent 执行前通过 `create_search_memory_tool` 或直接调用 `store.search()` 查询相关记忆
+- 命名空间：`("agent_knowledge", "{agent_id}")` — 按 Agent 隔离知识
+
+#### 第三阶段：Episodic Memory
+
+场景：把成功的分析 Workflow 浓缩为 few-shot 示例。
+
+```text
+辩论部门执行 50 次后：
+  → 自动提取"最有效的正反方论证结构"
+  → 作为 episodic memory 注入后续辩论的 prompt
+  → 辩论质量随运行次数提升
+```
+
+前提条件：
+
+- 系统已有足够的历史运行数据（建议至少 30 次以上的 Workflow 运行）
+- 已建立"分析质量"的评估标准（用户评分、结论准确率等）
+
+#### 明确不引入的能力
+
+- **Semantic Memory Profile**：用户偏好（投资风格、行业偏好、风险偏好）直接用 Agent/Workflow 配置字段表达更直接，不需要引入额外记忆机制
+- **Procedural Memory (Prompt Optimization)**：自动优化 prompt 依赖明确的"好/坏"反馈信号，当前系统没有这个反馈闭环，远期再考虑
+
 ---
 
 ## 15. 当前推荐的整体执行链
