@@ -718,6 +718,31 @@ class DepartmentResultPackage(TypedDict):
 2. 系统在 Agent 执行完毕后，从工具调用记录中提取标记为结构化数据的返回值
 3. 这些数据被自动组装为 `DataAttachment` 列表
 
+#### 7.2.1 工具标记协议
+
+系统如何判断哪些工具返回值应收集为 `data_attachments`？采用**工具注册时声明**的方式：
+
+```python
+@tool(data_attachment=True, attachment_type="table", attachment_title="查询结果")
+def query_stock_data(symbol: str, period: str) -> dict:
+    """查询股票数据"""
+    ...
+```
+
+标记规则：
+
+- 工具在定义时通过 `data_attachment=True` 声明其返回值应作为数据附件收集
+- `attachment_type` 对应 `DataAttachment.type`，可选值：`"table" | "text" | "list" | "json"`
+- `attachment_title` 对应 `DataAttachment.title`，支持模板变量（如 `"{symbol} 行情数据"`）
+- 未标记 `data_attachment=True` 的工具返回值不会被收集
+
+收集时机：
+
+- 系统在 Department 执行完成后（manager 收口之后），遍历该 Department 内所有 Agent 的工具调用记录
+- 筛选 `data_attachment=True` 的工具调用，提取其返回值
+- 按调用顺序组装为 `DataAttachment` 列表
+- 如果同一工具被多次调用，每次调用分别生成一个 `DataAttachment`
+
 也就是说，收集 `data_attachments` 的责任在系统侧（Department 执行框架），而非 LLM 或 Agent 自身。Agent 只需要正常调用工具，系统负责从工具返回中提取数据附件。
 
 这样做的好处是原始数据不经过 LLM "加工"，保持数据准确性。
@@ -802,7 +827,7 @@ manager 基于裁决收口
 当前建议外层 Workflow 只负责：
 
 1. 选择当前 step
-2. 根据 topology 中的依赖关系，从 `upstream_results` 中提取当前 step 可见的上游结果包集合，写入 `latest_upstream_results`
+2. 根据 topology 中的依赖关系，调用 `prepare_step_context()` 从 `upstream_results` 中提取当前 step 可见的上游结果包集合（局部变量 `latest_upstream_results`）
 3. 调用当前 step 的执行单元
 4. 接收当前 step 的结果包
 5. 更新 `LangGraph` graph state
@@ -968,6 +993,24 @@ def prepare_step_context(state: WorkflowState, current_step_id: str) -> dict[str
 
 `prepare_step_context()` 在检测到无上游依赖时，应将 `user_input` 作为输入注入到 Department 的执行上下文中。
 
+`user_input` 由 Workflow 启动 API 的调用方传入，写入 `RunInfo` 后不可变：
+
+```python
+# Workflow 启动入口（伪代码）
+def start_workflow(workflow_id: str, user_input: str) -> str:
+    """启动 Workflow 运行，返回 run_id"""
+    run_info = RunInfo(
+        workflow_id=workflow_id,
+        status="running",
+        user_input=user_input,
+        config_snapshot_hash=snapshot_config(workflow_id),
+    )
+    thread_id = f"{workflow_id}_{generate_run_id()}"
+    graph.invoke({"run": run_info, "topology": load_topology(workflow_id)},
+                 config={"configurable": {"thread_id": thread_id}})
+    return thread_id
+```
+
 #### G. Workflow 最终输出
 
 当前版本明确：
@@ -975,6 +1018,13 @@ def prepare_step_context(state: WorkflowState, current_step_id: str) -> dict[str
 > Workflow 的最终输出就是 DAG 中最后一个完成的 step 的结果包（`DepartmentResultPackage`）。
 
 如果 DAG 有多个终端节点（无下游的 step），则 Workflow 最终输出为所有终端节点的结果包集合。
+
+> **多终端节点处理**：当存在多个终端节点时（例如并行分支各自输出），系统按 step_id 字典序排列所有终端结果包，
+> 将第一个终端节点的 `final_result` 作为 Workflow 的主输出呈现，其余作为补充附件。
+> 如果用户希望所有终端结果合并为一份文档，应在 DAG 末尾配置一个汇聚的"报告 Department"。
+
+> **配置校验建议**：Workflow 配置保存时，如果 DAG 存在多个终端节点且未显式配置汇聚 step，
+> 系统应给出警告提示（不阻断），引导用户确认是否需要添加汇总 Department。
 
 Workflow 不额外做一次汇总 LLM 调用。如果用户需要跨 Department 的总结报告，应在 Workflow 末尾显式配置一个"报告 Department"来完成。
 
@@ -1066,7 +1116,7 @@ class WorkflowState(TypedDict, total=False):
 
 当前建议重点说明：
 
-- `latest_upstream_results` 不使用 reducer，它在每个 step 执行前由调度层主动计算覆写
+- `latest_upstream_results` **不存在于 graph state 中**，它是 `prepare_step_context()` 的返回值（局部变量），见 9.4E 节
 - `upstream_results` 和 `step_runtime` 使用 reducer 支持并行分支合并
 - **`department_runs` 从 graph state 中移除**，Department 内部运行状态只写入数据库的 `step_runs` 表，不污染 graph state。这样 graph state 只承载流转必要的信息，Department 内部细节通过可观测性系统事后查询
 - **`artifacts` 从 graph state 中移除**，Department 内部中间产物（看板内容、辩论日志等）只写入数据库，不膨胀 graph state
@@ -1093,15 +1143,17 @@ class WorkflowState(TypedDict, total=False):
 
 由调度层在 Workflow 启动时根据用户配置的 steps 和 dependencies 初始化。
 
-### 11.3 latest_upstream_results
+### 11.3 latest_upstream_results（已从 graph state 移除）
 
-表示：
+> `latest_upstream_results` 不再是 graph state 的字段。
 
-> 当前 step 要消费的上游最新结果包集合。
+它是 `prepare_step_context()` 的返回值（局部变量），在每个 step 执行前由调度层根据 `topology.dependencies` 从 `upstream_results` 中计算得出（见 9.4E 节），作为 Department 执行函数的入参传入。
 
-由 Workflow 调度层在每个 step 执行前根据 `topology.dependencies` 从 `upstream_results` 中提取（见 9.4E 节）。
+这样做的原因：
+- 避免在并行分支中对 graph state 产生竞态覆写
+- graph state 只保留流转必要的累积数据（`upstream_results`），不保留临时计算值
 
-这部分是当前 step 的默认主流转入口。
+下游 Department 的消费入口是这个局部变量，不是 graph state 的字段。
 
 ### 11.4 upstream_results
 
@@ -1162,17 +1214,15 @@ class WorkflowState(TypedDict, total=False):
 
 > 这些内容不应在 `WorkflowState` 中分散存放，而应作为同一次 Department 执行的一个统一结果包绑定保存。
 
-### 12.2 latest_upstream_results
+### 12.2 latest_upstream_results（局部变量，非 graph state 字段）
 
 当前建议：
 
-> `latest_upstream_results` 保存当前 step 要消费的上游最新结果包集合。
+> `latest_upstream_results` 是 `prepare_step_context()` 的返回值，保存当前 step 要消费的上游最新结果包集合。
 
 如果某一步有多个上游，就在这里同时保存多个上游的最新结果包。
 
-这里的范围由 Workflow 调度层在 step 执行前根据 `topology.dependencies` 计算（见 9.4E 节）。
-
-下游默认读取的是这个结果包集合。
+这里的范围由 Workflow 调度层在 step 执行前根据 `topology.dependencies` 计算（见 9.4E 节），结果作为 Department 执行函数的入参传入。
 
 ### 12.3 upstream_results
 
@@ -1203,11 +1253,7 @@ class WorkflowState(TypedDict, total=False):
 
 ### 13.1 默认消费
 
-下游 Department 默认先读：
-
-- `latest_upstream_results`
-
-也就是当前 step 可见上游的最新结果包。
+下游 Department 默认消费 `prepare_step_context()` 返回的上游结果包集合（即 `latest_upstream_results` 局部变量）。
 
 这是默认输入。
 
@@ -1220,7 +1266,7 @@ class WorkflowState(TypedDict, total=False):
 
 当前版本的消费模型极简：
 
-> 下游 Agent 只通过 `latest_upstream_results` 消费上游输出。
+> 下游 Agent 只通过 `prepare_step_context()` 返回的上游结果包消费上游输出。
 > 每个结果包包含 `final_result`（分析结论）+ `data_attachments`（原始数据）。
 > 不提供额外的补读工具。
 
@@ -1240,7 +1286,7 @@ class WorkflowState(TypedDict, total=False):
 
 当前只保留一个最小约定：
 
-> 默认读取 `latest_upstream_results`（包含 `final_result` + `data_attachments`）
+> 默认读取 `prepare_step_context()` 返回的上游结果（`latest_upstream_results` 局部变量，包含 `final_result` + `data_attachments`）
 
 然后按当前 actor 身份，把输入整理成执行所需材料，例如：
 
@@ -2004,7 +2050,7 @@ Department 内部复杂度被封装，对外通过 `final_result` + 可选 `data
 7. `data_attachments` 作为可选的结构化数据附件独立传递，由系统从工具调用返回中自动收集
 8. `latest_upstream_results` 由 Workflow 调度层在 step 执行前根据 topology 计算注入，不是 LangGraph 原生可见性过滤
 9. `upstream_results` 保存完整的上游历史结果包池，使用 reducer 支持并行合并
-10. 下游 Agent 只通过 `latest_upstream_results` 消费上游输出，当前版本不提供额外补读工具
+10. 下游 Agent 只通过 `prepare_step_context()` 返回的 `latest_upstream_results`（局部变量）消费上游输出，当前版本不提供额外补读工具
 11. 第一个 step（无上游依赖）的输入来源是 `state["run"]["user_input"]`
 12. Workflow 最终输出为 DAG 终端节点的结果包集合
 13. 错误处理分五层，Department 失败策略按 step 可配置，失败 step 在下游以占位结果包表示
