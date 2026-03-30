@@ -718,30 +718,7 @@ class DepartmentResultPackage(TypedDict):
 2. 系统在 Agent 执行完毕后，从工具调用记录中提取标记为结构化数据的返回值
 3. 这些数据被自动组装为 `DataAttachment` 列表
 
-#### 7.2.1 工具标记协议
-
-系统如何判断哪些工具返回值应收集为 `data_attachments`？采用**工具注册时声明**的方式：
-
-```python
-@tool(data_attachment=True, attachment_type="table", attachment_title="查询结果")
-def query_stock_data(symbol: str, period: str) -> dict:
-    """查询股票数据"""
-    ...
-```
-
-标记规则：
-
-- 工具在定义时通过 `data_attachment=True` 声明其返回值应作为数据附件收集
-- `attachment_type` 对应 `DataAttachment.type`，可选值：`"table" | "text" | "list" | "json"`
-- `attachment_title` 对应 `DataAttachment.title`，支持模板变量（如 `"{symbol} 行情数据"`）
-- 未标记 `data_attachment=True` 的工具返回值不会被收集
-
-收集时机：
-
-- 系统在 Department 执行完成后（manager 收口之后），遍历该 Department 内所有 Agent 的工具调用记录
-- 筛选 `data_attachment=True` 的工具调用，提取其返回值
-- 按调用顺序组装为 `DataAttachment` 列表
-- 如果同一工具被多次调用，每次调用分别生成一个 `DataAttachment`
+> **工具标记协议**：具体如何标记工具返回值为结构化数据（如通过工具注册时声明），在实现阶段确定。
 
 也就是说，收集 `data_attachments` 的责任在系统侧（Department 执行框架），而非 LLM 或 Agent 自身。Agent 只需要正常调用工具，系统负责从工具返回中提取数据附件。
 
