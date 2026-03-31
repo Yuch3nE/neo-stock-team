@@ -751,6 +751,9 @@ class RunInfo(TypedDict):
     # ↑ 完整状态机见 §14.4；从 step_runtime 状态集合推导
     user_input: str
     config_snapshot_hash: str
+    # ↑ 配置快照的哈希值（非完整 JSON）。仅用于快速对比/溯源，避免将大型配置
+    #   JSON 全量写入 LangGraph checkpointer state。完整快照 JSON 在 Workflow
+    #   启动时由 POST /run 写入 workflow_runs.config_snapshot_json。
 
 class TopologyInfo(TypedDict):
     steps: list[str]

@@ -10,21 +10,55 @@
 
 ## 目录
 
-1. [里程碑总览](#1-里程碑总览)
-2. [依赖关系图](#2-依赖关系图)
-3. [M0 项目骨架](#m0-项目骨架)
-4. [M1 核心数据模型与数据库](#m1-核心数据模型与数据库)
-5. [M2 单 Agent 执行](#m2-单-agent-执行)
-6. [M3 Department sequential 模式](#m3-department-sequential-模式)
-7. [M4 Department debate 模式](#m4-department-debate-模式)
-8. [M5 Workflow DAG 引擎](#m5-workflow-dag-引擎)
-9. [M6 API 层与 SSE 流式输出](#m6-api-层与-sse-流式输出)
-10. [M7 可观测性与结果留档](#m7-可观测性与结果留档)
-11. [M8 错误处理与重试](#m8-错误处理与重试)
-12. [M9 前端核心页面](#m9-前端核心页面)
-13. [M10 集成测试与端到端验证](#m10-集成测试与端到端验证)
-14. [二期路线图](#二期路线图)
-15. [验收标准](#验收标准)
+- [Neo Stock Team 开发计划](#neo-stock-team-开发计划)
+  - [目录](#目录)
+  - [1. 里程碑总览](#1-里程碑总览)
+    - [一期](#一期)
+    - [二期](#二期)
+  - [2. 依赖关系图](#2-依赖关系图)
+  - [M0 项目骨架](#m0-项目骨架)
+    - [任务列表](#任务列表)
+    - [交付标准](#交付标准)
+  - [M1 核心数据模型与数据库](#m1-核心数据模型与数据库)
+    - [任务列表](#任务列表-1)
+    - [交付标准](#交付标准-1)
+  - [M2 单 Agent 执行](#m2-单-agent-执行)
+    - [任务列表](#任务列表-2)
+    - [交付标准](#交付标准-2)
+  - [M3 Department sequential 模式](#m3-department-sequential-模式)
+    - [任务列表](#任务列表-3)
+    - [交付标准](#交付标准-3)
+  - [M4 Department debate 模式](#m4-department-debate-模式)
+    - [任务列表](#任务列表-4)
+    - [交付标准](#交付标准-4)
+  - [M5 Workflow DAG 引擎](#m5-workflow-dag-引擎)
+    - [任务列表](#任务列表-5)
+    - [交付标准](#交付标准-5)
+  - [M6 API 层与 SSE 流式输出](#m6-api-层与-sse-流式输出)
+    - [任务列表](#任务列表-6)
+    - [交付标准](#交付标准-6)
+  - [M7 可观测性与结果留档](#m7-可观测性与结果留档)
+    - [任务列表](#任务列表-7)
+    - [交付标准](#交付标准-7)
+  - [M8 错误处理与重试](#m8-错误处理与重试)
+    - [任务列表](#任务列表-8)
+    - [交付标准](#交付标准-8)
+  - [M9 前端核心页面](#m9-前端核心页面)
+    - [任务列表](#任务列表-9)
+    - [交付标准](#交付标准-9)
+  - [M10 集成测试与端到端验证](#m10-集成测试与端到端验证)
+    - [任务列表](#任务列表-10)
+    - [交付标准](#交付标准-10)
+  - [二期路线图](#二期路线图)
+    - [M11 Department LangGraph 子图迁移](#m11-department-langgraph-子图迁移)
+    - [M12 扩展工作模式](#m12-扩展工作模式)
+    - [M13 Semantic Memory](#m13-semantic-memory)
+    - [M14 Redis 集成](#m14-redis-集成)
+    - [M15 Agent 级可观测性](#m15-agent-级可观测性)
+    - [M16 前端二期](#m16-前端二期)
+  - [验收标准](#验收标准)
+    - [一期完成标准](#一期完成标准)
+    - [二期完成标准](#二期完成标准)
 
 ---
 
@@ -256,7 +290,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 |----|------|------|
 | M7.1 | workflow_runs 写入 | Workflow 启动/完成/失败时写入 `workflow_runs` 表 |
 | M7.2 | step_runs 写入 | 每个 step 开始/阶段变化/完成时写入 `step_runs` 表。`department:` step 填入真实 `department_id`；`agent:` step 填入合成 `department_id`（`__auto_dept_{agent_id}`）并设 `agent_id` |
-| M7.3 | result_docs 写入 | Department 完成时将 `final_result` + `data_attachments` 写入 `result_docs` 表，关联 `workflow_run_id` + `step_run_id`，`source_type/source_id` 标识产出来源 |
+| M7.3 | result_docs 写入 | Department 完成时向 `result_docs` 表写入三类行：① `final_result`（doc_type=final_result, source_type=department, source_id=department_id）② `data_attachments`（doc_type=data_attachment, source_type=department）③ 每个成员 Agent 的输出（doc_type=agent_output, source_type=agent, source_id=agent_id）。均关联 `workflow_run_id` + `step_run_id`，`source_type/source_id` 标识产出来源 |
 | M7.4 | observability_events 写入 | §16.4 业务状态变更事件同时通过 SSE 推送和写入 `observability_events` 表（事件类型参考设计文档 §16.4） |
 | M7.5 | 运行历史查询 API | `GET /api/workflows/runs`（分页）、`GET /api/workflows/runs/{workflow_run_id}/steps`、`GET /api/workflows/runs/{workflow_run_id}/docs` |
 | M7.6 | 结果文档查询 API | `GET /api/result-docs/{id}` 返回文档正文 |
