@@ -31,7 +31,7 @@
 ┌─────────────────────────────────────────────────────────────┐
 │                     Frontend (Next.js)                       │
 │              shadcn/ui + Tailwind CSS                        │
-│        EventSource (SSE) ← 流式输出 + 执行事件               │
+│     fetch-based SSE Client ← 流式输出 + 执行事件             │
 └──────────────────────┬──────────────────────────────────────┘
                        │ REST API + SSE
 ┌──────────────────────▼──────────────────────────────────────┐
@@ -362,15 +362,31 @@ async def stream_workflow(workflow_run_id: str):
 ### 7.3 前端消费
 
 ```typescript
-const eventSource = new EventSource(
-  `/api/workflows/runs/${workflowRunId}/stream`
-);
+import { fetchEventSource } from "@microsoft/fetch-event-source";
 
-eventSource.onmessage = (event) => {
-  const data = JSON.parse(event.data);
-  // 根据 event type 分发到对应 UI 组件
-};
+const ctrl = new AbortController();
+
+await fetchEventSource(`/api/workflows/runs/${workflowRunId}/stream`, {
+  method: "GET",
+  headers: {
+    Authorization: `Bearer ${accessToken}`,
+    Accept: "text/event-stream",
+  },
+  signal: ctrl.signal,
+  onmessage(event) {
+    const data = JSON.parse(event.data);
+    // 根据 event type 分发到对应 UI 组件
+  },
+  onerror(err) {
+    console.error("SSE stream error", err);
+  },
+});
 ```
+
+> 一期前端**不使用浏览器原生 `EventSource`**。原因是原生 API 无法自定义
+> `Authorization` 请求头，而系统一期统一走 `Authorization: Bearer <access_token>`
+> 鉴权方案。前端采用 fetch-based SSE 客户端库
+> `@microsoft/fetch-event-source` 发起订阅请求。
 
 ### 7.4 事件类型映射
 
@@ -534,7 +550,7 @@ neo_stock_team/
 │   ├── src/
 │   │   ├── app/                    # App Router 页面
 │   │   ├── components/             # UI 组件
-│   │   ├── hooks/                  # SSE + 数据 hooks
+│   │   ├── hooks/                  # SSE（fetch-event-source）+ 数据 hooks
 │   │   └── stores/                 # Zustand 状态
 │   └── ...
 └── docs/
@@ -608,6 +624,7 @@ dev = [
 ```json
 {
   "dependencies": {
+    "@microsoft/fetch-event-source": "^2",
     "next": "^15",
     "react": "^19",
     "react-dom": "^19",

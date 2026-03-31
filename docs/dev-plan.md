@@ -233,7 +233,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M6.4 | 进程内事件总线 | `engine/events.py`：`EventBus` 类（asyncio.Queue 后台广播），`publish(run_id, event)` + `subscribe(run_id)` + `close_channel(run_id)`。参考设计文档 14.3 |
 | M6.5 | Workflow 执行器 | `engine/executor.py`：`execute_workflow(run_id, ...)` 异步函数，graph.astream_events → EventBus.publish → 写 observability_events；成功/失败均更新 workflow_runs.status |
 | M6.6 | Workflow 运行 API | `POST /api/workflows/{id}/run` → 创建 `workflow_runs` 记录（status=pending）→ `asyncio.create_task(execute_workflow)` → 返回 `workflow_run_id` |
-| M6.7 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream` → 先回放历史事件（`observability_events`），再实时订阅 EventBus |
+| M6.7 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream` → 先回放历史事件（`observability_events`），再实时订阅 EventBus；前端用 fetch-based SSE 客户端而非原生 `EventSource` |
 | M6.8 | 取消运行 API | `POST /api/workflows/runs/{workflow_run_id}/cancel` → 发送取消信号，当前 step 完成后停止，status 改为 cancelled |
 | M6.9 | 运行状态查询 | `GET /api/workflows/runs/{workflow_run_id}` → 返回运行状态、当前 step、已完成结果 |
 | M6.10 | 服务重启中断恢复 | FastAPI lifespan 启动时查询 running/pending 的运行记录，批量标记为 interrupted |
@@ -304,7 +304,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M9.6 | Workflow 运行页 | 启动按钮 + SSE 流式展示（按 Department 分区显示进度和 streaming delta） |
 | M9.7 | 报告查看页 | final_result 渲染（Markdown）+ data_attachments 列表展示 |
 | M9.8 | 运行历史页 | workflow_runs 时间线、step 状态概览、跳转到报告 |
-| M9.9 | API 对接层 | TanStack Query hooks、SSE EventSource 封装、Zustand store |
+| M9.9 | API 对接层 | TanStack Query hooks、fetch-based SSE（`@microsoft/fetch-event-source`）封装、Zustand store；SSE 请求统一注入 `Authorization: Bearer` |
 
 ### 交付标准
 

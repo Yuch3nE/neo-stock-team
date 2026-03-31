@@ -1263,6 +1263,9 @@ async def execute_workflow(run_id: str, workflow_id: str, user_input: str):
 - **SSE 断开不影响执行**：后台任务继续运行，事件写入数据库
 - **重连即可补历史**：重连时先回放 `observability_events` 表中的历史事件，再接入实时流
 - **多端订阅**：同一 `workflow_run_id` 可被多个 SSE 连接同时订阅
+- **前端实现**：一期不使用浏览器原生 `EventSource`，而使用支持自定义请求头的
+  fetch-based SSE 客户端；订阅请求通过
+  `Authorization: Bearer <access_token>` 头携带鉴权信息
 
 ### 14.3 进程内事件总线
 
@@ -1708,6 +1711,8 @@ class User(Base):
 | refresh_token | 7 天 | **HttpOnly Cookie**（`SameSite=Strict`，防 CSRF） | 浏览器自动携带，仅 `/api/auth/refresh` 端点读取 |
 
 > 一期明确走 `Authorization: Bearer` 方案：前端在内存中持有 access_token，每次请求在请求头注入；页面刷新时通过 refresh_token（HttpOnly Cookie）静默续签，拿到新 access_token 后写回内存。不做 Session Cookie 方案，避免 CSRF 防护额外复杂度。
+> 由于浏览器原生 `EventSource` 不支持自定义请求头，SSE 订阅同样采用
+> fetch-based SSE 客户端库发起，从而复用统一的 Bearer 鉴权链路。
 
 JWT payload: `{ sub: user_id, role: "admin" | "member", exp }`
 
