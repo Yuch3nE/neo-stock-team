@@ -77,10 +77,10 @@
 
 | 组件 | 版本要求 | 用途 |
 |------|---------|------|
-| `langgraph` | >= 0.4 | Workflow DAG 编排、`Send()` 并行、reducer、checkpointer、`interrupt()`/`Command` |
-| `langchain-core` | >= 0.3 | LLM 抽象、Tool 定义、Prompt Template、Runnable 接口 |
+| `langgraph` | >= 1.0 | Workflow DAG 编排、`Send()` 并行、reducer、checkpointer、`interrupt()`/`Command` |
+| `langchain-core` | >= 1.0 | LLM 抽象、Tool 定义、Prompt Template、Runnable 接口 |
 | `langchain-mcp-adapters` | >= 0.1 | MCP Server 工具转为 LangChain Tool，Agent 透明调用 |
-| `langmem` | >= 0.1 | Agent 记忆（一期 Short Term Memory，二期 Semantic Memory） |
+| `langmem` | >= 0.0.20 | Agent 记忆（一期 Short Term Memory，二期 Semantic Memory）；注意：包尚在 0.0.x 阶段 |
 | `langsmith` | >= 0.2 | 框架层 trace 观测（可选，按需开启） |
 
 ### 3.1 checkpointer 策略
@@ -442,7 +442,7 @@ SSE 事件对应设计文档 **§16.2 管道 A** 定义的实时事件全集（�
 |------|------|
 | **uv** | Python 包管理 + 虚拟环境（`uv run`、`uv sync`） |
 | **Ruff** | 代码格式化 + lint（替代 black + flake8 + isort） |
-| **mypy** 或 **pyright** | 类型检查 |
+| **pyright** | 类型检查 |
 | **pytest** | 测试框架 |
 | **pnpm** | 前端包管理（Next.js） |
 | **Biome** 或 **ESLint + Prettier** | 前端 lint + 格式化 |
@@ -593,14 +593,14 @@ dependencies = [
     "uvicorn[standard]>=0.34",
 
     # LLM 编排
-    "langgraph>=0.4",
-    "langchain-core>=0.3",
+    "langgraph>=1.0",
+    "langchain-core>=1.0",
     "langchain-mcp-adapters>=0.1",  # MCP Server 工具适配
-    "langmem>=0.1",
+    "langmem>=0.0.20",              # 注意：包尚在 0.0.x 阶段，最新 0.0.30
 
     # LLM 提供商
-    "langchain-openai>=0.3",        # OpenAI + DeepSeek + DashScope + OpenAI 兼容
-    "langchain-anthropic>=0.3",     # Anthropic Claude
+    "langchain-openai>=1.0",        # OpenAI + DeepSeek + DashScope + OpenAI 兼容
+    "langchain-anthropic>=1.0",     # Anthropic Claude
     "langchain-google-genai>=2.0",  # Google Gemini
     "langchain-litellm>=0.3",       # LiteLLM 统一接口（100+ 模型）
 
@@ -611,8 +611,8 @@ dependencies = [
     "asyncpg>=0.30",               # 生产环境
 
     # checkpointer
-    "langgraph-checkpoint-sqlite",  # 开发环境
-    "langgraph-checkpoint-postgres",# 生产环境
+    "langgraph-checkpoint-sqlite>=2.0",   # 开发环境
+    "langgraph-checkpoint-postgres>=2.0", # 生产环境
 
     # 缓存（二期引入）
     # "redis[hiredis]>=5.0",
