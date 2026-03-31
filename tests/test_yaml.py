@@ -1,0 +1,94 @@
+
+import pytest
+import yaml
+from httpx import AsyncClient
+
+
+@pytest.mark.asyncio
+async def test_yaml_import_dry_run(client: AsyncClient, auth_headers: dict[str, str]):
+    yaml_content = yaml.dump({
+        "version": "1",
+        "agents": [
+            {
+                "id": "test_agent",
+                "name": "测试Agent",
+                "system_prompt": "你好",
+                "model": {"provider": "openai", "model": "gpt-4o"},
+            }
+        ],
+    })
+    resp = await client.post(
+        "/api/config/import?dry_run=true",
+        files={"file": ("config.yaml", yaml_content.encode(), "application/x-yaml")},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "valid"
+    assert data["agents"] == 1
+
+
+@pytest.mark.asyncio
+async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[str, str]):
+    yaml_data = {
+        "version": "1",
+        "agents": [
+            {
+                "id": "yaml_agent_1",
+                "name": "YAML分析师",
+                "system_prompt": "你是测试分析师",
+                "model": {"provider": "openai", "model": "gpt-4o"},
+                "tool_sources": [{"type": "local", "name": "search"}],
+            }
+        ],
+        "departments": [
+            {
+                "id": "yaml_dept_1",
+                "name": "YAML研究部",
+                "work_mode": "sequential",
+                "members": ["yaml_agent_1"],
+            }
+        ],
+        "workflow": {
+            "name": "YAML测试流程",
+            "description": "导入测试",
+            "steps": [{"id": "step1", "department": "yaml_dept_1"}],
+        },
+    }
+    yaml_content = yaml.dump(yaml_data, allow_unicode=True)
+
+    # Import
+    resp = await client.post(
+        "/api/config/import",
+        files={"file": ("config.yaml", yaml_content.encode(), "application/x-yaml")},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    result = resp.json()
+    assert len(result["agents"]) == 1
+    assert result["agents"][0]["action"] == "created"
+    assert result["workflow"]["action"] == "created"
+
+    # Verify Agent was created
+    resp = await client.get("/api/agents", headers=auth_headers)
+    agents = resp.json()
+    imported_agent = [a for a in agents if a["name"] == "YAML分析师"]
+    assert len(imported_agent) == 1
+
+    # Export
+    wf_id = result["workflow"]["id"]
+    resp = await client.get(f"/api/config/export?scope=workflow&id={wf_id}", headers=auth_headers)
+    assert resp.status_code == 200
+    exported = yaml.safe_load(resp.content)
+    assert exported["version"] == "1"
+    assert exported["workflow"]["name"] == "YAML测试流程"
+
+
+@pytest.mark.asyncio
+async def test_yaml_import_invalid(client: AsyncClient, auth_headers: dict[str, str]):
+    resp = await client.post(
+        "/api/config/import",
+        files={"file": ("bad.yaml", b"not: [valid: yaml: structure", "application/x-yaml")},
+        headers=auth_headers,
+    )
+    assert resp.status_code in (400, 422)

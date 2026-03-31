@@ -30,13 +30,165 @@ def main() -> None:
 
 
 def _handle_import(file_path: str) -> None:
-    # M1.12 实现
-    print(f"导入配置: {file_path} (尚未实现)")
+    import asyncio
+    import pathlib
+
+    import yaml
+
+    from neo_stock_team.schemas.yaml_config import YAMLConfig
+
+    path = pathlib.Path(file_path)
+    if not path.exists():
+        print(f"文件不存在: {file_path}")
+        sys.exit(1)
+
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        config = YAMLConfig.model_validate(raw)
+    except Exception as e:
+        print(f"配置校验失败: {e}")
+        sys.exit(1)
+
+    async def _run() -> None:
+        from sqlalchemy import select
+
+        from neo_stock_team.db.session import async_session_factory
+        from neo_stock_team.models.agent import Agent
+        from neo_stock_team.models.department import Department
+        from neo_stock_team.models.user import User
+
+        async with async_session_factory() as session:
+            # 获取第一个 admin 用户作为 owner
+            result = await session.execute(select(User).where(User.role == "admin").limit(1))
+            owner = result.scalar_one_or_none()
+            if owner is None:
+                print("数据库中没有 admin 用户，请先通过 API 注册")
+                return
+
+            if config.agents:
+                for ag in config.agents:
+                    agent = Agent(
+                        id=ag.id,
+                        name=ag.name,
+                        role_description=ag.role_description,
+                        system_prompt=ag.system_prompt,
+                        guidance_prompt=ag.guidance_prompt,
+                        model_config_json=ag.model.model_dump() if ag.model else None,
+                        tool_sources_json=[ts.model_dump() for ts in ag.tool_sources] if ag.tool_sources else None,
+                        owner_id=owner.id,
+                    )
+                    await session.merge(agent)
+                print(f"导入 {len(config.agents)} 个 Agent")
+
+            if config.departments:
+                for dp in config.departments:
+                    dept = Department(
+                        id=dp.id,
+                        name=dp.name,
+                        work_mode=dp.work_mode,
+                        objective=dp.objective,
+                        member_agent_ids=dp.members,
+                        manager_agent_id=dp.manager,
+                        judge_agent_id=dp.judge,
+                        debate_rounds=dp.debate_rounds,
+                        owner_id=owner.id,
+                    )
+                    await session.merge(dept)
+                print(f"导入 {len(config.departments)} 个 Department")
+
+            if config.workflow:
+                from neo_stock_team.models.workflow import Workflow
+
+                wf = Workflow(
+                    name=config.workflow.name,
+                    description=config.workflow.description,
+                    steps=[s.model_dump() for s in config.workflow.steps],
+                    owner_id=owner.id,
+                )
+                session.add(wf)
+                print(f"导入 Workflow: {config.workflow.name}")
+
+            await session.commit()
+            print("导入完成")
+
+    asyncio.run(_run())
 
 
 def _handle_export(workflow_id: str, output: str | None) -> None:
-    # M1.12 实现
-    print(f"导出 Workflow: {workflow_id} (尚未实现)")
+    import asyncio
+
+    import yaml
+
+    async def _run() -> None:
+        from neo_stock_team.db.session import async_session_factory
+        from neo_stock_team.models.workflow import Workflow
+        from neo_stock_team.repositories import agent as agent_repo
+        from neo_stock_team.repositories import department as dept_repo
+
+        async with async_session_factory() as session:
+            wf = await session.get(Workflow, workflow_id)
+            if wf is None:
+                print(f"Workflow 不存在: {workflow_id}")
+                return
+
+            result: dict = {"version": "1"}
+
+            agent_ids: set[str] = set()
+            dept_ids: set[str] = set()
+            for step in wf.steps or []:
+                if step.get("agent"):
+                    agent_ids.add(step["agent"])
+                if step.get("department"):
+                    dept_ids.add(step["department"])
+
+            if agent_ids:
+                agents_out = []
+                for aid in agent_ids:
+                    ag = await agent_repo.get_agent(session, aid)
+                    if ag:
+                        entry: dict = {"id": ag.id, "name": ag.name}
+                        if ag.role_description:
+                            entry["role_description"] = ag.role_description
+                        if ag.system_prompt:
+                            entry["system_prompt"] = ag.system_prompt
+                        if ag.model_config_json:
+                            entry["model"] = ag.model_config_json
+                        if ag.tool_sources_json:
+                            entry["tool_sources"] = ag.tool_sources_json
+                        agents_out.append(entry)
+                result["agents"] = agents_out
+
+            if dept_ids:
+                depts_out = []
+                for did in dept_ids:
+                    dp = await dept_repo.get_department(session, did)
+                    if dp:
+                        depts_out.append({
+                            "id": dp.id,
+                            "name": dp.name,
+                            "work_mode": dp.work_mode,
+                            "members": dp.member_agent_ids,
+                            **({"objective": dp.objective} if dp.objective else {}),
+                            **({"manager": dp.manager_agent_id} if dp.manager_agent_id else {}),
+                        })
+                result["departments"] = depts_out
+
+            result["workflow"] = {
+                "name": wf.name,
+                "description": wf.description,
+                "steps": wf.steps,
+            }
+
+            yaml_str = yaml.dump(result, allow_unicode=True, default_flow_style=False, sort_keys=False)
+            if output:
+                import pathlib
+
+                pathlib.Path(output).write_text(yaml_str, encoding="utf-8")
+                print(f"已导出到 {output}")
+            else:
+                print(yaml_str)
+
+    asyncio.run(_run())
 
 
 if __name__ == "__main__":

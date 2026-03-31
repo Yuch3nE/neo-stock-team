@@ -4,6 +4,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from neo_stock_team.api.agents import router as agents_router
+from neo_stock_team.api.auth import router as auth_router
+from neo_stock_team.api.config_io import router as config_io_router
+from neo_stock_team.api.departments import router as departments_router
+from neo_stock_team.api.workflows import router as workflows_router
 from neo_stock_team.db.session import engine
 
 
@@ -35,3 +40,11 @@ app.add_middleware(
 @app.get("/api/health")
 async def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+# 路由挂载
+app.include_router(auth_router)
+app.include_router(agents_router)
+app.include_router(config_io_router)
+app.include_router(departments_router)
+app.include_router(workflows_router)

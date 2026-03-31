@@ -1,0 +1,144 @@
+import pytest
+from httpx import AsyncClient
+
+
+@pytest.mark.asyncio
+async def test_agent_crud(client: AsyncClient, auth_headers: dict[str, str]):
+    # Create
+    resp = await client.post(
+        "/api/agents",
+        json={
+            "name": "测试分析师",
+            "role_description": "测试角色",
+            "system_prompt": "你是一个测试分析师",
+            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
+            "tool_sources_json": [{"type": "local", "name": "search"}],
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 201
+    agent = resp.json()
+    agent_id = agent["id"]
+    assert agent["name"] == "测试分析师"
+    assert agent["model_config_json"]["provider"] == "openai"
+    assert len(agent["tool_sources_json"]) == 1
+
+    # List
+    resp = await client.get("/api/agents", headers=auth_headers)
+    assert resp.status_code == 200
+    agents = resp.json()
+    assert len(agents) >= 1
+
+    # Get
+    resp = await client.get(f"/api/agents/{agent_id}", headers=auth_headers)
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "测试分析师"
+
+    # Update
+    resp = await client.put(
+        f"/api/agents/{agent_id}",
+        json={"name": "已更新分析师"},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "已更新分析师"
+
+    # Delete
+    resp = await client.delete(f"/api/agents/{agent_id}", headers=auth_headers)
+    assert resp.status_code == 204
+
+    # Verify deleted
+    resp = await client.get(f"/api/agents/{agent_id}", headers=auth_headers)
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_department_crud(client: AsyncClient, auth_headers: dict[str, str]):
+    # Create
+    resp = await client.post(
+        "/api/departments",
+        json={
+            "name": "研究部",
+            "work_mode": "sequential",
+            "objective": "研究分析",
+            "member_agent_ids": ["agent-1", "agent-2"],
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 201
+    dept = resp.json()
+    dept_id = dept["id"]
+    assert dept["name"] == "研究部"
+    assert dept["member_agent_ids"] == ["agent-1", "agent-2"]
+
+    # List
+    resp = await client.get("/api/departments", headers=auth_headers)
+    assert resp.status_code == 200
+
+    # Get
+    resp = await client.get(f"/api/departments/{dept_id}", headers=auth_headers)
+    assert resp.status_code == 200
+
+    # Update
+    resp = await client.put(
+        f"/api/departments/{dept_id}",
+        json={"name": "分析部"},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "分析部"
+
+    # Delete
+    resp = await client.delete(f"/api/departments/{dept_id}", headers=auth_headers)
+    assert resp.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_workflow_crud(client: AsyncClient, auth_headers: dict[str, str]):
+    # Create
+    resp = await client.post(
+        "/api/workflows",
+        json={
+            "name": "股票分析流程",
+            "description": "测试流程",
+            "steps": [
+                {"id": "step1", "agent": "data_collector"},
+                {"id": "step2", "department": "research_dept", "depends_on": ["step1"]},
+            ],
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 201
+    wf = resp.json()
+    wf_id = wf["id"]
+    assert wf["name"] == "股票分析流程"
+    assert len(wf["steps"]) == 2
+
+    # Get
+    resp = await client.get(f"/api/workflows/{wf_id}", headers=auth_headers)
+    assert resp.status_code == 200
+
+    # Update
+    resp = await client.put(
+        f"/api/workflows/{wf_id}",
+        json={"name": "更新后的流程"},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "更新后的流程"
+
+    # Delete
+    resp = await client.delete(f"/api/workflows/{wf_id}", headers=auth_headers)
+    assert resp.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_agent_unauthorized(client: AsyncClient):
+    resp = await client.get("/api/agents")
+    assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_agent_not_found(client: AsyncClient, auth_headers: dict[str, str]):
+    resp = await client.get("/api/agents/nonexistent-id", headers=auth_headers)
+    assert resp.status_code == 404

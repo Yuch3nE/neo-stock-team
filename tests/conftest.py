@@ -32,10 +32,13 @@ async def test_engine():
 
 @pytest.fixture
 async def db_session(test_engine) -> AsyncGenerator[AsyncSession]:
-    session_factory = async_sessionmaker(test_engine, expire_on_commit=False)
-    async with session_factory() as session:
-        yield session
-        await session.rollback()
+    # 使用 nested transaction 确保测试间隔离
+    async with test_engine.connect() as conn:
+        trans = await conn.begin()
+        session_factory = async_sessionmaker(bind=conn, expire_on_commit=False)
+        async with session_factory() as session:
+            yield session
+        await trans.rollback()
 
 
 @pytest.fixture
@@ -48,3 +51,12 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient]:
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def auth_headers(client: AsyncClient) -> dict[str, str]:
+    """注册并登录一个测试用户，返回 Authorization header。"""
+    await client.post("/api/auth/register", json={"username": "testuser", "password": "testpass123"})
+    resp = await client.post("/api/auth/login", json={"username": "testuser", "password": "testpass123"})
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}

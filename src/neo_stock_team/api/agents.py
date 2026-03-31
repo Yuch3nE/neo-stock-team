@@ -1,0 +1,79 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from neo_stock_team.api.deps import get_current_user
+from neo_stock_team.db.session import get_session
+from neo_stock_team.models.user import User
+from neo_stock_team.repositories import agent as agent_repo
+from neo_stock_team.schemas.agent import AgentCreate, AgentResponse, AgentUpdate
+
+router = APIRouter(prefix="/api/agents", tags=["agents"])
+
+
+@router.post("", response_model=AgentResponse, status_code=status.HTTP_201_CREATED)
+async def create(
+    body: AgentCreate,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    data = body.model_dump()
+    # 序列化嵌套 Pydantic 模型为 dict/list 以存入 JSONType 列
+    if data.get("model_config_json") is not None:
+        data["model_config_json"] = body.model_config_json.model_dump()
+    if data.get("tool_sources_json") is not None:
+        data["tool_sources_json"] = [ts.model_dump() for ts in body.tool_sources_json]
+    return await agent_repo.create_agent(session, owner_id=current_user.id, **data)
+
+
+@router.get("", response_model=list[AgentResponse])
+async def list_all(
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    owner_id = None if current_user.role == "admin" else current_user.id
+    return await agent_repo.list_agents(session, owner_id=owner_id)
+
+
+@router.get("/{agent_id}", response_model=AgentResponse)
+async def get_one(
+    agent_id: str,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    owner_id = None if current_user.role == "admin" else current_user.id
+    agent = await agent_repo.get_agent(session, agent_id, owner_id=owner_id)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent 不存在")
+    return agent
+
+
+@router.put("/{agent_id}", response_model=AgentResponse)
+async def update(
+    agent_id: str,
+    body: AgentUpdate,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    owner_id = None if current_user.role == "admin" else current_user.id
+    agent = await agent_repo.get_agent(session, agent_id, owner_id=owner_id)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent 不存在")
+    data = body.model_dump(exclude_unset=True)
+    if "model_config_json" in data and data["model_config_json"] is not None:
+        data["model_config_json"] = body.model_config_json.model_dump()
+    if "tool_sources_json" in data and data["tool_sources_json"] is not None:
+        data["tool_sources_json"] = [ts.model_dump() for ts in body.tool_sources_json]
+    return await agent_repo.update_agent(session, agent, **data)
+
+
+@router.delete("/{agent_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete(
+    agent_id: str,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    owner_id = None if current_user.role == "admin" else current_user.id
+    agent = await agent_repo.get_agent(session, agent_id, owner_id=owner_id)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent 不存在")
+    await agent_repo.delete_agent(session, agent)
