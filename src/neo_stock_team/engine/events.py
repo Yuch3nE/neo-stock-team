@@ -16,6 +16,13 @@ AGENT_TOOL_CALLING = "agent.tool_calling"
 AGENT_TOOL_RESULT = "agent.tool_result"
 AGENT_COMPLETED = "agent.completed"
 
+# Department 级事件
+DEPARTMENT_START = "department.start"
+DEPARTMENT_MEMBER_START = "department.member_start"
+DEPARTMENT_MEMBER_COMPLETED = "department.member_completed"
+DEPARTMENT_MANAGER_START = "department.manager_start"
+DEPARTMENT_COMPLETED = "department.completed"
+
 Callback = Callable[[dict[str, Any]], Any]
 
 

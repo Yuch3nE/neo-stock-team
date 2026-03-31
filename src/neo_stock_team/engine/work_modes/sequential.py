@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Any
+
+from neo_stock_team.engine.agent import run_agent
+from neo_stock_team.engine.events import DEPARTMENT_MEMBER_COMPLETED, DEPARTMENT_MEMBER_START
+from neo_stock_team.engine.llm import create_chat_model
+from neo_stock_team.engine.prompts import build_member_context_messages, build_member_system_message
+from neo_stock_team.engine.work_modes.base import (
+    AgentConfig,
+    CollaborationResult,
+    DepartmentConfig,
+    MemberOutput,
+    WorkMode,
+)
+from neo_stock_team.schemas.common import ModelConfig
+from neo_stock_team.tools.registry import resolve_tool_sources
+
+if TYPE_CHECKING:
+    from langchain_mcp_adapters.client import MultiServerMCPClient
+
+    from neo_stock_team.engine.events import EventEmitter
+
+logger = logging.getLogger(__name__)
+
+
+class SequentialMode(WorkMode):
+    """sequential 工作模式：按顺序执行成员 Agent，后者可看到前者的输出。
+
+    按 design.md §4.1：
+    - 第 1 个成员：注入 upstream_results + objective
+    - 第 2+ 个成员：注入 objective + 前序所有成员输出（累积注入）
+    """
+
+    def validate_config(self, department: DepartmentConfig) -> None:
+        if not department.member_agent_ids:
+            msg = f"sequential 模式至少需要 1 个成员 Agent，Department {department.id!r} 成员为空"
+            raise ValueError(msg)
+
+    async def run_collaboration(
+        self,
+        *,
+        department: DepartmentConfig,
+        agent_configs: dict[str, AgentConfig],
+        upstream_results: dict[str, Any] | None,
+        event_emitter: EventEmitter | None = None,
+        mcp_client: MultiServerMCPClient | None = None,
+    ) -> CollaborationResult:
+        member_outputs: list[MemberOutput] = []
+        all_data_attachments = []
+
+        for i, agent_id in enumerate(department.member_agent_ids):
+            agent = agent_configs.get(agent_id)
+            if agent is None:
+                msg = f"成员 Agent {agent_id!r} 未找到"
+                raise ValueError(msg)
+
+            is_first = i == 0
+
+            if event_emitter:
+                event_emitter.emit(
+                    DEPARTMENT_MEMBER_START,
+                    {"agent_id": agent_id, "agent_name": agent.name, "index": i},
+                )
+
+            # 构建 LLM
+            model_config = ModelConfig(**(agent.model_config_dict or {"provider": "openai", "model": "gpt-4o"}))
+            model = create_chat_model(model_config)
+
+            # 解析工具
+            tools = await resolve_tool_sources(
+                agent.tool_sources or [],
+                mcp_client=mcp_client,
+            )
+
+            # 构建消息
+            system_msg = build_member_system_message(agent, department.objective)
+            context_msgs = build_member_context_messages(
+                upstream_results=upstream_results,
+                previous_outputs=member_outputs,
+                is_first_member=is_first,
+            )
+            messages = [system_msg, *context_msgs]
+
+            # 执行 Agent
+            result = await run_agent(
+                model=model,
+                tools=tools,
+                messages=messages,
+                event_emitter=event_emitter,
+            )
+
+            member_output = MemberOutput(
+                agent_id=agent_id,
+                agent_name=agent.name,
+                result=result,
+            )
+            member_outputs.append(member_output)
+
+            # 收集 data_attachments
+            if result.data_attachments:
+                all_data_attachments.extend(result.data_attachments)
+
+            if event_emitter:
+                event_emitter.emit(
+                    DEPARTMENT_MEMBER_COMPLETED,
+                    {
+                        "agent_id": agent_id,
+                        "agent_name": agent.name,
+                        "output_preview": result.output[:200],
+                    },
+                )
+
+            logger.info("sequential: 成员 %s (%s) 完成", agent.name, agent_id)
+
+        return CollaborationResult(
+            member_outputs=member_outputs,
+            data_attachments=all_data_attachments,
+        )
