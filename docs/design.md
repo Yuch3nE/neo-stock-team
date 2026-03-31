@@ -1539,7 +1539,21 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ## 18. 实现阶段规划
 
-### 17.1 Department 内部实现阶段
+### 18.0 数据库表阶段真值表
+
+> 本表为唯一权威来源（single source of truth）。各章节、dev-plan 若与此表冲突，以此表为准。
+
+| 表名 | 阶段 | 承担职责 |
+|------|------|----------|
+| `workflow_runs` | **一期** | Workflow 执行记录：状态机（pending / running / completed / failed / cancelled）、触发者、起止时间戳 |
+| `step_runs` | **一期** | Step 级执行快照：输入/输出、耗时、retry 次数、所属 workflow_run |
+| `result_docs` | **一期** | Agent 产出物：文档 / 摘要 / 评分，通过 source_type/source_id + workflow_run_id/step_run_id 溯源 |
+| `observability_events` | **一期** | 旁路事件流：工具调用、阶段事件、SSE 推送原料；插入即可，不阻塞主流程 |
+| `agent_runs` | **二期** | Agent 级执行详情：token 用量、LLM 调用链、完整 ReAct 轨迹，供调试面板与成本分析使用 |
+
+---
+
+### 18.1 Department 内部实现阶段
 
 **第一阶段**：纯 Python 编排
 
@@ -1558,17 +1572,18 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 - 出现 Department 内部 HITL 需求
 - 需要 Department 内部 checkpoint 恢复
 
-### 17.2 可观测性落地顺序
+### 18.2 可观测性落地顺序
 
 | 顺序 | 内容 | 阶段 |
 |------|------|------|
 | 1 | 数据库表：`workflow_runs` + `step_runs` + `result_docs` | 一期 |
-| 2 | 数据库表：`agent_runs` + `observability_events` | 二期 |
+| 2 | 数据库表：`observability_events` | 一期 |
 | 3 | SSE 实时推送 | 一期 |
 | 4 | UI：Workflow 视图 + Department 视图 + 文档视图 | 一期 |
-| 5 | UI：Agent 视图 + 调试面板 | 二期 |
+| 5 | 数据库表：`agent_runs` | 二期 |
+| 6 | UI：Agent 视图 + 调试面板 | 二期 |
 
-### 17.3 工作模式实现顺序
+### 18.3 工作模式实现顺序
 
 | 阶段 | 模式 |
 |------|------|
