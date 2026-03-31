@@ -41,7 +41,7 @@
 | **M4** | Department debate 模式 | M3 | debate WorkMode、judge 裁决、攻防循环 |
 | **M5** | Workflow DAG 引擎 | M3 | LangGraph StateGraph、DAG 调度、并行执行、结果流转 |
 | **M6** | API 层与 SSE 流式输出 | M5 | FastAPI REST + SSE、CRUD API、流式端点 |
-| **M7** | 可观测性与结果留档 | M6 | workflow_runs、step_runs、result_docs 表写入 |
+| **M7** | 可观测性与结果留档 | M6 | workflow_runs、step_runs、result_docs、observability_events 四张表写入 |
 | **M8** | 错误处理与重试 | M5 | 五层错误策略、on_failure 配置、失败占位包 |
 | **M9** | 前端核心页面 | M6 | Next.js 项目、Agent/Department/Workflow CRUD、运行页 |
 | **M10** | 集成测试与端到端验证 | M7, M8, M9 | E2E 测试、示例 Workflow、性能基准 |
@@ -257,7 +257,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M7.1 | workflow_runs 写入 | Workflow 启动/完成/失败时写入 `workflow_runs` 表 |
 | M7.2 | step_runs 写入 | 每个 step 开始/阶段变化/完成时写入 `step_runs` 表。`department:` step 填入真实 `department_id`；`agent:` step 填入合成 `department_id`（`__auto_dept_{agent_id}`）并设 `agent_id` |
 | M7.3 | result_docs 写入 | Department 完成时将 `final_result` + `data_attachments` 写入 `result_docs` 表，关联 `workflow_run_id` + `step_run_id`，`source_type/source_id` 标识产出来源 |
-| M7.4 | observability_events 写入 | 业务事件同时通过 SSE 推送和写入 `observability_events` 表（事件类型参考设计文档 15.4） |
+| M7.4 | observability_events 写入 | §16.4 业务状态变更事件同时通过 SSE 推送和写入 `observability_events` 表（事件类型参考设计文档 §16.4） |
 | M7.5 | 运行历史查询 API | `GET /api/workflows/runs`（分页）、`GET /api/workflows/runs/{workflow_run_id}/steps`、`GET /api/workflows/runs/{workflow_run_id}/docs` |
 | M7.6 | 结果文档查询 API | `GET /api/result-docs/{id}` 返回文档正文 |
 
