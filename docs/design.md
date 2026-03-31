@@ -3,7 +3,7 @@
 | 属性 | 值 |
 |------|-----|
 | **日期** | 2026-03-30 |
-| **版本** | v2（基于 v1 讨论版修订） |
+| **版本** | v3（基于 v2 补充工具体系、YAML 配置、多模型、DB 兼容决策） |
 | **定位** | 面向股票市场分析的 Agent 协作平台 |
 
 用户可以创建专业分析师 Agent，将多个 Agent 组织为 Department，再通过 Workflow 串联多个 Department 或 Agent，形成自己的研究流水线。
@@ -22,13 +22,15 @@
 8. [上游结果流转规则](#8-上游结果流转规则)
 9. [上下文管理](#9-上下文管理)
 10. [记忆能力规划](#10-记忆能力规划)
-11. [整体执行链](#11-整体执行链)
-12. [用户主线与产品流程](#12-用户主线与产品流程)
-13. [可观测性设计](#13-可观测性设计)
-14. [错误处理与重试策略](#14-错误处理与重试策略)
-15. [实现阶段规划](#15-实现阶段规划)
-16. [设计优势与明确不做的事](#16-设计优势与明确不做的事)
-17. [结论](#17-结论)
+11. [Agent 执行模型](#11-agent-执行模型)
+12. [YAML 配置体系](#12-yaml-配置体系)
+13. [整体执行链](#13-整体执行链)
+14. [用户主线与产品流程](#14-用户主线与产品流程)
+15. [可观测性设计](#15-可观测性设计)
+16. [错误处理与重试策略](#16-错误处理与重试策略)
+17. [实现阶段规划](#17-实现阶段规划)
+18. [设计优势与明确不做的事](#18-设计优势与明确不做的事)
+19. [结论](#19-结论)
 
 ---
 
@@ -108,7 +110,19 @@ Workflow 的职责是编排顺序、组织上游结果流转、保存完整状�
 
 > 错误分层处理，每层独立重试，不做无限重试循环。
 
-具体策略见第 14 章。
+具体策略见第 16 章。
+
+### 2.10 配置即代码
+
+> Agent / Department / Workflow 配置支持 YAML 文件描述，可版本管理、分享、批量导入。
+
+YAML 是配置的标准交换格式。数据库是运行时唯一数据源。两者通过 import/export 桥接，不存在"有的从 YAML 读、有的从 DB 读"的分歧。详见第 12 章。
+
+### 2.11 Agent 工具能力多源统一
+
+> Agent 可用的工具来源包括本地 Tool、MCP Server、Skill Pack，运行时统一解析为工具列表。
+
+Agent 不感知工具来源差异，只需正常调用工具。工具来源在配置层声明，运行时由系统解析。详见 3.1 节。
 
 ---
 
@@ -119,11 +133,102 @@ Workflow 的职责是编排顺序、组织上游结果流转、保存完整状�
 `Agent` 是最小的专业分析单元，对应一个专业分析师。定义包括：
 
 - 身份与专长
-- 可用工具集
+- 可用工具来源（tool_sources）
 - 系统提示词
 - 输出倾向
+- 模型配置
 
 典型角色：基本面研究员、市场研究员、事件研究员、风险研究员、研究经理、数据搜集员。
+
+#### 3.1.1 工具来源体系（tool_sources）
+
+Agent 的工具能力通过 `tool_sources` 声明，支持三种来源：
+
+| 来源类型 | 说明 | 阶段 |
+|---------|------|------|
+| **local** | 本地 Python 函数，注册到工具注册表 | 一期 |
+| **mcp** | 远程 MCP Server，通过 `langchain-mcp-adapters` 转为 LangChain Tool | 一期 |
+| **skill** | 能力包 = 一组 tools + 额外 prompt 片段，按 skill_id 引用 | 二期 |
+
+```python
+ToolSource = LocalTool | MCPServer | SkillPack
+
+class LocalTool(TypedDict):
+    type: Literal["local"]
+    name: str                          # 工具注册表中的名称
+
+class MCPServer(TypedDict):
+    type: Literal["mcp"]
+    uri: str                           # MCP Server 地址
+    tools: list[str] | None            # None = 该 server 所有工具
+
+class SkillPack(TypedDict):            # 二期
+    type: Literal["skill"]
+    skill_id: str                      # 引用已注册的 Skill
+```
+
+**运行时解析**：所有 `tool_sources` 统一解析为 `list[BaseTool]`，Agent 执行器不感知来源差异。
+
+**MCP 连接生命周期**：绑定到 Workflow 运行（启动时连接，结束后断开）。
+
+**Skill Pack 展开**（二期）：`skill_id` → 查询 Skill 定义 → 展开为 tools 列表 + 额外 system prompt 片段注入 Agent 的系统提示词。
+
+#### 3.1.2 工具标记协议
+
+工具函数可通过装饰器标记其返回值为结构化数据，系统自动收集为 `data_attachments`：
+
+```python
+from neo_stock_team.tools.base import data_source_tool
+
+@data_source_tool(data_type="table", title="历史行情")
+def get_stock_history(symbol: str, days: int = 90) -> str:
+    \"\"\"获取股票历史行情数据\"\"\"
+    ...
+```
+
+标记后的工具具有 `is_data_source = True` 和 `data_type` 属性，Agent 执行器在工具调用循环中自动识别并收集。
+
+#### 3.1.3 模型配置
+
+每个 Agent 独立配置模型，运行时从配置快照读取：
+
+```python
+class ModelConfig(TypedDict, total=False):
+    provider: str              # "openai" | "anthropic" | "deepseek" | "dashscope" | "gemini" | "openai_compatible"
+    model: str                 # 模型名称，如 "gpt-4o"、"claude-4-sonnet"、"qwen-max"
+    temperature: float         # 默认 0.3
+    max_tokens: int            # 默认 4096
+    base_url: str | None       # openai_compatible 必填，其他可选覆盖
+    api_key_env: str | None    # 环境变量名，如 "DASHSCOPE_API_KEY"
+```
+
+支持的 LLM 提供商：
+
+| 提供商 | provider 值 | 接入方式 | 阶段 |
+|--------|------------|---------|------|
+| OpenAI | `openai` | 原生 `langchain-openai` | 一期 |
+| Anthropic | `anthropic` | 原生 `langchain-anthropic` | 一期 |
+| DeepSeek | `deepseek` | OpenAI 兼容接口 | 一期 |
+| 千问（DashScope） | `dashscope` | OpenAI 兼容接口（DashScope 兼容模式） | 一期 |
+| Gemini | `gemini` | 原生 `langchain-google-genai` | 一期 |
+| OpenAI 兼容（通用） | `openai_compatible` | 用户自配 `base_url` + `api_key`（ollama、vLLM、one-api 等） | 一期 |
+
+> DeepSeek 和千问均走 OpenAI 兼容接口，不引入额外 SDK，减少依赖。
+> `openai_compatible` 是万能后备，支持任何兼容 OpenAI API 的服务。
+
+#### 3.1.4 工具调用能力差异处理
+
+不同模型对 function calling 的支持程度不同。Provider 注册表中标注各 provider 的工具调用能力：
+
+```python
+class ProviderConfig(TypedDict, total=False):
+    package: str                       # 依赖包名
+    chat_class: str                    # ChatModel 类名
+    default_base_url: str | None       # 默认 API 地址
+    supports_tool_calling: bool        # 是否支持原生 function calling（默认 True）
+```
+
+对于不支持 function calling 的模型（如某些小模型通过 `openai_compatible` 接入），系统降级为 prompt 描述工具 schema + JSON 输出解析。
 
 ### 3.2 Department
 
@@ -179,7 +284,15 @@ agents:
       3. get_realtime_quote — 标的当日行情
       4. get_stock_basic_info — 标的基本信息
       请逐一调用所有工具，确保全部获取。
-    tools: [get_market_overview, get_stock_history, get_realtime_quote, get_stock_basic_info]
+    tool_sources:
+      - type: local
+        name: get_market_overview
+      - type: local
+        name: get_stock_history
+      - type: local
+        name: get_realtime_quote
+      - type: local
+        name: get_stock_basic_info
 ```
 
 设计要点：
@@ -438,7 +551,7 @@ Department 内部辩论 → judge 裁决 → manager 基于裁决收口 → 结�
 2. 系统从工具调用记录中提取标记为结构化数据的返回值
 3. 自动组装为 `DataAttachment` 列表
 
-> **工具标记协议**：如何标记工具返回值为结构化数据，在实现阶段确定。
+> **工具标记协议**：通过 `@data_source_tool` 装饰器标记工具返回值为结构化数据，详见 3.1.2 节。
 
 收集责任在系统侧（Department 执行框架），Agent 只需正常调用工具。原始数据不经过 LLM "加工"，保持准确性。
 
@@ -791,7 +904,252 @@ def invoke_agent_with_compression(
 
 ---
 
-## 11. 整体执行链
+## 11. Agent 执行模型
+
+### 11.1 自实现 ReAct 循环
+
+Agent 采用自实现的 ReAct（Reasoning + Acting）循环，不使用 `create_react_agent` 等框架预制方案。
+
+选择自实现的原因：
+
+1. **data_attachments 自动收集** — 在工具调用循环中直接识别和收集，无需 callback/middleware 间接拦截
+2. **流式事件粒度更细** — 每一步（LLM 推理、工具调用、工具返回）都可发射独立 SSE 事件
+3. **错误处理精细可控** — 工具超时、MCP 连接断开等异常直接在循环中处理
+4. **上下文压缩无缝集成** — 每轮工具调用后检查消息 token 数，超阈值自动压缩
+
+### 11.2 核心执行逻辑
+
+```python
+async def run_agent(
+    model: BaseChatModel,
+    tools: list[BaseTool],
+    messages: list[BaseMessage],
+    *,
+    max_tool_rounds: int = 15,
+    event_emitter: EventEmitter | None = None,
+    running_summary: RunningSummary | None = None,
+    max_tokens_before_summary: int | None = None,
+) -> AgentResult:
+    tools_by_name = {t.name: t for t in tools}
+    data_attachments: list[DataAttachment] = []
+    rounds = 0
+
+    while rounds < max_tool_rounds:
+        # 1. LLM 调用（流式）
+        response = AIMessage(content="")
+        async for chunk in model.bind_tools(tools).astream(messages):
+            response = response + chunk
+            if event_emitter:
+                event_emitter.emit("agent.streaming_delta", chunk)
+        messages.append(response)
+
+        # 2. 无 tool_calls → 结束
+        if not response.tool_calls:
+            break
+
+        # 3. 执行工具 → 收集结果
+        for tool_call in response.tool_calls:
+            tool = tools_by_name[tool_call["name"]]
+            if event_emitter:
+                event_emitter.emit("agent.tool_calling", tool_call["name"])
+
+            result = await tool.ainvoke(tool_call["args"])
+
+            # data_attachments 自动收集
+            if getattr(tool, "is_data_source", False):
+                data_attachments.append(DataAttachment(
+                    id=tool_call["id"],
+                    type=getattr(tool, "data_type", "json"),
+                    title=getattr(tool, "data_title", tool_call["name"]),
+                    content=result,
+                ))
+
+            messages.append(ToolMessage(
+                content=result, tool_call_id=tool_call["id"]
+            ))
+
+            if event_emitter:
+                event_emitter.emit("agent.tool_result", tool_call["name"])
+
+        rounds += 1
+
+        # 4. 上下文压缩检查
+        if max_tokens_before_summary and count_tokens(messages) > max_tokens_before_summary:
+            messages, running_summary = await compress_messages(
+                messages, running_summary, model
+            )
+
+    return AgentResult(
+        output=response.content,
+        data_attachments=data_attachments if data_attachments else None,
+        messages=messages,
+        running_summary=running_summary,
+    )
+```
+
+### 11.3 设计约束
+
+| 约束 | 说明 |
+|------|------|
+| **最大工具轮次** | 默认 15 轮，防止无限循环。超过后用最后一次 LLM 响应作为输出 |
+| **工具调用超时** | 单个工具调用默认 30s 超时，MCP 工具默认 60s |
+| **并行工具调用** | 模型返回多个 `tool_calls` 时顺序执行（一期），二期可改为 `asyncio.gather` 并行 |
+| **工具不存在** | `tool_call["name"]` 不在 `tools_by_name` 中时，返回 `ToolMessage(content="工具不存在")` 让 LLM 自行调整 |
+
+### 11.4 流式事件
+
+自实现 ReAct 循环在每个步骤发射 SSE 事件：
+
+| 事件 | 时机 | payload |
+|------|------|---------|
+| `agent.llm_start` | LLM 开始推理 | `{ agent_id }` |
+| `agent.streaming_delta` | 每个 token | `{ agent_id, delta_text }` |
+| `agent.llm_end` | LLM 响应完成 | `{ agent_id, has_tool_calls }` |
+| `agent.tool_calling` | 准备调用工具 | `{ agent_id, tool_name }` |
+| `agent.tool_result` | 工具返回 | `{ agent_id, tool_name }` |
+| `agent.completed` | Agent 执行完成 | `{ agent_id, output_preview }` |
+
+---
+
+## 12. YAML 配置体系
+
+### 12.1 设计原则
+
+- **YAML 是配置的标准交换格式**，支持版本管理、分享、批量导入
+- **数据库是运行时唯一数据源**，不存在"有的从 YAML 读、有的从 DB 读"的分歧
+- **双轨创建**：用户可通过 UI（API）或 YAML 文件创建配置，两条路径最终写入同一数据库
+
+```text
+YAML 文件 ──(import)──→ 数据库 ←──(API 创建)── 前端 UI
+                           │
+                        运行时读取
+                           │
+                     ←──(export)── 数据库 ──→ YAML 文件
+```
+
+### 12.2 YAML 结构规范
+
+一个 YAML 文件可描述完整的 Workflow 流水线（包含 Agent、Department、Workflow 定义），也可以只描述部分实体。
+
+#### 完整示例
+
+```yaml
+# workflow_stock_analysis.yaml
+version: "1"
+
+agents:
+  - id: data_collector
+    name: 数据搜集员
+    role_description: 负责搜集股票基础数据
+    system_prompt: |
+      你是一名专业的金融数据搜集员，负责通过工具搜集原始数据。
+      搜集完成后整理为结构化格式，不做分析归纳。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.1
+    tool_sources:
+      - type: local
+        name: search_stock_info
+      - type: local
+        name: get_financial_data
+      - type: mcp
+        uri: http://localhost:3001
+        tools: [get_annual_report]
+
+  - id: fundamental_analyst
+    name: 基本面分析师
+    role_description: 分析财务报表与基本面指标
+    system_prompt: |
+      你是一名资深基本面分析师...
+    model:
+      provider: anthropic
+      model: claude-4-sonnet
+      temperature: 0.3
+
+  - id: research_manager
+    name: 研究经理
+    role_description: 负责汇总研究成果，形成结论
+    system_prompt: |
+      你是研究部门经理...
+    model:
+      provider: dashscope
+      model: qwen-max
+
+departments:
+  - id: data_research_dept
+    name: 数据研究部门
+    work_mode: sequential
+    members: [data_collector]
+    objective: 搜集并整理原始数据，不做分析归纳
+
+  - id: analysis_dept
+    name: 基本面分析部
+    work_mode: sequential
+    members: [fundamental_analyst]
+    manager: research_manager
+    objective: 深入分析基本面，形成研究结论
+
+workflow:
+  name: 股票深度分析
+  description: 数据搜集 → 基本面分析的标准研究流程
+  steps:
+    - id: data_research
+      department: data_research_dept
+    - id: analysis
+      department: analysis_dept
+      depends_on: [data_research]
+```
+
+#### 单独描述 Agent
+
+```yaml
+version: "1"
+
+agents:
+  - id: event_analyst
+    name: 事件驱动分析师
+    role_description: 追踪重大事件对股价的影响
+    system_prompt: |
+      你是一名事件驱动分析师...
+    model:
+      provider: gemini
+      model: gemini-2.0-flash
+    tool_sources:
+      - type: local
+        name: search_news
+      - type: mcp
+        uri: http://localhost:3002
+```
+
+### 12.3 Import / Export
+
+| 操作 | API 端点 | CLI 命令 | 说明 |
+|------|---------|---------|------|
+| 导入 | `POST /api/config/import` | `uv run neo-stock-team import <file.yaml>` | YAML → 校验 → 写入数据库 |
+| 导出 | `GET /api/config/export?scope=workflow&id=xxx` | `uv run neo-stock-team export --workflow <id>` | 数据库 → YAML 文件 |
+
+**导入行为**：
+- `id` 已存在 → 更新（覆盖）
+- `id` 不存在 → 创建
+- 支持 dry-run 模式：只校验不写入
+
+**导出范围**：
+- 导出 Workflow 时自动包含关联的 Department 和 Agent 定义
+- 导出单个 Agent / Department 只包含自身定义
+
+### 12.4 校验规则
+
+YAML 导入时执行以下校验：
+
+1. **Schema 校验** — 字段类型、必填字段（复用 Pydantic schema）
+2. **引用完整性** — Department 引用的 Agent id 必须在同一文件或数据库中存在
+3. **工具存在性** — `local` 工具必须在注册表中注册；`mcp` 的 uri 格式合法
+4. **模型配置** — `provider` 必须是受支持的值；`openai_compatible` 必须提供 `base_url`
+
+---
+
+## 13. 整体执行链
 
 ```text
 用户配置 Agent / Department / Workflow
@@ -828,7 +1186,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ---
 
-## 12. 用户主线与产品流程
+## 14. 用户主线与产品流程
 
 产品主界面围绕五条用户主线组织：
 
@@ -842,12 +1200,12 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ---
 
-## 13. 可观测性设计
+## 15. 可观测性设计
 
-> **阶段说明**：主链跑通前只需实现最小集合（见 13.6）。SSE 事件协议、`observability_events` 表、
+> **阶段说明**：主链跑通前只需实现最小集合（见 15.6）。SSE 事件协议、`observability_events` 表、
 > `agent_runs` 表等在第二阶段补充。
 
-### 13.1 设计原则
+### 15.1 设计原则
 
 > 优先复用 `LangGraph` / `LangSmith` 已有能力，业务侧只补充结构化事件与结果留档，不改主执行链。
 
@@ -858,7 +1216,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 - 业务事件只记录关键阶段变化
 - 结果留档复用 `final_result`
 
-### 13.2 两条观测管道
+### 15.2 两条观测管道
 
 #### 管道 A：实时（SSE → UI）
 
@@ -884,7 +1242,7 @@ sse_events:
 
 #### 管道 B：持久化（数据库 → 事后查阅）
 
-### 13.3 三层可观测性
+### 15.3 三层可观测性
 
 | 层级 | 依赖 | 观测内容 |
 |------|------|---------|
@@ -892,7 +1250,7 @@ sse_events:
 | **业务层** | 结构化事件 | Workflow/Department/Agent 关键阶段 + 上下文/工具调用 |
 | **结果层** | 已有结果文档 | `final_result` + `data_attachments`，含流式生成状态 |
 
-### 13.4 业务事件最小集合
+### 15.4 业务事件最小集合
 
 事件同时通过 SSE 推送和写入 `observability_events` 表，只作为旁路记录：
 
@@ -903,7 +1261,7 @@ sse_events:
 | Agent | `started` / `tool_called` / `completed` |
 | 文档 | `final_result.generating` / `final_result.completed` |
 
-### 13.5 数据库表设计
+### 15.5 数据库表设计
 
 > **一期最小集**：`workflow_runs` + `step_runs` + `result_docs`。`agent_runs` 和 `observability_events` 二期补充。
 
@@ -956,7 +1314,7 @@ sse_events:
 > **数据一致性**：`final_result` 同时存在于 graph state 和 `result_docs` 表中。
 > 一期双写正文，避免额外查询依赖。
 
-### 13.6 UI 展示建议
+### 15.6 UI 展示建议
 
 四个主要视图（一期实现前三个）：
 
@@ -971,11 +1329,11 @@ sse_events:
 
 ---
 
-## 14. 错误处理与重试策略
+## 16. 错误处理与重试策略
 
 五层错误处理，每层独立。
 
-### 14.1 LLM 调用层
+### 16.1 LLM 调用层
 
 ```yaml
 llm_call:
@@ -984,7 +1342,7 @@ llm_call:
   on_exhausted: mark_agent_failed → propagate_to department
 ```
 
-### 14.2 工具调用层
+### 16.2 工具调用层
 
 ```yaml
 tool_call:
@@ -993,11 +1351,11 @@ tool_call:
   on_exhausted: return_tool_unavailable → LLM 可换工具或跳过
 ```
 
-### 14.3 Agent 层
+### 16.3 Agent 层
 
 Agent 标记 failed 后，manager 在收口时看到失败信息，自行决定能否基于其他成员结果完成收口。Manager 也失败则 Department 标记 failed。
 
-### 14.4 Department 层
+### 16.4 Department 层
 
 | 策略 | 说明 | 阶段 |
 |------|------|------|
@@ -1021,7 +1379,7 @@ steps:
     on_failure: fail_workflow
 ```
 
-### 14.5 错误级联链
+### 16.5 错误级联链
 
 ```text
 LLM 失败 → 重试 3 次 → 耗尽 → mark_agent_failed
@@ -1039,9 +1397,9 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ---
 
-## 15. 实现阶段规划
+## 17. 实现阶段规划
 
-### 15.1 Department 内部实现阶段
+### 17.1 Department 内部实现阶段
 
 **第一阶段**：纯 Python 编排
 
@@ -1060,7 +1418,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 - 出现 Department 内部 HITL 需求
 - 需要 Department 内部 checkpoint 恢复
 
-### 15.2 可观测性落地顺序
+### 17.2 可观测性落地顺序
 
 | 顺序 | 内容 | 阶段 |
 |------|------|------|
@@ -1070,7 +1428,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 | 4 | UI：Workflow 视图 + Department 视图 + 文档视图 | 一期 |
 | 5 | UI：Agent 视图 + 调试面板 | 二期 |
 
-### 15.3 工作模式实现顺序
+### 17.3 工作模式实现顺序
 
 | 阶段 | 模式 |
 |------|------|
@@ -1079,9 +1437,9 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ---
 
-## 16. 设计优势与明确不做的事
+## 18. 设计优势与明确不做的事
 
-### 16.1 优势
+### 18.1 优势
 
 | 优势 | 说明 |
 |------|------|
@@ -1093,7 +1451,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 | **工作模式可扩展** | `WorkMode` 接口 + 注册表，新增模式不动外层 |
 | **错误可控** | 五层独立处理，按 step 可配置策略 |
 
-### 16.2 明确不做的事
+### 18.2 明确不做的事
 
 - 不做双文档发布模型（用 `data_attachments` 替代）
 - 不做 protocol 字段级 DSL
@@ -1108,7 +1466,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ---
 
-## 17. 结论
+## 19. 结论
 
 1. 用户模型：`Agent / Department / Workflow`
 2. Workflow 外层：`LangGraph` DAG 串联 step，支持并行（`Send()` + reducer）
@@ -1127,7 +1485,13 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 15. Department 内部一期纯 Python，二期 LangGraph 子图
 16. Department 内部状态和中间产物只写数据库
 17. 每次 Workflow 运行启动时快照完整配置
+18. **Agent 采用自实现 ReAct 循环**，直接控制工具调用、data_attachments 收集、流式事件
+19. **Agent 工具来源三类统一**：本地 Tool + MCP Server + Skill Pack，运行时统一解析为 `list[BaseTool]`
+20. **配置支持 YAML 描述**：YAML 是标准交换格式，数据库是运行时唯一数据源，通过 import/export 桥接
+21. **支持 6 种 LLM 提供商**：OpenAI、Anthropic、DeepSeek、千问（DashScope）、Gemini、OpenAI 兼容（通用）
+22. **数据库 PG/SQLite 兼容**：自定义 JSONType 适配器，PG 用 JSONB + GIN 索引，SQLite 用 JSON（TEXT 底层）
 
 > Workflow 外层按 LangGraph DAG 串联 step，统一落成 Department 执行节点；
 > Department 内部按 WorkMode 接口协作并输出结果包（`final_result` + 可选 `data_attachments`）；
-> 结果包通过 graph state 流转，下游只消费调度层注入的 `latest_upstream_results`。
+> 结果包通过 graph state 流转，下游只消费调度层注入的 `latest_upstream_results`；
+> Agent 通过自实现 ReAct 循环执行，工具来源多源统一，配置支持 YAML 与 API 双轨管理。

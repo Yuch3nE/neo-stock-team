@@ -3,7 +3,7 @@
 | 属性 | 值 |
 |------|-----|
 | **日期** | 2026-03-30 |
-| **版本** | v1 |
+| **版本** | v2（基于 v1 补充多模型支持、MCP 集成、DB 兼容策略） |
 | **配套文档** | [设计文档](design.md) |
 
 ---
@@ -79,6 +79,7 @@
 |------|---------|------|
 | `langgraph` | >= 0.4 | Workflow DAG 编排、`Send()` 并行、reducer、checkpointer、`interrupt()`/`Command` |
 | `langchain-core` | >= 0.3 | LLM 抽象、Tool 定义、Prompt Template、Runnable 接口 |
+| `langchain-mcp-adapters` | >= 0.1 | MCP Server 工具转为 LangChain Tool，Agent 透明调用 |
 | `langmem` | >= 0.1 | Agent 记忆（一期 Short Term Memory，二期 Semantic Memory） |
 | `langsmith` | >= 0.2 | 框架层 trace 观测（可选，按需开启） |
 
@@ -102,22 +103,91 @@
 
 通过 LangChain 统一接口，支持多提供商切换。每个 Agent 可独立配置模型。
 
-| 提供商 | 包 | 典型模型 | 定位 |
-|--------|-----|---------|------|
-| **OpenAI** | `langchain-openai` | GPT-4o / GPT-4.1 | 主力模型，工具调用稳定 |
-| **Anthropic** | `langchain-anthropic` | Claude 4 Sonnet / Opus | 长上下文、深度推理 |
-| **DeepSeek** | `langchain-deepseek` 或 OpenAI 兼容接口 | DeepSeek-V3 / R1 | 国内可用，性价比高 |
-| **其他** | 按需安装 | 通义千问 / GLM / Gemini | 通过 `langchain-community` 或 OpenAI 兼容接口 |
+| 提供商 | 包 | 接入方式 | 典型模型 | 定位 |
+|--------|-----|---------|---------|------|
+| **OpenAI** | `langchain-openai` | 原生 | GPT-4o / GPT-4.1 | 主力模型，工具调用稳定 |
+| **Anthropic** | `langchain-anthropic` | 原生 | Claude 4 Sonnet / Opus | 长上下文、深度推理 |
+| **DeepSeek** | `langchain-openai` | OpenAI 兼容（`base_url` 配置） | DeepSeek-V3 / R1 | 国内可用，性价比高 |
+| **千问（DashScope）** | `langchain-openai` | OpenAI 兼容（DashScope 兼容模式） | Qwen-Max / Qwen-Plus | 国内可用，长上下文 |
+| **Gemini** | `langchain-google-genai` | 原生 | Gemini 2.0 Flash / Pro | 多模态、长上下文 |
+| **OpenAI 兼容（通用）** | `langchain-openai` | 用户自配 `base_url` | 自定义 | 万能后备（ollama、vLLM、one-api 等） |
 
-### 4.1 模型配置策略
+> DeepSeek 和千问（DashScope）均走 OpenAI 兼容接口，不引入额外 SDK，减少依赖。
+> DashScope 兼容模式地址：`https://dashscope.aliyuncs.com/compatible-mode/v1`。
+
+### 4.1 Provider 注册表设计
+
+```python
+from enum import StrEnum
+
+class LLMProvider(StrEnum):
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    DEEPSEEK = "deepseek"
+    DASHSCOPE = "dashscope"
+    GEMINI = "gemini"
+    OPENAI_COMPATIBLE = "openai_compatible"
+
+class ProviderConfig(TypedDict, total=False):
+    package: str                       # 依赖包名
+    chat_class: str                    # ChatModel 类名
+    default_base_url: str | None       # 默认 API 地址（OpenAI 兼容类 provider）
+    default_api_key_env: str           # 默认环境变量名
+    supports_tool_calling: bool        # 是否支持原生 function calling（默认 True）
+
+PROVIDER_REGISTRY: dict[LLMProvider, ProviderConfig] = {
+    LLMProvider.OPENAI: ProviderConfig(
+        package="langchain-openai",
+        chat_class="ChatOpenAI",
+        default_api_key_env="OPENAI_API_KEY",
+    ),
+    LLMProvider.ANTHROPIC: ProviderConfig(
+        package="langchain-anthropic",
+        chat_class="ChatAnthropic",
+        default_api_key_env="ANTHROPIC_API_KEY",
+    ),
+    LLMProvider.DEEPSEEK: ProviderConfig(
+        package="langchain-openai",
+        chat_class="ChatOpenAI",
+        default_base_url="https://api.deepseek.com/v1",
+        default_api_key_env="DEEPSEEK_API_KEY",
+    ),
+    LLMProvider.DASHSCOPE: ProviderConfig(
+        package="langchain-openai",
+        chat_class="ChatOpenAI",
+        default_base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        default_api_key_env="DASHSCOPE_API_KEY",
+    ),
+    LLMProvider.GEMINI: ProviderConfig(
+        package="langchain-google-genai",
+        chat_class="ChatGoogleGenerativeAI",
+        default_api_key_env="GOOGLE_API_KEY",
+    ),
+    LLMProvider.OPENAI_COMPATIBLE: ProviderConfig(
+        package="langchain-openai",
+        chat_class="ChatOpenAI",
+        # base_url 必须由用户在 Agent 配置中提供
+    ),
+}
+```
+
+### 4.2 模型配置策略
 
 ```python
 # Agent 级模型配置示例
-agent_config = {
-    "model": "openai/gpt-4o",          # provider/model 格式
+model_config = {
+    "provider": "openai",
+    "model": "gpt-4o",
     "temperature": 0.3,
     "max_tokens": 4096,
-    "fallback_model": "deepseek/deepseek-chat",  # 可选降级
+}
+
+# OpenAI 兼容示例（如 ollama）
+model_config = {
+    "provider": "openai_compatible",
+    "model": "llama3",
+    "base_url": "http://localhost:11434/v1",
+    "api_key_env": "OLLAMA_API_KEY",
 }
 ```
 
@@ -141,7 +211,43 @@ agent_config = {
 | SQLAlchemy | 2.0+ | 声明式模型 + async session |
 | Alembic | 1.13+ | schema 迁移，支持 async |
 
-### 5.3 业务表（来自设计文档第 13 章）
+### 5.3 PostgreSQL JSONB 与 SQLite JSON 兼容
+
+通过自定义 SQLAlchemy 类型适配器，PG 自动使用 JSONB，SQLite 使用 JSON（TEXT 底层）：
+
+```python
+# db/types.py
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
+
+class JSONType(sa.types.TypeDecorator):
+    """PG 用 JSONB，SQLite 用 JSON (TEXT 存储)"""
+    impl = sa.types.JSON
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(JSONB)
+        return dialect.type_descriptor(sa.types.JSON())
+```
+
+**兼容策略**：
+
+| PG JSONB 特性 | SQLite 兼容方案 | 说明 |
+|---------------|----------------|------|
+| JSONB 列存储 | `JSON` 类型（TEXT 底层） | `JSONType` 适配器自动切换 |
+| `->>` JSON 路径查询 | SQLAlchemy `JSON` 类型的 `[]` 操作符 | SQLAlchemy 根据方言自动翻译 |
+| GIN 索引 | 不建（开发环境数据量小） | 迁移脚本中用 `if dialect == 'postgresql'` 条件判断 |
+| `@>` containment 查询 | 应用层过滤 | 复杂 JSON 查询封装到 repository 层，按方言切换 |
+
+**设计约束**：
+
+- 常用过滤字段提升为独立列（如 `work_mode`、`status`），JSON 列只存复杂配置
+- Repository 层封装方言差异查询，不暴露到业务层
+- SQLite 不是阉割版，所有业务功能在 SQLite 上必须可用
+- Alembic 迁移脚本中 PG 专属索引用 `if bind.dialect.name == 'postgresql'` 条件判断
+
+### 5.4 业务表（来自设计文档第 15 章）
 
 | 表 | 阶段 | 说明 |
 |----|------|------|
@@ -154,7 +260,7 @@ agent_config = {
 | `agent_runs` | 二期 | Agent 级执行详情 |
 | `observability_events` | 二期 | 结构化业务事件日志 |
 
-### 5.4 开发/生产切换
+### 5.5 开发/生产切换
 
 通过环境变量控制：
 
@@ -254,7 +360,7 @@ eventSource.onmessage = (event) => {
 
 ### 7.4 事件类型映射
 
-SSE 事件直接对应设计文档第 13 章定义的业务事件：
+SSE 事件直接对应设计文档第 15 章定义的业务事件：
 
 | SSE event type | 来源 |
 |---------------|------|
@@ -278,7 +384,7 @@ SSE 事件直接对应设计文档第 13 章定义的业务事件：
 | **图表** | Recharts 或 Tremor | 股票数据可视化 |
 | **DAG 可视化** | ReactFlow | Workflow DAG 编辑与执行展示 |
 
-### 8.1 关键页面（对应设计文档第 12 章用户主线）
+### 8.1 关键页面（对应设计文档第 14 章用户主线）
 
 | 页面 | 功能 | 阶段 |
 |------|------|------|
@@ -366,25 +472,32 @@ neo_stock_team/
 ├── alembic.ini                     # 数据库迁移配置
 ├── alembic/                        # 迁移脚本
 │   └── versions/
+├── configs/                        # YAML 配置示例
+│   └── examples/
+│       └── stock_analysis.yaml     # 示例 Workflow 配置
 ├── src/
 │   └── neo_stock_team/
 │       ├── __init__.py
 │       ├── main.py                 # FastAPI 入口
 │       ├── config.py               # 配置管理（环境变量）
+│       ├── cli.py                  # CLI 入口（import/export YAML）
 │       ├── api/                    # REST API 路由
 │       │   ├── agents.py
 │       │   ├── departments.py
 │       │   ├── workflows.py
+│       │   ├── config_io.py        # YAML import/export 端点
 │       │   └── streams.py          # SSE 流式端点
 │       ├── models/                 # SQLAlchemy 模型
 │       │   ├── agent.py
 │       │   ├── department.py
 │       │   ├── workflow.py
 │       │   └── observability.py    # workflow_runs, step_runs, result_docs
-│       ├── schemas/                # Pydantic 请求/响应模型
+│       ├── schemas/                # Pydantic 请求/响应模型 + YAML schema
 │       ├── engine/                 # 核心执行引擎
 │       │   ├── graph.py            # LangGraph Workflow DAG 构建
 │       │   ├── department.py       # Department 执行逻辑
+│       │   ├── agent.py            # 自实现 ReAct Agent 执行器
+│       │   ├── llm.py              # LLM Provider 注册表 + 工厂
 │       │   ├── work_modes/         # WorkMode 实现
 │       │   │   ├── base.py         # WorkMode 接口
 │       │   │   ├── sequential.py
@@ -392,8 +505,12 @@ neo_stock_team/
 │       │   ├── state.py            # WorkflowState 定义
 │       │   └── context.py          # 上下文构建辅助
 │       ├── tools/                  # Agent 可用工具
+│       │   ├── registry.py         # 工具注册表（本地 + MCP 统一解析）
+│       │   └── base.py             # @data_source_tool 装饰器
 │       ├── memory/                 # langmem 集成
 │       └── db/                     # 数据库连接 + session
+│           ├── session.py          # async engine + session factory
+│           └── types.py            # JSONType 适配器（PG JSONB / SQLite JSON）
 ├── tests/
 ├── frontend/                       # Next.js 前端
 │   ├── package.json
@@ -424,11 +541,13 @@ dependencies = [
     # LLM 编排
     "langgraph>=0.4",
     "langchain-core>=0.3",
+    "langchain-mcp-adapters>=0.1",  # MCP Server 工具适配
     "langmem>=0.1",
 
     # LLM 提供商
-    "langchain-openai>=0.3",
-    "langchain-anthropic>=0.3",
+    "langchain-openai>=0.3",        # OpenAI + DeepSeek + DashScope + OpenAI 兼容
+    "langchain-anthropic>=0.3",     # Anthropic Claude
+    "langchain-google-genai>=2.0",  # Google Gemini
 
     # 数据库
     "sqlalchemy[asyncio]>=2.0",
@@ -447,11 +566,10 @@ dependencies = [
     "httpx>=0.27",                  # 异步 HTTP 客户端（Agent 工具）
     "pydantic>=2.9",
     "pydantic-settings>=2.6",      # 配置管理
+    "pyyaml>=6.0",                 # YAML 配置解析
 
     # 可选
     # "langsmith>=0.2",             # trace 观测
-    # "langchain-deepseek",         # DeepSeek 支持
-    # "langchain-community",        # 其他模型提供商
 ]
 
 [dependency-groups]

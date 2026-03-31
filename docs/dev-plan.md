@@ -3,7 +3,7 @@
 | 属性 | 值 |
 |------|-----|
 | **日期** | 2026-03-30 |
-| **版本** | v1 |
+| **版本** | v2（基于 v1 补充工具体系、YAML 配置、多模型、DB 兼容、自实现 ReAct） |
 | **配套文档** | [设计文档](design.md) · [技术栈](tech-stack.md) |
 
 ---
@@ -34,9 +34,9 @@
 
 | 里程碑 | 名称 | 前置依赖 | 核心交付 |
 |--------|------|---------|---------|
-| **M0** | 项目骨架 | — | pyproject.toml、目录结构、配置管理、开发环境 |
-| **M1** | 核心数据模型与数据库 | M0 | SQLAlchemy 模型、Alembic 迁移、Pydantic schema |
-| **M2** | 单 Agent 执行 | M1 | LLM 调用、工具调用、流式输出、上下文压缩 |
+| **M0** | 项目骨架 | — | pyproject.toml、目录结构、配置管理、DB 类型适配、开发环境 |
+| **M1** | 核心数据模型与数据库 | M0 | SQLAlchemy 模型（JSONType）、Alembic 迁移、Pydantic schema、YAML import/export |
+| **M2** | 单 Agent 执行 | M1 | LLM Provider 注册表、自实现 ReAct 循环、MCP 工具适配、流式输出、上下文压缩 |
 | **M3** | Department sequential 模式 | M2 | sequential WorkMode、manager 收口、final_result 生成 |
 | **M4** | Department debate 模式 | M3 | debate WorkMode、judge 裁决、攻防循环 |
 | **M5** | Workflow DAG 引擎 | M3 | LangGraph StateGraph、DAG 调度、并行执行、结果流转 |
@@ -84,12 +84,13 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | ID | 任务 | 说明 |
 |----|------|------|
 | M0.1 | 初始化 Python 项目 | `uv init`、`pyproject.toml`、依赖声明（参考 tech-stack.md 第 12 章） |
-| M0.2 | 建立 src 目录结构 | `src/neo_stock_team/` 下的子包：`api/`、`models/`、`schemas/`、`engine/`、`tools/`、`memory/`、`db/` |
-| M0.3 | 配置管理 | `config.py`：基于 `pydantic-settings`，环境变量读取 `DATABASE_URL`、`LLM_*`、`SECRET_KEY` 等 |
+| M0.2 | 建立 src 目录结构 | `src/neo_stock_team/` 下的子包：`api/`、`models/`、`schemas/`、`engine/`、`tools/`、`memory/`、`db/`；顶层 `configs/examples/` |
+| M0.3 | 配置管理 | `config.py`：基于 `pydantic-settings`，环境变量读取 `DATABASE_URL`、各 LLM Provider 的 API Key（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`DASHSCOPE_API_KEY`、`DEEPSEEK_API_KEY`、`GOOGLE_API_KEY`）、`SECRET_KEY` 等 |
 | M0.4 | 数据库连接 | `db/session.py`：async SQLAlchemy engine + session factory，支持 SQLite/PostgreSQL 切换 |
-| M0.5 | FastAPI 入口 | `main.py`：lifespan 管理（DB 连接池初始化/关闭）、CORS、路由挂载 |
-| M0.6 | 开发工具配置 | `ruff.toml`、`mypy` 或 `pyright` 配置、`pytest.ini` / `conftest.py` |
-| M0.7 | CI 基础 | pre-commit hook（ruff + type check）、pytest 运行脚本 |
+| M0.5 | 数据库类型适配 | `db/types.py`：`JSONType` 适配器（PG 用 JSONB，SQLite 用 JSON/TEXT） |
+| M0.6 | FastAPI 入口 | `main.py`：lifespan 管理（DB 连接池初始化/关闭）、CORS、路由挂载 |
+| M0.7 | 开发工具配置 | `ruff.toml`、`mypy` 或 `pyright` 配置、`pytest.ini` / `conftest.py` |
+| M0.8 | CI 基础 | pre-commit hook（ruff + type check）、pytest 运行脚本 |
 
 ### 交付标准
 
@@ -105,19 +106,23 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 | ID | 任务 | 说明 |
 |----|------|------|
-| M1.1 | Agent SQLAlchemy 模型 | `models/agent.py`：name、role_description、system_prompt、guidance_prompt、model_config（JSON）、tools（JSON） |
-| M1.2 | Department SQLAlchemy 模型 | `models/department.py`：name、work_mode、member_agent_ids（JSON）、manager_agent_id、judge_agent_id（可选） |
-| M1.3 | Workflow SQLAlchemy 模型 | `models/workflow.py`：name、steps（JSON）、topology（JSON） |
-| M1.4 | 可观测性表模型 | `models/observability.py`：workflow_runs、step_runs、result_docs（参考设计文档 13.5） |
-| M1.5 | Alembic 初始化 | `alembic init`、配置 async driver、生成首次迁移 |
-| M1.6 | Pydantic 请求/响应 schema | `schemas/`：AgentCreate/AgentResponse、DepartmentCreate/DepartmentResponse、WorkflowCreate/WorkflowResponse |
-| M1.7 | 基础 CRUD 函数 | `db/crud.py` 或各 model 对应的 repository，async session 操作 |
+| M1.1 | Agent SQLAlchemy 模型 | `models/agent.py`：name、role_description、system_prompt、guidance_prompt、model_config（JSONType）、tool_sources（JSONType） |
+| M1.2 | Department SQLAlchemy 模型 | `models/department.py`：name、work_mode、member_agent_ids（JSONType）、manager_agent_id、judge_agent_id（可选） |
+| M1.3 | Workflow SQLAlchemy 模型 | `models/workflow.py`：name、steps（JSONType）、topology（JSONType） |
+| M1.4 | 可观测性表模型 | `models/observability.py`：workflow_runs、step_runs、result_docs（参考设计文档 15.5）。JSON 字段统一使用 `JSONType` |
+| M1.5 | Alembic 初始化 | `alembic init`、配置 async driver、生成首次迁移。PG 专属 GIN 索引用 `if dialect == 'postgresql'` 条件判断 |
+| M1.6 | Pydantic 请求/响应 schema | `schemas/`：AgentCreate/AgentResponse、DepartmentCreate/DepartmentResponse、WorkflowCreate/WorkflowResponse；包含 ToolSource、ModelConfig 子模型 |
+| M1.7 | YAML 配置 schema | `schemas/yaml_config.py`：YAML import/export 的 Pydantic 模型，复用 M1.6 的子模型 |
+| M1.8 | 基础 CRUD 函数 | `db/crud.py` 或各 model 对应的 repository，async session 操作。复杂 JSON 查询封装方言差异 |
+| M1.9 | YAML import/export | `cli.py`：`uv run neo-stock-team import <file.yaml>`、`uv run neo-stock-team export --workflow <id>`。`api/config_io.py`：`POST /api/config/import`、`GET /api/config/export` |
 
 ### 交付标准
 
-- `alembic upgrade head` 建表成功（SQLite）
+- `alembic upgrade head` 建表成功（SQLite + PostgreSQL 均验证）
 - CRUD 函数单元测试通过
 - Pydantic schema 校验测试通过
+- YAML import → DB → YAML export 往返一致性测试通过
+- JSONType 在 SQLite 和 PostgreSQL 下行为一致
 
 ---
 
@@ -127,18 +132,23 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 | ID | 任务 | 说明 |
 |----|------|------|
-| M2.1 | LLM 工厂 | `engine/llm.py`：根据 `model_config` 创建 ChatModel 实例（支持 OpenAI/Anthropic/DeepSeek），统一 `stream()` 接口 |
-| M2.2 | Tool 注册表 | `tools/registry.py`：工具注册 + 按名称查找。内置示例工具：`search_stock_info`、`get_financial_data` |
-| M2.3 | Agent 执行器 | `engine/agent.py`：接收 Agent 配置 + 输入消息 → 调用 LLM（含工具调用循环 ReAct）→ 返回结果 + `data_attachments` |
-| M2.4 | 流式输出 | Agent 执行器支持 `async for token in agent.astream(...)` 逐 token 产出 |
-| M2.5 | 上下文压缩 | `engine/context.py`：集成 `langmem` Short Term Memory（`summarize_messages`），超阈值自动压缩 |
-| M2.6 | data_attachments 收集 | 工具返回时检测 `data_attachment` 标记字段，自动收集为 `DataAttachment` 列表 |
+| M2.1 | LLM Provider 注册表与工厂 | `engine/llm.py`：Provider 注册表（`PROVIDER_REGISTRY`）+ `create_chat_model(model_config)` 工厂函数。支持 6 种 provider：OpenAI、Anthropic、DeepSeek、DashScope、Gemini、OpenAI 兼容 |
+| M2.2 | Tool 注册表（本地） | `tools/registry.py`：本地工具注册 + 按名称查找。`tools/base.py`：`@data_source_tool` 装饰器（标记工具返回为结构化数据） |
+| M2.3 | MCP 工具适配 | `tools/registry.py`：`resolve_tool_sources(tool_sources) → list[BaseTool]`，本地工具直接查找，MCP 工具通过 `langchain-mcp-adapters` 转换。MCP 连接生命周期绑定 Workflow 运行 |
+| M2.4 | Agent 执行器（自实现 ReAct） | `engine/agent.py`：自实现 ReAct 循环 — LLM 调用 → 工具调用 → 结果收集 → 循环。参考设计文档第 11 章 |
+| M2.5 | 流式输出 | Agent 执行器支持在 ReAct 循环中逐 token 产出 SSE 事件（`agent.streaming_delta`、`agent.tool_calling`、`agent.tool_result`） |
+| M2.6 | 上下文压缩 | `engine/context.py`：集成 `langmem` Short Term Memory（`summarize_messages`），在 ReAct 循环内每轮工具调用后检查并压缩 |
+| M2.7 | data_attachments 自动收集 | 在 ReAct 循环中检测 `is_data_source` 标记的工具返回，自动收集为 `DataAttachment` 列表 |
+| M2.8 | 示例工具 | 内置示例工具：`search_stock_info`、`get_financial_data`（标记为 `@data_source_tool`） |
 
 ### 交付标准
 
 - 单个 Agent 能接收 prompt → 调工具 → 返回文本结果 + 可选 data_attachments
-- 流式输出测试：能逐 token 产出
+- 流式输出测试：能逐 token 产出 + SSE 事件格式正确
 - 上下文压缩测试：模拟超长消息列表 → 自动摘要
+- Provider 测试：至少 2 种 provider（OpenAI + 一种 OpenAI 兼容）创建 ChatModel 成功
+- MCP 工具解析测试：mock MCP Server → `resolve_tool_sources` 返回 `BaseTool` 列表
+- `@data_source_tool` 标记的工具返回自动收集为 data_attachments
 
 ---
 
@@ -218,7 +228,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M6.3 | Workflow CRUD API | `api/workflows.py`：同上模式 + `GET /workflows/{id}/topology`（返回 DAG 结构） |
 | M6.4 | Workflow 运行 API | `POST /workflows/{id}/run` → 启动 Workflow，返回 `workflow_run_id` |
 | M6.5 | SSE 流式端点 | `api/streams.py`：`GET /workflows/runs/{run_id}/stream` → SSE 推送执行事件 + LLM streaming delta |
-| M6.6 | SSE 事件格式 | 定义 SSE event data 结构，映射设计文档 13.2 的事件类型 |
+| M6.6 | SSE 事件格式 | 定义 SSE event data 结构，映射设计文档 15.2 的事件类型 |
 | M6.7 | 进程内事件广播 | `engine/events.py`：`asyncio.Queue` 或 broadcast 模式，执行引擎发送事件 → SSE 端点消费 |
 | M6.8 | Workflow 运行状态查询 | `GET /workflows/runs/{run_id}` → 返回运行状态、当前 step、已完成结果 |
 
@@ -383,6 +393,10 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 6. DAG 并行执行正确（reducer 合并）
 7. 单人 Department 简化路径正常
 8. 配置快照绑定每次运行
+9. 支持 6 种 LLM 提供商（OpenAI、Anthropic、DeepSeek、DashScope、Gemini、OpenAI 兼容）
+10. Agent 支持本地 Tool + MCP Server 两种工具来源
+11. YAML 配置 import/export 完整可用
+12. SQLite / PostgreSQL 双环境功能一致（JSONType 适配）
 
 ### 二期完成标准
 
@@ -391,3 +405,4 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 3. Semantic Memory 可跨 Workflow 复用知识
 4. Redis 支持多实例部署
 5. Agent 级执行详情可在前端查看
+6. Skill Pack 支持（工具 + prompt 打包复用）
