@@ -526,14 +526,23 @@ neo_stock_team/
 │       │   ├── agents.py
 │       │   ├── departments.py
 │       │   ├── workflows.py
+│       │   ├── runs.py             # Workflow 运行端点（create run / get run / list runs）
 │       │   ├── config_io.py        # YAML import/export 端点
 │       │   └── streams.py          # SSE 流式端点
-│       ├── models/                 # SQLAlchemy 模型
-│       │   ├── user.py             # User 模型（账号 + 角色）
+│       ├── models/                 # SQLAlchemy ORM 模型（每个领域实体一个文件）
+│       │   ├── user.py             # User（账号 + 角色）
+│       │   ├── agent.py            # Agent 定义
+│       │   ├── department.py       # Department 定义
+│       │   ├── workflow.py         # Workflow 定义
+│       │   ├── run.py              # WorkflowRun + StepRun（运行记录）
+│       │   ├── result.py           # ResultDoc（产出物）
+│       │   └── observability.py    # ObservabilityEvent（结构化事件日志）
+│       ├── repositories/           # 数据访问层（封装 DB 查询 + 方言差异，不暴露到业务层）
 │       │   ├── agent.py
 │       │   ├── department.py
 │       │   ├── workflow.py
-│       │   └── observability.py    # workflow_runs, step_runs, result_docs, observability_events
+│       │   ├── run.py
+│       │   └── result.py
 │       ├── schemas/                # Pydantic 请求/响应模型 + YAML schema
 │       ├── engine/                 # 核心执行引擎
 │       │   ├── graph.py            # LangGraph Workflow DAG 构建
@@ -541,6 +550,7 @@ neo_stock_team/
 │       │   ├── agent.py            # 自实现 ReAct Agent 执行器
 │       │   ├── llm.py              # LLM Provider 注册表 + 工厂
 │       │   ├── work_modes/         # WorkMode 实现
+│       │   │   ├── __init__.py     # WORK_MODE_REGISTRY
 │       │   │   ├── base.py         # WorkMode 接口
 │       │   │   ├── sequential.py
 │       │   │   └── debate.py
@@ -550,6 +560,7 @@ neo_stock_team/
 │       │   ├── registry.py         # 工具注册表（本地 + MCP 统一解析）
 │       │   └── base.py             # @data_source_tool 装饰器
 │       ├── memory/                 # langmem 集成
+│       │   └── store.py            # Store 工厂（InMemoryStore / AsyncPostgresStore）
 │       └── db/                     # 数据库连接 + session
 │           ├── session.py          # async engine + session factory
 │           └── types.py            # JSONType 适配器（PG JSONB / SQLite JSON）
@@ -564,6 +575,7 @@ neo_stock_team/
 │   └── ...
 └── docs/
     ├── design.md                   # 设计文档
+    ├── dev-plan.md                 # 开发计划
     └── tech-stack.md               # 本文档
 ```
 
