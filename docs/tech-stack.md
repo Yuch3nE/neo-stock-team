@@ -257,7 +257,7 @@ class JSONType(sa.types.TypeDecorator):
 - SQLite 不是阉割版，所有业务功能在 SQLite 上必须可用
 - Alembic 迁移脚本中 PG 专属索引用 `if bind.dialect.name == 'postgresql'` 条件判断
 
-### 5.4 业务表（来自设计文档第 16、Ａ21 章）
+### 5.4 业务表（来自设计文档第 16、21 章）
 
 | 表 | 阶段 | 说明 |
 |----|------|------|
