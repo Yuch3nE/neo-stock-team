@@ -642,6 +642,8 @@ Workflow **只负责**：
 - Department step → 直接执行
 - Agent step → 自动包装成单人 Department，走简化路径（见 3.3.1）
 
+**合成 Department ID 规则**：`agent:` step 自动包装时，合成 `department_id = "__auto_dept_{agent_id}"`。合成 ID 带固定前缀 `__auto_dept_`，代码可据此判断是否为自动包装。同时 `StepRuntimeInfo.agent_id` 和 `step_runs.agent_id` 记录原始 Agent id，方便溯源。
+
 统一后：执行前以 graph state 为输入，执行后交回结果包，外层不分两套逻辑。
 
 ```text
@@ -701,7 +703,7 @@ DepartmentResultPackage(
 
 #### 6.3.4 并行流式输出隔离
 
-每个 SSE event 携带 `department_id` + `step_id`，UI 按部门分栏展示。
+每个 SSE event 携带 `department_id` + `step_id`，UI 按部门分栏展示。`agent:` step 的 `department_id` 为合成 id（`__auto_dept_{agent_id}`），前端可据此识别并渲染为 Agent 视图而非 Department 视图。
 
 ### 6.4 latest_upstream_results 的计算
 
@@ -756,7 +758,8 @@ class TopologyInfo(TypedDict):
 
 class StepRuntimeInfo(TypedDict):
     step_id: str
-    department_id: str
+    department_id: str          # 真实 Department id 或合成 id（见 §6.2）
+    agent_id: str | None        # 仅 agent: step 有值，department: step 为 None
     status: Literal["pending", "running", "completed", "failed", "skipped"]
     started_at: str | None
     ended_at: str | None
@@ -1442,7 +1445,9 @@ sse_events:
 
 | 字段 | 说明 |
 |------|------|
-| `id`, `workflow_run_id`, `step_id`, `department_id` | 标识与关联 |
+| `id`, `workflow_run_id`, `step_id` | 标识与关联 |
+| `department_id` | 真实 Department id 或合成 id（`__auto_dept_{agent_id}`） |
+| `agent_id` | 仅 `agent:` step 有值（nullable），用于溯源原始 Agent 引用 |
 | `work_mode`, `status`, `manager_id` | 配置与状态 |
 | `current_phase` | `collaboration` / `manager_finalize` / `result_generation` / `completed` |
 | `started_at`, `ended_at` | 时间 |
