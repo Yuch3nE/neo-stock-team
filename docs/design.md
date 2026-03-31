@@ -1258,7 +1258,12 @@ async def execute_workflow(run_id: str, workflow_id: str, user_input: str):
             config={"configurable": {"thread_id": run_id}},
             version="v2",
         ):
-            await event_bus.publish(run_id, map_to_business_event(event))
+            business_event = map_to_business_event(event)
+            if business_event:
+                # 先落库获取 DB 生成的 seq，再 publish 携带 seq 的事件
+                # 保证实时流与历史回放使用同一 seq 序号，客户端可据此去重
+                seq = await insert_observability_event(run_id, business_event)
+                await event_bus.publish(run_id, {**business_event, "seq": seq})
         await mark_run_completed(run_id)
     except Exception as e:
         await mark_run_failed(run_id, str(e))

@@ -231,7 +231,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M6.2 | Department CRUD API | `api/departments.py`：同上模式（`/api/departments/...`） |
 | M6.3 | Workflow CRUD API | `api/workflows.py`：同上模式（`/api/workflows/...`）+ `GET /api/workflows/{id}/topology`（返回 DAG 结构） |
 | M6.4 | 进程内事件总线 | `engine/events.py`：`EventBus` 类（asyncio.Queue 后台广播），`publish(run_id, event)` + `subscribe(run_id)` + `close_channel(run_id)`。参考设计文档 14.3 |
-| M6.5 | Workflow 执行器 | `engine/executor.py`：`execute_workflow(run_id, ...)` 异步函数，graph.astream_events → EventBus.publish → 写 observability_events；成功/失败均更新 workflow_runs.status |
+| M6.5 | Workflow 执行器 | `engine/executor.py`：`execute_workflow(run_id, ...)` 异步函数。对每条 `graph.astream_events` 业务事件：① `insert_observability_event()` 先落库（DB 生成 `seq`）② 再 `EventBus.publish(event + seq)` 发布到实时流；保证实时流和历史回放使用同一 `seq`。成功/失败均更新 `workflow_runs.status` |
 | M6.6 | Workflow 运行 API | `POST /api/workflows/{id}/run` → 创建 `workflow_runs` 记录（status=pending）→ `asyncio.create_task(execute_workflow)` → 返回 `workflow_run_id` |
 | M6.7 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream?last_seq=0`。实现"先注册、再回放、去重"方案：① `event_bus.register(run_id)` 同步注册队列（立即缓冲）② `replay_history(after_seq=last_seq)` 回放历史 ③ `event_bus.consume(q)` drain 缓冲；每条 SSE 携带 `id: <seq>`，客户端去重。前端用 fetch-based SSE 客户端而非原生 `EventSource` |
 | M6.8 | 取消运行 API | `POST /api/workflows/runs/{workflow_run_id}/cancel` → 发送取消信号，当前 step 完成后停止，status 改为 cancelled |
