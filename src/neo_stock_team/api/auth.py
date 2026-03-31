@@ -10,6 +10,7 @@ from neo_stock_team.api.deps import (
     get_password_hash,
     verify_password,
 )
+from neo_stock_team.config import get_settings
 from neo_stock_team.db.session import get_session
 from neo_stock_team.models.user import User
 from neo_stock_team.schemas.user import TokenResponse, UserCreate, UserLogin, UserResponse
@@ -54,6 +55,7 @@ async def login(body: UserLogin, response: Response, session: AsyncSession = Dep
         key="refresh_token",
         value=refresh_token,
         httponly=True,
+        secure=get_settings().COOKIE_SECURE,
         samesite="lax",
         max_age=7 * 24 * 3600,
     )

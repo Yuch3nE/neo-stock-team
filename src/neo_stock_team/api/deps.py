@@ -49,6 +49,9 @@ async def get_current_user(
     )
     try:
         payload = decode_token(token)
+        # refresh token 不允许用于 Bearer 认证，防止 token 替换攻击
+        if payload.get("type") == "refresh":
+            raise credentials_exception
         user_id: str | None = payload.get("sub")
         if user_id is None:
             raise credentials_exception

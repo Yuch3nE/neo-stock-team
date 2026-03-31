@@ -10,9 +10,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite+aiosqlite:///./dev.db"
 
     # 认证
-    SECRET_KEY: str = "change-me-in-production"
+    SECRET_KEY: str  # 必须通过环境变量设置，无默认值；未设置时应用无法启动
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    COOKIE_SECURE: bool = True  # 生产环境必须为 True；开发环境 HTTP 时设为 False
 
     # LLM API Keys
     OPENAI_API_KEY: str | None = None
