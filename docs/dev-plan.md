@@ -112,7 +112,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M1.4 | Agent SQLAlchemy 模型 | `models/agent.py`：name、role_description、system_prompt、guidance_prompt、model_config（JSONType）、tool_sources（JSONType）、`owner_id`（FK → users） |
 | M1.5 | Department SQLAlchemy 模型 | `models/department.py`：name、work_mode、member_agent_ids（JSONType）、manager_agent_id、judge_agent_id（可选）、`owner_id`（FK → users） |
 | M1.6 | Workflow SQLAlchemy 模型 | `models/workflow.py`：name、steps（JSONType）、topology（JSONType）、`owner_id`（FK → users） |
-| M1.7 | 可观测性表模型 | `models/observability.py`：workflow_runs（含 `user_id` FK）、step_runs、result_docs、observability_events（参考设计文档 15.5）。JSON 字段统一使用 `JSONType`。`agent_runs` 二期补充 |
+| M1.7 | 可观测性表模型 | `models/observability.py`：workflow_runs（含 `user_id` FK）、step_runs、result_docs、observability_events（参考设计文档 16.5）。JSON 字段统一使用 `JSONType`。`agent_runs` 二期补充 |
 | M1.8 | Alembic 初始化 | `alembic init`、配置 async driver、生成首次迁移。PG 专属 GIN 索引用 `if dialect == 'postgresql'` 条件判断 |
 | M1.9 | Pydantic 请求/响应 schema | `schemas/`：UserCreate/UserResponse、AgentCreate/AgentResponse、DepartmentCreate/DepartmentResponse、WorkflowCreate/WorkflowResponse；包含 ToolSource、ModelConfig 子模型 |
 | M1.10 | YAML 配置 schema | `schemas/yaml_config.py`：YAML import/export 的 Pydantic 模型，复用 M1.9 的子模型 |

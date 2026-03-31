@@ -257,7 +257,7 @@ class JSONType(sa.types.TypeDecorator):
 - SQLite 不是阉割版，所有业务功能在 SQLite 上必须可用
 - Alembic 迁移脚本中 PG 专属索引用 `if bind.dialect.name == 'postgresql'` 条件判断
 
-### 5.4 业务表（来自设计文档第 15、20 章）
+### 5.4 业务表（来自设计文档第 16、Ａ21 章）
 
 | 表 | 阶段 | 说明 |
 |----|------|------|
@@ -396,7 +396,7 @@ await fetchEventSource(`/api/workflows/runs/${workflowRunId}/stream?last_seq=${m
 
 ### 7.4 事件类型映射
 
-SSE 事件直接对应设计文档第 15 章定义的业务事件：
+SSE 事件直接对应设计文档第 16 章定义的业务事件：
 
 | SSE event type | 来源 |
 |---------------|------|
@@ -420,7 +420,7 @@ SSE 事件直接对应设计文档第 15 章定义的业务事件：
 | **图表** | Recharts 或 Tremor | 股票数据可视化 |
 | **DAG 可视化** | ReactFlow | Workflow DAG 编辑与执行展示 |
 
-### 8.1 关键页面（对应设计文档第 14 章用户主线）
+### 8.1 关键页面（对应设计文档第 15 章用户主线）
 
 | 页面 | 功能 | 阶段 |
 |------|------|------|

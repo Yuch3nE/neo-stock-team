@@ -112,7 +112,7 @@ Workflow 的职责是编排顺序、组织上游结果流转、保存完整状�
 
 > 错误分层处理，每层独立重试，不做无限重试循环。
 
-具体策略见第 16 章。
+具体策略见第 17 章。
 
 ### 2.10 配置即代码
 
@@ -1370,7 +1370,7 @@ class EventBus:
 
 > **阶段说明**：一期实现 SSE 事件推送和 `observability_events` 表写入。`agent_runs` 表在第二阶段补充。
 
-### 15.1 设计原则
+### 16.1 设计原则
 
 > 优先复用 `LangGraph` / `LangSmith` 已有能力，业务侧只补充结构化事件与结果留档，不改主执行链。
 
@@ -1381,7 +1381,7 @@ class EventBus:
 - 业务事件只记录关键阶段变化
 - 结果留档复用 `final_result`
 
-### 15.2 两条观测管道
+### 16.2 两条观测管道
 
 #### 管道 A：实时（SSE → UI）
 
@@ -1407,7 +1407,7 @@ sse_events:
 
 #### 管道 B：持久化（数据库 → 事后查阅）
 
-### 15.3 三层可观测性
+### 16.3 三层可观测性
 
 | 层级 | 依赖 | 观测内容 |
 |------|------|---------|
@@ -1415,7 +1415,7 @@ sse_events:
 | **业务层** | 结构化事件 | Workflow/Department/Agent 关键阶段 + 上下文/工具调用 |
 | **结果层** | 已有结果文档 | `final_result` + `data_attachments`，含流式生成状态 |
 
-### 15.4 业务事件最小集合
+### 16.4 业务事件最小集合
 
 事件同时通过 SSE 推送和写入 `observability_events` 表，只作为旁路记录：
 
@@ -1426,7 +1426,7 @@ sse_events:
 | Agent | `started` / `tool_calling` / `completed` |
 | 文档 | `doc.final_result.generating` / `doc.final_result.completed` |
 
-### 15.5 数据库表设计
+### 16.5 数据库表设计
 
 > **一期最小集**：`workflow_runs` + `step_runs` + `result_docs` + `observability_events`。`agent_runs` 二期补充。
 
@@ -1490,7 +1490,7 @@ sse_events:
 > **数据一致性**：`final_result` 同时存在于 graph state 和 `result_docs` 表中。
 > 一期双写正文，避免额外查询依赖。
 
-### 15.6 UI 展示建议
+### 16.6 UI 展示建议
 
 四个主要视图（一期实现前三个）：
 
@@ -1509,7 +1509,7 @@ sse_events:
 
 五层错误处理，每层独立。
 
-### 16.1 LLM 调用层
+### 17.1 LLM 调用层
 
 ```yaml
 llm_call:
@@ -1518,7 +1518,7 @@ llm_call:
   on_exhausted: mark_agent_failed → propagate_to department
 ```
 
-### 16.2 工具调用层
+### 17.2 工具调用层
 
 ```yaml
 tool_call:
@@ -1527,11 +1527,11 @@ tool_call:
   on_exhausted: return_tool_unavailable → LLM 可换工具或跳过
 ```
 
-### 16.3 Agent 层
+### 17.3 Agent 层
 
 Agent 标记 failed 后，manager 在收口时看到失败信息，自行决定能否基于其他成员结果完成收口。Manager 也失败则 Department 标记 failed。
 
-### 16.4 Department 层
+### 17.4 Department 层
 
 | 策略 | 说明 | 阶段 |
 |------|------|------|
@@ -1555,7 +1555,7 @@ steps:
     on_failure: fail_workflow
 ```
 
-### 16.5 错误级联链
+### 17.5 错误级联链
 
 ```text
 LLM 失败 → 重试 3 次 → 耗尽 → mark_agent_failed
@@ -1630,7 +1630,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ## 19. 设计优势与明确不做的事
 
-### 18.1 优势
+### 19.1 优势
 
 | 优势 | 说明 |
 |------|------|
@@ -1642,7 +1642,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 | **工作模式可扩展** | `WorkMode` 接口 + 注册表，新增模式不动外层 |
 | **错误可控** | 五层独立处理，按 step 可配置策略 |
 
-### 18.2 明确不做的事
+### 19.2 明确不做的事
 
 - 不做双文档发布模型（用 `data_attachments` 替代）
 - 不做 protocol 字段级 DSL
@@ -1693,7 +1693,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ## 21. 认证授权与资源归属
 
-### 20.1 设计目标
+### 21.1 设计目标
 
 系统从一期开始支持多用户，确保：
 
@@ -1701,7 +1701,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 2. Admin 可管理所有用户和资源
 3. 认证实现简单可靠，不过度设计
 
-### 20.2 用户模型
+### 21.2 用户模型
 
 ```python
 class User(Base):
@@ -1719,7 +1719,7 @@ class User(Base):
 
 **首个注册用户自动成为 Admin**，后续注册默认为 Member。
 
-### 20.3 认证流程
+### 21.3 认证流程
 
 | 端点 | 方法 | 说明 |
 |------|------|------|
@@ -1743,7 +1743,7 @@ JWT payload: `{ sub: user_id, role: "admin" | "member", exp }`
 
 **密码安全**：`bcrypt` 哈希，不存明文，不可逆。
 
-### 20.4 权限模型
+### 21.4 权限模型
 
 采用简单双角色（Admin / Member），不引入 RBAC 权限矩阵：
 
@@ -1757,7 +1757,7 @@ JWT payload: `{ sub: user_id, role: "admin" | "member", exp }`
 | YAML 导入 | ✅（全局） | ✅（仅归属自己） |
 | YAML 导出 | ✅（任意） | ✅（仅自己的资源） |
 
-### 20.5 资源归属
+### 21.5 资源归属
 
 所有资源表添加 `owner_id` 外键指向 `users.id`：
 
@@ -1777,7 +1777,7 @@ class Workflow(Base):
 
 **查询过滤**：Repository 层所有查询默认加 `WHERE owner_id = :current_user_id`，Admin 角色跳过此过滤。
 
-### 20.6 实现要点
+### 21.6 实现要点
 
 1. **FastAPI 依赖注入**：`Depends(get_current_user)` 注入当前用户到每个 API 端点
 2. **Admin 守卫**：`Depends(require_admin)` 保护管理接口
