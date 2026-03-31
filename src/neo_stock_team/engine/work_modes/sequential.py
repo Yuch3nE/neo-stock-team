@@ -44,6 +44,7 @@ class SequentialMode(WorkMode):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        user_input: str | None = None,
         event_emitter: EventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
     ) -> CollaborationResult:
@@ -80,6 +81,7 @@ class SequentialMode(WorkMode):
                 upstream_results=upstream_results,
                 previous_outputs=member_outputs,
                 is_first_member=is_first,
+                user_input=user_input,
             )
             messages = [system_msg, *context_msgs]
 

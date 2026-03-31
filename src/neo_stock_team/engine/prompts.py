@@ -190,6 +190,8 @@ def build_debate_system_message(
 
 def build_bull_opening_messages(
     upstream_results: dict[str, Any] | None,
+    *,
+    user_input: str | None = None,
 ) -> list[BaseMessage]:
     """正方开场消息：注入 upstream_results + 要求阐述看多观点。"""
     messages: list[BaseMessage] = []
@@ -203,6 +205,8 @@ def build_bull_opening_messages(
                 )
             )
         )
+    elif user_input:
+        messages.append(HumanMessage(content=f"{user_input}\n\n请阐述你的看多观点，提供充分的论据和数据支撑。"))
     else:
         messages.append(HumanMessage(content="请阐述你的看多观点，提供充分的论据和数据支撑。"))
 

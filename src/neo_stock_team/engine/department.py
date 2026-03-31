@@ -81,6 +81,7 @@ async def run_department(
     department_id: str,
     step_id: str,
     upstream_results: dict[str, Any] | None = None,
+    user_input: str | None = None,
     session: AsyncSession,
     event_emitter: EventEmitter | None = None,
     mcp_client: MultiServerMCPClient | None = None,
@@ -135,6 +136,7 @@ async def run_department(
         step_id=step_id,
         agent_configs=agent_configs,
         upstream_results=upstream_results,
+        user_input=user_input,
         event_emitter=event_emitter,
         mcp_client=mcp_client,
     )
@@ -146,6 +148,7 @@ async def execute_department(
     step_id: str,
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None = None,
+    user_input: str | None = None,
     event_emitter: EventEmitter | None = None,
     mcp_client: MultiServerMCPClient | None = None,
 ) -> DepartmentResultPackage:
@@ -166,6 +169,7 @@ async def execute_department(
             step_id=step_id,
             agent_configs=agent_configs,
             upstream_results=upstream_results,
+            user_input=user_input,
             event_emitter=event_emitter,
             mcp_client=mcp_client,
         )
@@ -175,6 +179,7 @@ async def execute_department(
             step_id=step_id,
             agent_configs=agent_configs,
             upstream_results=upstream_results,
+            user_input=user_input,
             event_emitter=event_emitter,
             mcp_client=mcp_client,
         )
@@ -198,6 +203,7 @@ async def _execute_simplified(
     step_id: str,
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None,
+    user_input: str | None,
     event_emitter: EventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
 ) -> DepartmentResultPackage:
@@ -220,6 +226,7 @@ async def _execute_simplified(
         upstream_results=upstream_results,
         previous_outputs=[],
         is_first_member=True,
+        user_input=user_input,
     )
     messages = [system_msg, *context_msgs]
 
@@ -247,6 +254,7 @@ async def _execute_standard(
     step_id: str,
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None,
+    user_input: str | None,
     event_emitter: EventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
 ) -> DepartmentResultPackage:
@@ -259,6 +267,7 @@ async def _execute_standard(
         department=department,
         agent_configs=agent_configs,
         upstream_results=upstream_results,
+        user_input=user_input,
         event_emitter=event_emitter,
         mcp_client=mcp_client,
     )

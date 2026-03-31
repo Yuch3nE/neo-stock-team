@@ -72,6 +72,7 @@ class DebateMode(WorkMode):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        user_input: str | None = None,
         event_emitter: EventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
     ) -> CollaborationResult:
@@ -120,7 +121,7 @@ class DebateMode(WorkMode):
                 )
 
             if round_num == 1:
-                bull_context = build_bull_opening_messages(upstream_results)
+                bull_context = build_bull_opening_messages(upstream_results, user_input=user_input)
             else:
                 bull_context = build_rebuttal_messages(
                     opponent_argument=latest_bear_arg,

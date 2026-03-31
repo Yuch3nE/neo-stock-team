@@ -72,6 +72,7 @@ class WorkMode(ABC):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        user_input: str | None = None,
         event_emitter: EventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
     ) -> CollaborationResult:

@@ -1,0 +1,397 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END, START, StateGraph
+
+from neo_stock_team.engine.department import make_auto_department_id, run_department
+from neo_stock_team.engine.state import RunInfo, StepRuntimeInfo, TopologyInfo, WorkflowState
+from neo_stock_team.engine.topology import (
+    compute_latest_upstream_results,
+    find_ready_steps,
+    find_terminal_steps,
+    parse_topology,
+    validate_dag,
+)
+from neo_stock_team.engine.types import DepartmentResultPackage
+
+if TYPE_CHECKING:
+    from langchain_mcp_adapters.client import MultiServerMCPClient
+    from langgraph.graph.state import CompiledStateGraph
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from neo_stock_team.engine.events import EventEmitter
+    from neo_stock_team.schemas.workflow import StepConfig
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Config snapshot
+# ---------------------------------------------------------------------------
+
+
+def snapshot_workflow_config(
+    workflow: Any,
+    agents: list[Any],
+    departments: list[Any],
+) -> tuple[dict[str, Any], str]:
+    """序列化完整运行时配置并计算 SHA-256 哈希。
+
+    Returns:
+        (config_json, config_snapshot_hash)。
+        config_json 写入 workflow_runs.config_snapshot_json（由调用方负责）。
+        config_snapshot_hash 存入 RunInfo 供快速对比。
+    """
+
+    def _to_dict(obj: Any) -> dict[str, Any]:
+        if hasattr(obj, "__dict__"):
+            return {k: v for k, v in vars(obj).items() if not k.startswith("_")}
+        return dict(obj) if isinstance(obj, dict) else {"value": str(obj)}
+
+    config = {
+        "workflow": _to_dict(workflow),
+        "agents": {a.id: _to_dict(a) for a in agents if hasattr(a, "id")},
+        "departments": {d.id: _to_dict(d) for d in departments if hasattr(d, "id")},
+    }
+    config_str = json.dumps(config, default=str, sort_keys=True)
+    config_hash = hashlib.sha256(config_str.encode()).hexdigest()[:16]
+    return config, config_hash
+
+
+# ---------------------------------------------------------------------------
+# Workflow 最终输出
+# ---------------------------------------------------------------------------
+
+
+def extract_workflow_output(state: WorkflowState) -> list[DepartmentResultPackage]:
+    """提取 DAG 终端节点的最新结果包，按 step_id 字典序排列。
+
+    设计文档 §6.5。
+    """
+    topology = state["topology"]
+    terminal_steps = find_terminal_steps(topology)
+    upstream_pool = state.get("upstream_results") or {}
+    result: list[DepartmentResultPackage] = []
+    for step_id in terminal_steps:
+        packages = upstream_pool.get(step_id)
+        if packages:
+            result.append(packages[-1])
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Graph 节点：prepare_step
+# ---------------------------------------------------------------------------
+
+
+def prepare_step(state: WorkflowState) -> dict[str, Any]:
+    """调度节点：找出就绪 step 并标记为 running。
+
+    设计文档 §6.3.2：
+    1. 检查 run.status - 若 cancelled/failed 则直接返回，触发 __end__
+    2. 找出所有上游已完成且自身为 pending 的 step
+    3. 标记就绪 step 为 running
+
+    Returns:
+        {step_runtime: <标记为 running 的 step 的更新>}
+    """
+    run_status = state.get("run", {}).get("status", "running")
+    if run_status in ("cancelled", "failed", "interrupted"):
+        logger.info("prepare_step: run status=%s, stopping", run_status)
+        return {}
+
+    topology: TopologyInfo = state["topology"]
+    step_runtime: dict[str, StepRuntimeInfo] = state.get("step_runtime") or {}
+
+    ready_steps = find_ready_steps(topology, step_runtime)
+    if not ready_steps:
+        return {}
+
+    now = datetime.now(UTC).isoformat()
+    new_runtime: dict[str, StepRuntimeInfo] = {}
+    for step_id in ready_steps:
+        existing = step_runtime.get(step_id)
+        updated: StepRuntimeInfo = {
+            "step_id": step_id,
+            "department_id": existing["department_id"] if existing else "",
+            "agent_id": existing["agent_id"] if existing else None,
+            "work_mode": existing["work_mode"] if existing else None,
+            "on_failure": existing["on_failure"] if existing else None,
+            "status": "running",
+            "started_at": now,
+            "ended_at": None,
+        }
+        new_runtime[step_id] = updated
+
+    return {"step_runtime": new_runtime}
+
+
+# ---------------------------------------------------------------------------
+# Routing function
+# ---------------------------------------------------------------------------
+
+
+def _route_ready_steps(state: WorkflowState) -> list[str] | str:
+    """条件边路由函数：派发当前处于 running 状态的 step 到对应 exec 节点。
+
+    返回列表实现并行分支；
+    无 running step 时返回 "__end__" 结束 Workflow。
+    """
+    step_runtime: dict[str, StepRuntimeInfo] = state.get("step_runtime") or {}
+    running = [
+        f"exec_{step_id}"
+        for step_id, info in step_runtime.items()
+        if info.get("status") == "running"
+    ]
+    if not running:
+        return "__end__"
+    return running
+
+
+# ---------------------------------------------------------------------------
+# Execute step factory
+# ---------------------------------------------------------------------------
+
+
+def _make_execute_fn(step_config: StepConfig) -> Any:
+    """工厂函数：生成 per-step 节点的 async 执行函数。
+
+    闭包捕获 step_config，节点通过 config["configurable"] 取运行时依赖：
+    - session: AsyncSession
+    - event_emitter: EventEmitter | None
+    - mcp_client: MultiServerMCPClient | None
+    """
+    step_id = step_config.id
+    on_failure = step_config.on_failure or "fail_workflow"
+
+    async def execute_step(
+        state: WorkflowState,
+        config: RunnableConfig,
+    ) -> dict[str, Any]:
+        configurable = config.get("configurable") or {}
+        session: AsyncSession | None = configurable.get("session")
+        event_emitter: EventEmitter | None = configurable.get("event_emitter")
+        mcp_client: MultiServerMCPClient | None = configurable.get("mcp_client")
+
+        # 确定 department_id
+        if step_config.agent:
+            department_id = make_auto_department_id(step_config.agent)
+        else:
+            department_id = step_config.department  # type: ignore[assignment]
+            assert department_id is not None  # noqa: S101
+
+        # 提取上游结果
+        latest_upstream = compute_latest_upstream_results(state, step_id)
+
+        # 首个 step（无上游）时传入 user_input
+        user_input: str | None = None
+        if not latest_upstream:
+            run_info = state.get("run") or {}
+            user_input = run_info.get("user_input")  # type: ignore[assignment]
+
+        now = datetime.now(UTC).isoformat()
+
+        try:
+            if session is None:
+                msg = f"execute_step({step_id!r}): session is required but not provided in configurable"
+                raise RuntimeError(msg)
+
+            result_package = await run_department(
+                department_id=department_id,
+                step_id=step_id,
+                upstream_results=latest_upstream if latest_upstream else None,
+                user_input=user_input,
+                session=session,
+                event_emitter=event_emitter,
+                mcp_client=mcp_client,
+            )
+
+            completed_runtime: StepRuntimeInfo = {
+                "step_id": step_id,
+                "department_id": department_id,
+                "agent_id": step_config.agent,
+                "work_mode": None,
+                "on_failure": on_failure,
+                "status": "completed",
+                "started_at": None,
+                "ended_at": now,
+            }
+
+            logger.info("execute_step %s: completed", step_id)
+
+            return {
+                "upstream_results": {step_id: [result_package]},
+                "step_runtime": {step_id: completed_runtime},
+            }
+
+        except Exception:
+            logger.exception("execute_step %s failed", step_id)
+
+            if on_failure == "skip_and_continue":
+                # 注入失败占位包，下游继续
+                placeholder = DepartmentResultPackage(
+                    department_id=department_id,
+                    step_id=step_id,
+                    final_result="[上游 step 执行失败，相关数据缺失，请基于现有信息工作]",
+                    data_attachments=None,
+                    completed_at=now,
+                )
+                skipped_runtime: StepRuntimeInfo = {
+                    "step_id": step_id,
+                    "department_id": department_id,
+                    "agent_id": step_config.agent,
+                    "work_mode": None,
+                    "on_failure": on_failure,
+                    "status": "skipped",
+                    "started_at": None,
+                    "ended_at": now,
+                }
+                logger.info("execute_step %s: skip_and_continue, injecting placeholder", step_id)
+                return {
+                    "upstream_results": {step_id: [placeholder]},
+                    "step_runtime": {step_id: skipped_runtime},
+                }
+            else:
+                # fail_workflow: 标记 step + run 为 failed，prepare_step 检测到后停止
+                failed_runtime: StepRuntimeInfo = {
+                    "step_id": step_id,
+                    "department_id": department_id,
+                    "agent_id": step_config.agent,
+                    "work_mode": None,
+                    "on_failure": on_failure,
+                    "status": "failed",
+                    "started_at": None,
+                    "ended_at": now,
+                }
+                existing_run = state.get("run") or {}
+                failed_run: RunInfo = {
+                    **existing_run,  # type: ignore[misc]
+                    "status": "failed",
+                }
+                return {
+                    "run": failed_run,
+                    "step_runtime": {step_id: failed_runtime},
+                }
+
+    execute_step.__name__ = f"exec_{step_id}"
+    return execute_step
+
+
+# ---------------------------------------------------------------------------
+# Graph 构建入口
+# ---------------------------------------------------------------------------
+
+
+def build_workflow_graph(
+    step_configs: list[StepConfig],
+    *,
+    checkpointer: Any = None,
+) -> CompiledStateGraph:
+    """构建 Workflow DAG 的 LangGraph StateGraph 并编译。
+
+    Args:
+        step_configs: Workflow 的 step 配置列表（已通过 StepConfig 校验）。
+        checkpointer: LangGraph checkpointer（可选，生产环境传入 AsyncSqliteSaver）。
+
+    Returns:
+        编译好的 CompiledStateGraph，通过 config["configurable"] 注入运行时依赖。
+
+    Graph 结构：
+        START → prepare_step → [conditional: _route_ready_steps]
+                                   ├── exec_{step_id_1} ──→ prepare_step
+                                   ├── exec_{step_id_2} ──→ prepare_step
+                                   └── __end__
+    """
+    # 校验 DAG 结构
+    topology = parse_topology(step_configs)
+    validate_dag(topology)
+
+    # 初始化 step_runtime：所有 step 初始为 pending
+    initial_step_runtime: dict[str, StepRuntimeInfo] = {}
+    for step in step_configs:
+        department_id = (
+            make_auto_department_id(step.agent) if step.agent else (step.department or "")
+        )
+        initial_step_runtime[step.id] = StepRuntimeInfo(
+            step_id=step.id,
+            department_id=department_id,
+            agent_id=step.agent,
+            work_mode=None,
+            on_failure=step.on_failure or "fail_workflow",
+            status="pending",
+            started_at=None,
+            ended_at=None,
+        )
+
+    # 构建路由 mapping：step_id → exec 节点名
+    exec_node_names = {step.id: f"exec_{step.id}" for step in step_configs}
+    route_mapping = {**{name: name for name in exec_node_names.values()}, "__end__": END}
+
+    # StateGraph 构建
+    graph = StateGraph(WorkflowState)
+    graph.add_node("prepare_step", prepare_step)
+
+    for step in step_configs:
+        exec_fn = _make_execute_fn(step)
+        graph.add_node(f"exec_{step.id}", exec_fn)
+
+    # 边连接
+    graph.add_edge(START, "prepare_step")
+    graph.add_conditional_edges("prepare_step", _route_ready_steps, route_mapping)
+    for step in step_configs:
+        graph.add_edge(f"exec_{step.id}", "prepare_step")
+
+    # 编译
+    compiled = graph.compile(checkpointer=checkpointer)
+
+    # 将初始 step_runtime 和 topology 附加到 compiled graph 供 invoke 时注入
+    compiled._initial_step_runtime = initial_step_runtime  # type: ignore[attr-defined]
+    compiled._topology = topology  # type: ignore[attr-defined]
+
+    return compiled
+
+
+# ---------------------------------------------------------------------------
+# 便捷运行入口
+# ---------------------------------------------------------------------------
+
+
+async def run_workflow_graph(
+    compiled_graph: CompiledStateGraph,
+    *,
+    run_info: RunInfo,
+    session: AsyncSession,
+    event_emitter: EventEmitter | None = None,
+    mcp_client: MultiServerMCPClient | None = None,
+) -> WorkflowState:
+    """运行已编译的 Workflow graph，返回最终 state。
+
+    通过 config["configurable"] 传入运行时依赖（session, event_emitter, mcp_client）。
+    thread_id 使用 workflow_run_id 绑定 checkpointer。
+    """
+    topology: TopologyInfo = compiled_graph._topology  # type: ignore[attr-defined]
+    initial_step_runtime: dict[str, StepRuntimeInfo] = compiled_graph._initial_step_runtime  # type: ignore[attr-defined]
+
+    initial_state: WorkflowState = {
+        "run": run_info,
+        "topology": topology,
+        "upstream_results": {},
+        "step_runtime": initial_step_runtime,
+    }
+
+    config: RunnableConfig = {
+        "configurable": {
+            "thread_id": run_info["workflow_run_id"],
+            "session": session,
+            "event_emitter": event_emitter,
+            "mcp_client": mcp_client,
+        }
+    }
+
+    final_state: WorkflowState = await compiled_graph.ainvoke(initial_state, config=config)
+    return final_state
