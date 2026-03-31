@@ -743,9 +743,10 @@ Workflow 最终输出 = DAG 终端节点的结果包。
 
 ```python
 class RunInfo(TypedDict):
-    workflow_id: str
-    status: Literal["pending", "running", "completed", "failed"]
-    # ↑ 从 step_runtime 状态集合推导，更新时自动同步
+    workflow_run_id: str   # 本次运行唯一标识（对应 workflow_runs.id）
+    workflow_id: str        # 所属 Workflow 配置 id
+    status: Literal["pending", "running", "completed", "failed", "cancelled", "interrupted"]
+    # ↑ 完整状态机见 §14.4；从 step_runtime 状态集合推导
     user_input: str
     config_snapshot_hash: str
 
@@ -781,7 +782,7 @@ class WorkflowState(TypedDict, total=False):
 
 | 字段 | 说明 |
 |------|------|
-| `run` | 运行全局信息。恢复依赖 `thread_id` + `checkpointer`，不另建机制 |
+| `run` | 运行全局信息：`workflow_run_id` 关联数据库记录，`status` 完整状态机见 §14.4。恢复依赖 `thread_id` + `checkpointer` |
 | `topology` | 步骤与依赖关系，启动时由配置初始化 |
 | `upstream_results` | 完整历史结果包池。常规场景每 step 一个包，重试时追加新版本。调度层取 `[-1]` |
 | `step_runtime` | step 级运行状态，不含 Department 内部细节 |
@@ -1242,7 +1243,13 @@ async def run_workflow(workflow_id: str, user_input: str, current_user: User):
 # engine/executor.py
 async def execute_workflow(run_id: str, workflow_id: str, user_input: str):
     try:
-        run_info = RunInfo(workflow_run_id=run_id, user_input=user_input, status="running")
+        run_info = RunInfo(
+            workflow_run_id=run_id,
+            workflow_id=workflow_id,
+            user_input=user_input,
+            status="running",
+            config_snapshot_hash=snapshot_config(workflow_id),
+        )
         async for event in graph.astream_events(
             {"run": run_info, "topology": load_topology(workflow_id)},
             config={"configurable": {"thread_id": run_id}},
