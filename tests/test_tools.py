@@ -1,0 +1,147 @@
+"""工具系统测试 — data_source_tool 装饰器、注册表、resolve_tool_sources。"""
+
+from __future__ import annotations
+
+import pytest
+
+from neo_stock_team.tools.base import data_source_tool
+from neo_stock_team.tools.registry import (
+    _TOOL_REGISTRY,
+    get_tool,
+    list_tools,
+    register_tool,
+    resolve_tool_sources,
+)
+
+
+@pytest.fixture(autouse=True)
+def _clean_registry():
+    """每个测试前清空注册表。"""
+    saved = dict(_TOOL_REGISTRY)
+    _TOOL_REGISTRY.clear()
+    yield
+    _TOOL_REGISTRY.clear()
+    _TOOL_REGISTRY.update(saved)
+
+
+# --- @data_source_tool 装饰器测试 ---
+
+
+def test_data_source_tool_marks_attributes():
+    """装饰器正确设置 is_data_source、data_type、data_title。"""
+
+    @data_source_tool(data_type="table", title="测试数据")
+    def my_tool(x: str) -> str:
+        """测试工具"""
+        return x
+
+    assert getattr(my_tool, "is_data_source", False) is True
+    assert getattr(my_tool, "data_type", None) == "table"
+    assert getattr(my_tool, "data_title", None) == "测试数据"
+
+
+def test_data_source_tool_default_title_is_func_name():
+    """未指定 title 时用函数名。"""
+
+    @data_source_tool(data_type="json")
+    def get_stock_data(symbol: str) -> str:
+        """获取股票数据"""
+        return symbol
+
+    assert getattr(get_stock_data, "data_title", None) == "get_stock_data"
+
+
+def test_data_source_tool_is_callable():
+    """装饰后的工具仍然是可调用的 BaseTool。"""
+
+    @data_source_tool(data_type="text", title="文本数据")
+    def text_tool(query: str) -> str:
+        """文本工具"""
+        return f"result: {query}"
+
+    result = text_tool.invoke({"query": "hello"})
+    assert result == "result: hello"
+
+
+# --- 注册表测试 ---
+
+
+def test_register_and_get_tool():
+    """注册后可通过名称获取。"""
+    from langchain_core.tools import tool
+
+    @tool
+    def sample_tool(x: str) -> str:
+        """示例"""
+        return x
+
+    register_tool(sample_tool)
+    assert get_tool("sample_tool") is sample_tool
+
+
+def test_get_tool_not_found():
+    """未注册的工具返回 None。"""
+    assert get_tool("nonexistent") is None
+
+
+def test_list_tools():
+    """列出所有已注册工具名。"""
+    from langchain_core.tools import tool
+
+    @tool
+    def tool_a(x: str) -> str:
+        """A"""
+        return x
+
+    @tool
+    def tool_b(x: str) -> str:
+        """B"""
+        return x
+
+    register_tool(tool_a)
+    register_tool(tool_b)
+    names = list_tools()
+    assert "tool_a" in names
+    assert "tool_b" in names
+
+
+# --- resolve_tool_sources 测试 ---
+
+
+async def test_resolve_tool_sources_local():
+    """local 类型从注册表解析。"""
+    from langchain_core.tools import tool
+
+    @tool
+    def my_local_tool(x: str) -> str:
+        """本地工具"""
+        return x
+
+    register_tool(my_local_tool)
+    tools = await resolve_tool_sources([{"type": "local", "name": "my_local_tool"}])
+    assert len(tools) == 1
+    assert tools[0].name == "my_local_tool"
+
+
+async def test_resolve_tool_sources_local_not_found():
+    """local 类型工具未注册时跳过。"""
+    tools = await resolve_tool_sources([{"type": "local", "name": "missing_tool"}])
+    assert len(tools) == 0
+
+
+async def test_resolve_tool_sources_skill_skipped():
+    """skill 类型在一期跳过。"""
+    tools = await resolve_tool_sources([{"type": "skill", "skill_id": "some-skill"}])
+    assert len(tools) == 0
+
+
+async def test_resolve_tool_sources_unknown_type():
+    """未知类型跳过。"""
+    tools = await resolve_tool_sources([{"type": "unknown", "name": "x"}])
+    assert len(tools) == 0
+
+
+async def test_resolve_tool_sources_mcp_without_client():
+    """MCP 类型但未提供 client 时跳过。"""
+    tools = await resolve_tool_sources([{"type": "mcp", "uri": "http://localhost:3001"}])
+    assert len(tools) == 0

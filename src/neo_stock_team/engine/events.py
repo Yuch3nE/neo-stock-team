@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections import defaultdict
+from collections.abc import Callable
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+# 事件类型常量
+AGENT_LLM_START = "agent.llm_start"
+AGENT_STREAMING_DELTA = "agent.streaming_delta"
+AGENT_LLM_END = "agent.llm_end"
+AGENT_TOOL_CALLING = "agent.tool_calling"
+AGENT_TOOL_RESULT = "agent.tool_result"
+AGENT_COMPLETED = "agent.completed"
+
+Callback = Callable[[dict[str, Any]], Any]
+
+
+class EventEmitter:
+    """内存中简单 pub/sub 事件发射器，支持 sync/async callback。"""
+
+    def __init__(self) -> None:
+        self._listeners: dict[str, list[Callback]] = defaultdict(list)
+
+    def subscribe(self, event_type: str, callback: Callback) -> None:
+        self._listeners[event_type].append(callback)
+
+    def emit(self, event_type: str, data: dict[str, Any]) -> None:
+        for cb in self._listeners.get(event_type, []):
+            try:
+                result = cb(data)
+                if asyncio.iscoroutine(result):
+                    # 在已有事件循环中调度 async callback
+                    try:
+                        loop = asyncio.get_running_loop()
+                        loop.create_task(result)
+                    except RuntimeError:
+                        asyncio.run(result)
+            except Exception:
+                logger.exception("EventEmitter callback error for %s", event_type)
