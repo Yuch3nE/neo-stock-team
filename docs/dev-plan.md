@@ -1,0 +1,393 @@
+# Neo Stock Team 开发计划
+
+| 属性 | 值 |
+|------|-----|
+| **日期** | 2026-03-30 |
+| **版本** | v1 |
+| **配套文档** | [设计文档](design.md) · [技术栈](tech-stack.md) |
+
+---
+
+## 目录
+
+1. [里程碑总览](#1-里程碑总览)
+2. [依赖关系图](#2-依赖关系图)
+3. [M0 项目骨架](#m0-项目骨架)
+4. [M1 核心数据模型与数据库](#m1-核心数据模型与数据库)
+5. [M2 单 Agent 执行](#m2-单-agent-执行)
+6. [M3 Department sequential 模式](#m3-department-sequential-模式)
+7. [M4 Department debate 模式](#m4-department-debate-模式)
+8. [M5 Workflow DAG 引擎](#m5-workflow-dag-引擎)
+9. [M6 API 层与 SSE 流式输出](#m6-api-层与-sse-流式输出)
+10. [M7 可观测性与结果留档](#m7-可观测性与结果留档)
+11. [M8 错误处理与重试](#m8-错误处理与重试)
+12. [M9 前端核心页面](#m9-前端核心页面)
+13. [M10 集成测试与端到端验证](#m10-集成测试与端到端验证)
+14. [二期路线图](#二期路线图)
+15. [验收标准](#验收标准)
+
+---
+
+## 1. 里程碑总览
+
+### 一期
+
+| 里程碑 | 名称 | 前置依赖 | 核心交付 |
+|--------|------|---------|---------|
+| **M0** | 项目骨架 | — | pyproject.toml、目录结构、配置管理、开发环境 |
+| **M1** | 核心数据模型与数据库 | M0 | SQLAlchemy 模型、Alembic 迁移、Pydantic schema |
+| **M2** | 单 Agent 执行 | M1 | LLM 调用、工具调用、流式输出、上下文压缩 |
+| **M3** | Department sequential 模式 | M2 | sequential WorkMode、manager 收口、final_result 生成 |
+| **M4** | Department debate 模式 | M3 | debate WorkMode、judge 裁决、攻防循环 |
+| **M5** | Workflow DAG 引擎 | M3 | LangGraph StateGraph、DAG 调度、并行执行、结果流转 |
+| **M6** | API 层与 SSE 流式输出 | M5 | FastAPI REST + SSE、CRUD API、流式端点 |
+| **M7** | 可观测性与结果留档 | M6 | workflow_runs、step_runs、result_docs 表写入 |
+| **M8** | 错误处理与重试 | M5 | 五层错误策略、on_failure 配置、失败占位包 |
+| **M9** | 前端核心页面 | M6 | Next.js 项目、Agent/Department/Workflow CRUD、运行页 |
+| **M10** | 集成测试与端到端验证 | M7, M8, M9 | E2E 测试、示例 Workflow、性能基准 |
+
+### 二期
+
+| 里程碑 | 名称 | 前置依赖 |
+|--------|------|---------|
+| **M11** | Department LangGraph 子图迁移 | M10 |
+| **M12** | 扩展工作模式 | M11 |
+| **M13** | Semantic Memory | M10 |
+| **M14** | Redis 集成 | M10 |
+| **M15** | Agent 级可观测性 | M14 |
+| **M16** | 前端二期 | M15 |
+
+---
+
+## 2. 依赖关系图
+
+```text
+M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
+                       │
+                       ├──→ M5 ──→ M6 ──→ M7 ──→ M10
+                       │           │              ↑
+                       │           ├──→ M8 ───────┘
+                       │           │
+                       │           └──→ M9 ───────→ M10
+                       │
+                       └─────────────────────────→ M10
+```
+
+> M4（debate）可与 M5 并行开发，不阻塞主链。M8、M9 可与 M7 并行。
+
+---
+
+## M0 项目骨架
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M0.1 | 初始化 Python 项目 | `uv init`、`pyproject.toml`、依赖声明（参考 tech-stack.md 第 12 章） |
+| M0.2 | 建立 src 目录结构 | `src/neo_stock_team/` 下的子包：`api/`、`models/`、`schemas/`、`engine/`、`tools/`、`memory/`、`db/` |
+| M0.3 | 配置管理 | `config.py`：基于 `pydantic-settings`，环境变量读取 `DATABASE_URL`、`LLM_*`、`SECRET_KEY` 等 |
+| M0.4 | 数据库连接 | `db/session.py`：async SQLAlchemy engine + session factory，支持 SQLite/PostgreSQL 切换 |
+| M0.5 | FastAPI 入口 | `main.py`：lifespan 管理（DB 连接池初始化/关闭）、CORS、路由挂载 |
+| M0.6 | 开发工具配置 | `ruff.toml`、`mypy` 或 `pyright` 配置、`pytest.ini` / `conftest.py` |
+| M0.7 | CI 基础 | pre-commit hook（ruff + type check）、pytest 运行脚本 |
+
+### 交付标准
+
+- `uv run uvicorn neo_stock_team.main:app` 能启动并返回 `{"status": "ok"}`
+- `uv run pytest` 能跑通空测试
+- ruff check + type check 通过
+
+---
+
+## M1 核心数据模型与数据库
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M1.1 | Agent SQLAlchemy 模型 | `models/agent.py`：name、role_description、system_prompt、guidance_prompt、model_config（JSON）、tools（JSON） |
+| M1.2 | Department SQLAlchemy 模型 | `models/department.py`：name、work_mode、member_agent_ids（JSON）、manager_agent_id、judge_agent_id（可选） |
+| M1.3 | Workflow SQLAlchemy 模型 | `models/workflow.py`：name、steps（JSON）、topology（JSON） |
+| M1.4 | 可观测性表模型 | `models/observability.py`：workflow_runs、step_runs、result_docs（参考设计文档 13.5） |
+| M1.5 | Alembic 初始化 | `alembic init`、配置 async driver、生成首次迁移 |
+| M1.6 | Pydantic 请求/响应 schema | `schemas/`：AgentCreate/AgentResponse、DepartmentCreate/DepartmentResponse、WorkflowCreate/WorkflowResponse |
+| M1.7 | 基础 CRUD 函数 | `db/crud.py` 或各 model 对应的 repository，async session 操作 |
+
+### 交付标准
+
+- `alembic upgrade head` 建表成功（SQLite）
+- CRUD 函数单元测试通过
+- Pydantic schema 校验测试通过
+
+---
+
+## M2 单 Agent 执行
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M2.1 | LLM 工厂 | `engine/llm.py`：根据 `model_config` 创建 ChatModel 实例（支持 OpenAI/Anthropic/DeepSeek），统一 `stream()` 接口 |
+| M2.2 | Tool 注册表 | `tools/registry.py`：工具注册 + 按名称查找。内置示例工具：`search_stock_info`、`get_financial_data` |
+| M2.3 | Agent 执行器 | `engine/agent.py`：接收 Agent 配置 + 输入消息 → 调用 LLM（含工具调用循环 ReAct）→ 返回结果 + `data_attachments` |
+| M2.4 | 流式输出 | Agent 执行器支持 `async for token in agent.astream(...)` 逐 token 产出 |
+| M2.5 | 上下文压缩 | `engine/context.py`：集成 `langmem` Short Term Memory（`summarize_messages`），超阈值自动压缩 |
+| M2.6 | data_attachments 收集 | 工具返回时检测 `data_attachment` 标记字段，自动收集为 `DataAttachment` 列表 |
+
+### 交付标准
+
+- 单个 Agent 能接收 prompt → 调工具 → 返回文本结果 + 可选 data_attachments
+- 流式输出测试：能逐 token 产出
+- 上下文压缩测试：模拟超长消息列表 → 自动摘要
+
+---
+
+## M3 Department sequential 模式
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M3.1 | WorkMode 接口 | `engine/work_modes/base.py`：抽象基类，定义 `execute(members, context) → MemberResults` 和 `finalize(manager, member_results, context) → FinalResult` |
+| M3.2 | sequential 实现 | `engine/work_modes/sequential.py`：按顺序执行成员 Agent，收集各成员输出 |
+| M3.3 | WorkMode 注册表 | `engine/work_modes/__init__.py`：`get_work_mode(name) → WorkMode` |
+| M3.4 | Department 执行器 | `engine/department.py`：加载 Department 配置 → 调用 WorkMode → manager 收口 → 生成 final_result → 组装 DepartmentResultPackage |
+| M3.5 | manager 收口逻辑 | manager 接收所有成员输出 + 上游结果 → 一次 LLM 整理 → 生成 `final_result`（流式） |
+| M3.6 | 单人 Department 简化路径 | department_id 只有一个 agent 时跳过 manager 收口，Agent 输出直接作为 final_result |
+| M3.7 | DepartmentResultPackage 组装 | 组装 `final_result` + `data_attachments` + 元数据，返回标准结果包 |
+
+### 交付标准
+
+- 3 Agent sequential Department 可运行，manager 收口产出 final_result
+- 单人 Department 简化路径验证
+- DepartmentResultPackage 结构正确
+
+---
+
+## M4 Department debate 模式
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M4.1 | debate WorkMode 实现 | `engine/work_modes/debate.py`：正方/反方交替发言 → 攻防若干轮 → judge 裁决 → manager 收口 |
+| M4.2 | judge 角色逻辑 | judge 接收双方论点 → 裁决胜负或建议方向 → 输出裁决结果 |
+| M4.3 | manager 与 judge 分离 | judge 裁决后 manager 独立生成正式 final_result，不合并为一人 |
+| M4.4 | 轮次控制 | 可配置最大攻防轮次（默认 3），支持 judge 提前终止 |
+
+### 交付标准
+
+- 正方/反方各 1 Agent + 1 judge + 1 manager 的 debate Department 可完整运行
+- judge 裁决结果正确注入 manager 收口
+- 攻防轮次可配置、提前终止可触发
+
+---
+
+## M5 Workflow DAG 引擎
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M5.1 | WorkflowState 定义 | `engine/state.py`：TypedDict + reducer（`merge_upstream_results`、`merge_step_runtime`），参考设计文档第 7 章 |
+| M5.2 | topology 解析 | 从 Workflow 配置解析 DAG 结构：steps + dependencies → 拓扑排序 + 并行分组 |
+| M5.3 | prepare_step 节点 | 判断可执行 step → 提取 `latest_upstream_results` → 派发执行 |
+| M5.4 | execute_department 节点 | 接收 step 配置 + `latest_upstream_results` → 调用 Department 执行器 → 写回 graph state |
+| M5.5 | 线性 DAG 执行 | 先实现纯线性 Workflow（A → B → C），验证 state 流转 |
+| M5.6 | 并行 DAG 执行 | 使用 `Send()` 或条件边实现并行分支 + reducer 合并 |
+| M5.7 | checkpointer 集成 | 开发环境 `SqliteSaver`，每次运行绑定 `thread_id` |
+| M5.8 | 配置快照 | Workflow 启动时快照完整配置（Agent + Department + Workflow），存入 RunInfo |
+| M5.9 | Workflow 最终输出 | DAG 终端节点结果包集合组装 |
+
+### 交付标准
+
+- 3-step 线性 Workflow 完整运行，结果包逐级流转
+- 2 分支并行 Workflow 完整运行，reducer 正确合并
+- `get_state` 能查到最新 state，checkpointer 持久化正常
+
+---
+
+## M6 API 层与 SSE 流式输出
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M6.1 | Agent CRUD API | `api/agents.py`：`POST /agents`、`GET /agents`、`GET /agents/{id}`、`PUT /agents/{id}`、`DELETE /agents/{id}` |
+| M6.2 | Department CRUD API | `api/departments.py`：同上模式 |
+| M6.3 | Workflow CRUD API | `api/workflows.py`：同上模式 + `GET /workflows/{id}/topology`（返回 DAG 结构） |
+| M6.4 | Workflow 运行 API | `POST /workflows/{id}/run` → 启动 Workflow，返回 `workflow_run_id` |
+| M6.5 | SSE 流式端点 | `api/streams.py`：`GET /workflows/runs/{run_id}/stream` → SSE 推送执行事件 + LLM streaming delta |
+| M6.6 | SSE 事件格式 | 定义 SSE event data 结构，映射设计文档 13.2 的事件类型 |
+| M6.7 | 进程内事件广播 | `engine/events.py`：`asyncio.Queue` 或 broadcast 模式，执行引擎发送事件 → SSE 端点消费 |
+| M6.8 | Workflow 运行状态查询 | `GET /workflows/runs/{run_id}` → 返回运行状态、当前 step、已完成结果 |
+
+### 交付标准
+
+- CRUD API 全部可用，OpenAPI 文档自动生成
+- 启动 Workflow → SSE 端点能接收到流式事件
+- curl 测试 SSE 端点，事件格式正确
+
+---
+
+## M7 可观测性与结果留档
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M7.1 | workflow_runs 写入 | Workflow 启动/完成/失败时写入 `workflow_runs` 表 |
+| M7.2 | step_runs 写入 | 每个 step 开始/阶段变化/完成时写入 `step_runs` 表 |
+| M7.3 | result_docs 写入 | Department 完成时将 `final_result` + `data_attachments` 写入 `result_docs` 表 |
+| M7.4 | 运行历史查询 API | `GET /workflows/runs`（分页）、`GET /workflows/runs/{id}/steps`、`GET /workflows/runs/{id}/docs` |
+| M7.5 | 结果文档查询 API | `GET /result-docs/{id}` 返回文档正文 |
+
+### 交付标准
+
+- Workflow 完整运行后，三张表均有正确记录
+- 运行历史 API 能按时间倒序返回
+- result_docs 与 graph state 中的 final_result 内容一致
+
+---
+
+## M8 错误处理与重试
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M8.1 | LLM 调用重试 | 3 次 exponential backoff，retryable: timeout/rate_limit/5xx |
+| M8.2 | 工具调用重试 | 2 次 fixed interval，retryable: timeout/connection_error |
+| M8.3 | Agent 失败传播 | Agent 标记 failed → manager 收口时注入失败信息 |
+| M8.4 | Department on_failure 策略 | 支持 `fail_workflow`（默认）和 `skip_and_continue`（下游注入占位包） |
+| M8.5 | 失败占位包生成 | `skip_and_continue` 时生成占位 DepartmentResultPackage |
+| M8.6 | Workflow 失败处理 | 任一 step `fail_workflow` → 终止 Workflow，记录失败原因到 workflow_runs |
+
+### 交付标准
+
+- 模拟 LLM 超时 → 重试 3 次 → Agent 标记 failed
+- Agent 失败后 manager 仍能收口（基于其他成员结果）
+- `skip_and_continue` 策略下游能收到占位包并继续执行
+
+---
+
+## M9 前端核心页面
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M9.1 | Next.js 项目初始化 | `create-next-app`、shadcn/ui 安装、Tailwind 配置、目录结构 |
+| M9.2 | 布局与导航 | App 全局布局、侧边栏导航（Agent / Department / Workflow / 运行记录） |
+| M9.3 | Agent 管理页 | Agent 列表 + 创建/编辑表单（name、role、prompt、model 选择、tools 选择） |
+| M9.4 | Department 管理页 | Department 列表 + 创建/编辑表单（work_mode 选择、成员 Agent 选择、manager/judge 指定） |
+| M9.5 | Workflow 编辑器 | DAG 拖拽构建（ReactFlow）：添加 step、定义依赖、配置 on_failure |
+| M9.6 | Workflow 运行页 | 启动按钮 + SSE 流式展示（按 Department 分区显示进度和 streaming delta） |
+| M9.7 | 报告查看页 | final_result 渲染（Markdown）+ data_attachments 列表展示 |
+| M9.8 | 运行历史页 | workflow_runs 时间线、step 状态概览、跳转到报告 |
+| M9.9 | API 对接层 | TanStack Query hooks、SSE EventSource 封装、Zustand store |
+
+### 交付标准
+
+- 五条用户主线完整可走通：创建 Agent → 组建 Department → 构建 Workflow → 运行 → 查看报告
+- SSE 流式输出在页面上实时展示
+- 所有 CRUD 操作可用
+
+---
+
+## M10 集成测试与端到端验证
+
+### 任务列表
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M10.1 | 示例 Workflow：股票分析 | 数据研究 → 基本面分析 → 市场分析 → 辩论 → 风控，5 step DAG |
+| M10.2 | E2E 后端测试 | 通过 API 创建 Agent/Department/Workflow → 运行 → 查询结果 → 验证 final_result 和 data_attachments |
+| M10.3 | 错误场景测试 | 模拟各层失败：LLM 超时、工具不可用、Agent 失败、Department 失败 |
+| M10.4 | 并行 DAG 测试 | 验证多分支并行执行 + reducer 合并的正确性 |
+| M10.5 | 性能基准 | 记录：5-step Workflow 端到端耗时、SSE 首事件延迟、DB 写入延迟 |
+| M10.6 | 文档更新 | README、API 文档、部署指南 |
+
+### 交付标准
+
+- 示例 Workflow 完整运行，产出有意义的分析报告
+- 所有错误场景按设计文档策略正确处理
+- 性能基准记录在案
+
+---
+
+## 二期路线图
+
+### M11 Department LangGraph 子图迁移
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M11.1 | Department 内部改为 StateGraph | 每个协作步骤（成员执行、judge、manager）作为子图节点 |
+| M11.2 | 子图 checkpointer | Department 内部状态可 checkpoint，支持中断恢复 |
+| M11.3 | Department 级 HITL | `interrupt()` 用于审阅、修订等场景 |
+| M11.4 | stream_events 对接 | Department 内部事件通过 LangGraph 原生 stream_events 暴露 |
+
+**触发条件**：一期至少 2 条 Workflow 生产稳定运行 / 出现 Department 内部 HITL 需求 / 需要内部 checkpoint 恢复
+
+### M12 扩展工作模式
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M12.1 | board_collaboration | 董事会风格：所有成员同时发言 → manager 综合 |
+| M12.2 | roundtable | 圆桌讨论：多轮自由发言 |
+| M12.3 | sequential_review | 流水线审查：后一成员审查并修改前一成员输出 |
+
+### M13 Semantic Memory
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M13.1 | AsyncPostgresStore 集成 | langmem Semantic Memory 持久化到 PostgreSQL |
+| M13.2 | Background Memory Formation | Workflow 完成后异步提取关键发现 |
+| M13.3 | 执行前知识检索 | Agent 执行前搜索历史知识，注入为已知背景 |
+
+### M14 Redis 集成
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M14.1 | Redis 连接管理 | FastAPI lifespan 中初始化 Redis 连接池 |
+| M14.2 | SSE 多实例广播 | Redis Pub/Sub 替代进程内广播 |
+| M14.3 | 分布式 Rate Limit | 基于 Redis 的 LLM API 限流 |
+
+### M15 Agent 级可观测性
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M15.1 | agent_runs 表写入 | 记录每个 Agent 的输入摘要、工具调用、输出、token 用量 |
+| M15.2 | observability_events 表写入 | 结构化业务事件日志 |
+| M15.3 | LangSmith 集成 | 可选 trace 观测开关 |
+
+### M16 前端二期
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M16.1 | Agent 执行详情视图 | 输入摘要、工具调用时间线、Agent 输出 |
+| M16.2 | Prompt 调试面板 | 查看上下文构建过程（调试模式） |
+| M16.3 | 运行对比 | 同一 Workflow 不同运行结果对比 |
+
+---
+
+## 验收标准
+
+### 一期完成标准
+
+1. 示例 5-step 股票分析 Workflow 可完整运行并产出报告
+2. 支持 `sequential` + `debate` 两种工作模式
+3. 流式输出可在前端实时展示
+4. 错误处理五层策略全部实现（`retry_department` 除外）
+5. 运行历史可查询、结果文档可浏览
+6. DAG 并行执行正确（reducer 合并）
+7. 单人 Department 简化路径正常
+8. 配置快照绑定每次运行
+
+### 二期完成标准
+
+1. Department 内部迁移为 LangGraph 子图，支持 checkpoint 和 HITL
+2. 至少新增 1 种工作模式
+3. Semantic Memory 可跨 Workflow 复用知识
+4. Redis 支持多实例部署
+5. Agent 级执行详情可在前端查看
