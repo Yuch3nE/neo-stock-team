@@ -359,9 +359,16 @@ agents:
 
 默认按列表顺序执行，复杂分叉场景才显式声明依赖。用户可在 Workflow 中直接引用 Department 或单个 Agent。
 
-> 运行时统一规则：单个 Agent 直挂 Workflow 时，自动包装成"单人 Department"再执行。
+**Step 执行目标字段（互斥，必须且只能存在其一）：**
 
-这样同时满足用户配置简单 + Department 作为统一执行边界 + 结果流转逻辑一致。
+| 字段 | 值类型 | 含义 |
+|------|--------|------|
+| `agent:` | Agent id | 直接引用单个 Agent；运行时自动包装为单人 Department 执行 |
+| `department:` | Department id | 引用完整 Department（多成员协作场景） |
+
+> 运行时统一规则：`agent:` 字段在运行时自动包装成单人 Department 执行，保证执行边界与结果流转逻辑一致。
+
+YAML 层语义清晰（引用 Agent 用 `agent:`，引用 Department 用 `department:`），运行层统一走 Department 接口，JSON Schema 与后端校验均可按字段名做精准类型路由。
 
 #### 3.3.1 单人 Department 简化路径
 
@@ -373,15 +380,15 @@ Agent 执行 → 输出即为 final_result → 收集 data_attachments（如有�
 
 跳过 manager 收口阶段，因为单人场景下无需汇总多个成员结果。
 
-最小 Workflow step 示例：
+最小 Workflow step 示例（`data_prefetch` 直引 Agent，其余引 Department）：
 
 ```yaml
 steps:
   - id: data_prefetch
-    department: data_prefetch_agent
+    agent: data_prefetch_agent       # 直接引用 Agent，运行时自动包装
 
   - id: data_research
-    department: data_research_dept
+    department: data_research_dept   # 引用 Department
     depends_on: [data_prefetch]
 
   - id: research
@@ -1175,9 +1182,10 @@ agents:
 YAML 导入时执行以下校验：
 
 1. **Schema 校验** — 字段类型、必填字段（复用 Pydantic schema）
-2. **引用完整性** — Department 引用的 Agent id 必须在同一文件或数据库中存在
-3. **工具存在性** — `local` 工具必须在注册表中注册；`mcp` 的 uri 格式合法
-4. **模型配置** — `provider` 必须是受支持的值；`openai_compatible` 必须提供 `base_url`
+2. **Step 执行目标互斥** — 每个 step 必须且只能包含 `agent:` 或 `department:` 其中之一；两者同时存在或均缺失均为校验失败
+3. **引用完整性** — `agent:` 的值必须在 agents 注册表中存在；`department:` 的值必须在 departments 注册表中存在
+4. **工具存在性** — `local` 工具必须在注册表中注册；`mcp` 的 uri 格式合法
+5. **模型配置** — `provider` 必须是受支持的值；`openai_compatible` 必须提供 `base_url`
 
 ---
 
