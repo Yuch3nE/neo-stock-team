@@ -421,7 +421,7 @@ SSE 事件对应设计文档 **§16.2 管道 A** 定义的实时事件全集（�
 | **状态管理** | Zustand | 轻量、适合流式状态更新 |
 | **请求** | TanStack Query (React Query) | 数据获取/缓存/失效管理 |
 | **图表** | Recharts 或 Tremor | 股票数据可视化 |
-| **DAG 可视化** | ReactFlow | Workflow DAG 编辑与执行展示 |
+| **DAG 可视化** | @xyflow/react | Workflow DAG 编辑与执行展示（ReactFlow v12 新包名） |
 
 ### 8.1 关键页面（对应设计文档第 15 章用户主线）
 
@@ -646,13 +646,13 @@ dev = [
 {
   "dependencies": {
     "@microsoft/fetch-event-source": "^2",
-    "next": "^15",
+    "next": "^16",
     "react": "^19",
     "react-dom": "^19",
     "@tanstack/react-query": "^5",
     "zustand": "^5",
-    "reactflow": "^11",
-    "recharts": "^2",
+    "@xyflow/react": "^12",
+    "recharts": "^3",
     "tailwindcss": "^4",
     "class-variance-authority": "^0.7",
     "clsx": "^2",
