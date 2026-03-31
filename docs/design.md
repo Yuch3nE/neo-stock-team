@@ -535,7 +535,7 @@ DepartmentResultPackage(
 
 #### 6.3.4 并行流式输出隔离
 
-每个 WebSocket event 携带 `department_id` + `step_id`，UI 按部门分栏展示。
+每个 SSE event 携带 `department_id` + `step_id`，UI 按部门分栏展示。
 
 ### 6.4 latest_upstream_results 的计算
 
@@ -823,7 +823,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 运行过程中的进度暴露通过两条管道：
 
-1. **实时管道**：WebSocket 推送 → UI
+1. **实时管道**：SSE（Server-Sent Events）推送 → UI
 2. **持久化管道**：写入数据库 → 事后查阅
 
 ---
@@ -844,7 +844,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ## 13. 可观测性设计
 
-> **阶段说明**：主链跑通前只需实现最小集合（见 13.6）。WebSocket 事件协议、`observability_events` 表、
+> **阶段说明**：主链跑通前只需实现最小集合（见 13.6）。SSE 事件协议、`observability_events` 表、
 > `agent_runs` 表等在第二阶段补充。
 
 ### 13.1 设计原则
@@ -860,10 +860,10 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ### 13.2 两条观测管道
 
-#### 管道 A：实时（WebSocket → UI）
+#### 管道 A：实时（SSE → UI）
 
 ```yaml
-websocket_events:
+sse_events:
   - type: workflow.step_changed
     payload: { step_id, status, department_name }
   - type: department.phase_changed
@@ -894,7 +894,7 @@ websocket_events:
 
 ### 13.4 业务事件最小集合
 
-事件同时通过 WebSocket 推送和写入 `observability_events` 表，只作为旁路记录：
+事件同时通过 SSE 推送和写入 `observability_events` 表，只作为旁路记录：
 
 | 级别 | 事件 |
 |------|------|
@@ -1066,7 +1066,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 |------|------|------|
 | 1 | 数据库表：`workflow_runs` + `step_runs` + `result_docs` | 一期 |
 | 2 | 数据库表：`agent_runs` + `observability_events` | 二期 |
-| 3 | WebSocket 实时推送 | 一期 |
+| 3 | SSE 实时推送 | 一期 |
 | 4 | UI：Workflow 视图 + Department 视图 + 文档视图 | 一期 |
 | 5 | UI：Agent 视图 + 调试面板 | 二期 |
 

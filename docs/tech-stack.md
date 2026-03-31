@@ -1,0 +1,478 @@
+# Neo Stock Team 技术栈
+
+| 属性 | 值 |
+|------|-----|
+| **日期** | 2026-03-30 |
+| **版本** | v1 |
+| **配套文档** | [设计文档](design.md) |
+
+---
+
+## 目录
+
+1. [总览](#1-总览)
+2. [后端](#2-后端)
+3. [LLM 编排层](#3-llm-编排层)
+4. [LLM 提供商](#4-llm-提供商)
+5. [数据库](#5-数据库)
+6. [缓存与消息](#6-缓存与消息)
+7. [流式输出](#7-流式输出)
+8. [前端](#8-前端)
+9. [包管理与工具链](#9-包管理与工具链)
+10. [部署](#10-部署)
+11. [项目结构](#11-项目结构)
+12. [核心依赖清单](#12-核心依赖清单)
+
+---
+
+## 1. 总览
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│                     Frontend (Next.js)                       │
+│              shadcn/ui + Tailwind CSS                        │
+│        EventSource (SSE) ← 流式输出 + 执行事件               │
+└──────────────────────┬──────────────────────────────────────┘
+                       │ REST API + SSE
+┌──────────────────────▼──────────────────────────────────────┐
+│                   Backend (FastAPI)                          │
+│  ┌──────────────┐  ┌──────────────┐  ┌────────────────────┐ │
+│  │  REST API     │  │  SSE Stream  │  │  Background Tasks  │ │
+│  └──────┬───────┘  └──────┬───────┘  └────────┬───────────┘ │
+│         │                 │                    │             │
+│  ┌──────▼─────────────────▼────────────────────▼───────────┐ │
+│  │              LangGraph (Workflow DAG)                    │ │
+│  │    ┌─────────────────────────────────────────────────┐  │ │
+│  │    │  LangChain (LLM / Tools / Prompt / Memory)      │  │ │
+│  │    └─────────────────────────────────────────────────┘  │ │
+│  └─────────────────────────────────────────────────────────┘ │
+└──────┬───────────────┬──────────────────┬───────────────────┘
+       │               │                  │
+┌──────▼──────┐ ┌──────▼──────┐  ┌────────▼────────┐
+│  PostgreSQL │ │   SQLite    │  │     Redis       │
+│  (生产)     │ │   (开发)    │  │  (缓存/pub-sub) │
+└─────────────┘ └─────────────┘  └─────────────────┘
+```
+
+---
+
+## 2. 后端
+
+| 选项 | 选择 | 说明 |
+|------|------|------|
+| **语言** | Python 3.12+ | TypedDict 增强、`type` 语句、与 LangGraph 生态契合 |
+| **框架** | FastAPI | 原生 async、自动 OpenAPI 文档、SSE 原生支持 |
+| **ASGI 服务器** | uvicorn | 开发用 `uvicorn --reload`，生产可换 gunicorn + uvicorn worker |
+
+### 2.1 FastAPI 选择理由
+
+- `StreamingResponse` 直接对接 LangGraph `.astream_events()` 输出 SSE
+- Pydantic v2 模型与 LangGraph state schema 复用
+- 依赖注入体系适合管理 DB session、LLM client、Redis 连接
+- WebSocket 支持保留，二期如需双向通信可平滑引入
+
+---
+
+## 3. LLM 编排层
+
+| 组件 | 版本要求 | 用途 |
+|------|---------|------|
+| `langgraph` | >= 0.4 | Workflow DAG 编排、`Send()` 并行、reducer、checkpointer、`interrupt()`/`Command` |
+| `langchain-core` | >= 0.3 | LLM 抽象、Tool 定义、Prompt Template、Runnable 接口 |
+| `langmem` | >= 0.1 | Agent 记忆（一期 Short Term Memory，二期 Semantic Memory） |
+| `langsmith` | >= 0.2 | 框架层 trace 观测（可选，按需开启） |
+
+### 3.1 checkpointer 策略
+
+| 环境 | checkpointer | 说明 |
+|------|-------------|------|
+| 开发 | `SqliteSaver` | 零配置，本地文件 |
+| 生产 | `AsyncPostgresSaver` | LangGraph 官方 PostgreSQL checkpointer |
+
+### 3.2 Store（langmem 持久化）
+
+| 环境 | store | 说明 |
+|------|-------|------|
+| 开发 | `InMemoryStore` | 开发阶段无需持久化 |
+| 生产 | `AsyncPostgresStore` | 共用 PostgreSQL 实例 |
+
+---
+
+## 4. LLM 提供商
+
+通过 LangChain 统一接口，支持多提供商切换。每个 Agent 可独立配置模型。
+
+| 提供商 | 包 | 典型模型 | 定位 |
+|--------|-----|---------|------|
+| **OpenAI** | `langchain-openai` | GPT-4o / GPT-4.1 | 主力模型，工具调用稳定 |
+| **Anthropic** | `langchain-anthropic` | Claude 4 Sonnet / Opus | 长上下文、深度推理 |
+| **DeepSeek** | `langchain-deepseek` 或 OpenAI 兼容接口 | DeepSeek-V3 / R1 | 国内可用，性价比高 |
+| **其他** | 按需安装 | 通义千问 / GLM / Gemini | 通过 `langchain-community` 或 OpenAI 兼容接口 |
+
+### 4.1 模型配置策略
+
+```python
+# Agent 级模型配置示例
+agent_config = {
+    "model": "openai/gpt-4o",          # provider/model 格式
+    "temperature": 0.3,
+    "max_tokens": 4096,
+    "fallback_model": "deepseek/deepseek-chat",  # 可选降级
+}
+```
+
+> Agent 创建时选择模型，运行时从配置快照读取，不支持运行中切换。
+
+---
+
+## 5. 数据库
+
+### 5.1 主数据库
+
+| 环境 | 数据库 | 说明 |
+|------|-------|------|
+| 开发 | SQLite | 零配置，`aiosqlite` 异步驱动 |
+| 生产 | PostgreSQL 16+ | JSONB 存储 payload、`asyncpg` 异步驱动 |
+
+### 5.2 ORM 与迁移
+
+| 组件 | 版本 | 说明 |
+|------|------|------|
+| SQLAlchemy | 2.0+ | 声明式模型 + async session |
+| Alembic | 1.13+ | schema 迁移，支持 async |
+
+### 5.3 业务表（来自设计文档第 13 章）
+
+| 表 | 阶段 | 说明 |
+|----|------|------|
+| `agents` | 一期 | Agent 定义（名称、角色、prompt、模型配置） |
+| `departments` | 一期 | Department 定义（成员、work_mode、manager） |
+| `workflows` | 一期 | Workflow 定义（steps、topology、参数） |
+| `workflow_runs` | 一期 | 运行记录 + config_snapshot |
+| `step_runs` | 一期 | step 级执行记录 |
+| `result_docs` | 一期 | final_result + data_attachments 文档存储 |
+| `agent_runs` | 二期 | Agent 级执行详情 |
+| `observability_events` | 二期 | 结构化业务事件日志 |
+
+### 5.4 开发/生产切换
+
+通过环境变量控制：
+
+```bash
+# 开发
+DATABASE_URL=sqlite+aiosqlite:///./dev.db
+
+# 生产
+DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/neo_stock
+```
+
+---
+
+## 6. 缓存与消息
+
+| 组件 | 用途 |
+|------|------|
+| **Redis** | SSE 多实例广播中继、会话缓存、rate limit、临时数据 |
+
+### 6.1 Redis 使用场景
+
+| 场景 | 说明 | 阶段 |
+|------|------|------|
+| SSE 广播中继 | 多 worker 实例时通过 Redis Pub/Sub 同步事件到所有连接 | 一期（单实例时可选） |
+| 会话缓存 | token 校验、用户会话 | 一期 |
+| Rate Limit | LLM API 调用限流 | 一期 |
+| 任务状态缓存 | Workflow 运行状态快查（避免频繁 DB 查询） | 二期 |
+
+> 单实例部署时 Redis 可延后引入，进程内 pub/sub 即可满足 SSE 广播。
+
+---
+
+## 7. 流式输出
+
+采用 **SSE（Server-Sent Events）** 作为流式输出通道。
+
+### 7.1 SSE vs WebSocket
+
+| 维度 | SSE | WebSocket |
+|------|-----|-----------|
+| 方向 | 服务端 → 客户端（单向） | 双向 |
+| 协议 | HTTP | 独立协议 |
+| 自动重连 | 浏览器原生支持 | 需手动实现 |
+| 复杂度 | 低 | 中 |
+| 适用场景 | LLM 流式输出、执行进度推送 | 实时聊天、协同编辑 |
+
+当前系统流式需求全部是服务端→客户端单向推送（LLM streaming delta、执行事件、进度通知），SSE 完全满足。HITL 审批等用户操作通过 REST API 完成。
+
+### 7.2 实现方式
+
+```python
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+
+app = FastAPI()
+
+@app.get("/api/workflows/{workflow_run_id}/stream")
+async def stream_workflow(workflow_run_id: str):
+    async def event_generator():
+        async for event in graph.astream_events(
+            input=...,
+            config={"configurable": {"thread_id": workflow_run_id}},
+            version="v2",
+        ):
+            yield f"data: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+        },
+    )
+```
+
+### 7.3 前端消费
+
+```typescript
+const eventSource = new EventSource(
+  `/api/workflows/${workflowRunId}/stream`
+);
+
+eventSource.onmessage = (event) => {
+  const data = JSON.parse(event.data);
+  // 根据 event type 分发到对应 UI 组件
+};
+```
+
+### 7.4 事件类型映射
+
+SSE 事件直接对应设计文档第 13 章定义的业务事件：
+
+| SSE event type | 来源 |
+|---------------|------|
+| `workflow.step_changed` | LangGraph 节点切换 |
+| `department.phase_changed` | Department 内部阶段变化 |
+| `agent.streaming_delta` | LLM `stream()` token |
+| `agent.tool_called` | 工具调用完成 |
+| `doc.completed` | final_result 生成完成 |
+
+---
+
+## 8. 前端
+
+| 选项 | 选择 | 说明 |
+|------|------|------|
+| **框架** | Next.js 15+ (App Router) | SSR + API Routes + 流式渲染支持 |
+| **UI 库** | shadcn/ui | 基于 Radix UI，高度可定制，Tailwind 原生 |
+| **样式** | Tailwind CSS 4 | 原子化 CSS，与 shadcn/ui 配套 |
+| **状态管理** | Zustand | 轻量、适合流式状态更新 |
+| **请求** | TanStack Query (React Query) | 数据获取/缓存/失效管理 |
+| **图表** | Recharts 或 Tremor | 股票数据可视化 |
+| **DAG 可视化** | ReactFlow | Workflow DAG 编辑与执行展示 |
+
+### 8.1 关键页面（对应设计文档第 12 章用户主线）
+
+| 页面 | 功能 | 阶段 |
+|------|------|------|
+| Agent 管理 | 创建/编辑/配置 Agent | 一期 |
+| Department 管理 | 组建 Department，配置成员与 work_mode | 一期 |
+| Workflow 编辑器 | DAG 拖拽构建 Workflow | 一期 |
+| Workflow 运行 | 流式输出 + 执行进度（SSE） | 一期 |
+| 报告查看 | final_result + data_attachments 展示 | 一期 |
+| Agent 执行详情 | 输入摘要、工具调用、输出 | 二期 |
+
+---
+
+## 9. 包管理与工具链
+
+| 工具 | 用途 |
+|------|------|
+| **uv** | Python 包管理 + 虚拟环境（`uv run`、`uv sync`） |
+| **Ruff** | 代码格式化 + lint（替代 black + flake8 + isort） |
+| **mypy** 或 **pyright** | 类型检查 |
+| **pytest** | 测试框架 |
+| **pnpm** | 前端包管理（Next.js） |
+| **Biome** 或 **ESLint + Prettier** | 前端 lint + 格式化 |
+
+### 9.1 uv 配置
+
+```toml
+# pyproject.toml
+[project]
+name = "neo-stock-team"
+requires-python = ">=3.12"
+
+[tool.uv]
+cache-dir = "/tmp/uv-cache"
+```
+
+---
+
+## 10. 部署
+
+### 10.1 一期（CLI 运行）
+
+```bash
+# 后端
+uv run uvicorn neo_stock_team.main:app --host 0.0.0.0 --port 8000
+
+# 前端
+pnpm --prefix frontend dev
+```
+
+### 10.2 后期（systemd 或 Docker Compose）
+
+后端服务用 systemd unit 管理，或整体切换到 Docker Compose：
+
+```yaml
+# docker-compose.yml（后期参考）
+services:
+  backend:
+    build: .
+    ports: ["8000:8000"]
+    depends_on: [postgres, redis]
+
+  frontend:
+    build: ./frontend
+    ports: ["3000:3000"]
+
+  postgres:
+    image: postgres:16
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  redis:
+    image: redis:7-alpine
+
+volumes:
+  pgdata:
+```
+
+---
+
+## 11. 项目结构
+
+```text
+neo_stock_team/
+├── pyproject.toml                  # Python 项目配置 + 依赖
+├── uv.lock                         # uv 锁定文件
+├── alembic.ini                     # 数据库迁移配置
+├── alembic/                        # 迁移脚本
+│   └── versions/
+├── src/
+│   └── neo_stock_team/
+│       ├── __init__.py
+│       ├── main.py                 # FastAPI 入口
+│       ├── config.py               # 配置管理（环境变量）
+│       ├── api/                    # REST API 路由
+│       │   ├── agents.py
+│       │   ├── departments.py
+│       │   ├── workflows.py
+│       │   └── streams.py          # SSE 流式端点
+│       ├── models/                 # SQLAlchemy 模型
+│       │   ├── agent.py
+│       │   ├── department.py
+│       │   ├── workflow.py
+│       │   └── observability.py    # workflow_runs, step_runs, result_docs
+│       ├── schemas/                # Pydantic 请求/响应模型
+│       ├── engine/                 # 核心执行引擎
+│       │   ├── graph.py            # LangGraph Workflow DAG 构建
+│       │   ├── department.py       # Department 执行逻辑
+│       │   ├── work_modes/         # WorkMode 实现
+│       │   │   ├── base.py         # WorkMode 接口
+│       │   │   ├── sequential.py
+│       │   │   └── debate.py
+│       │   ├── state.py            # WorkflowState 定义
+│       │   └── context.py          # 上下文构建辅助
+│       ├── tools/                  # Agent 可用工具
+│       ├── memory/                 # langmem 集成
+│       └── db/                     # 数据库连接 + session
+├── tests/
+├── frontend/                       # Next.js 前端
+│   ├── package.json
+│   ├── src/
+│   │   ├── app/                    # App Router 页面
+│   │   ├── components/             # UI 组件
+│   │   ├── hooks/                  # SSE + 数据 hooks
+│   │   └── stores/                 # Zustand 状态
+│   └── ...
+└── docs/
+    ├── design.md                   # 设计文档
+    └── tech-stack.md               # 本文档
+```
+
+---
+
+## 12. 核心依赖清单
+
+### 后端（Python）
+
+```toml
+[project]
+dependencies = [
+    # 框架
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+
+    # LLM 编排
+    "langgraph>=0.4",
+    "langchain-core>=0.3",
+    "langmem>=0.1",
+
+    # LLM 提供商
+    "langchain-openai>=0.3",
+    "langchain-anthropic>=0.3",
+
+    # 数据库
+    "sqlalchemy[asyncio]>=2.0",
+    "alembic>=1.13",
+    "aiosqlite>=0.20",             # 开发环境
+    "asyncpg>=0.30",               # 生产环境
+
+    # checkpointer
+    "langgraph-checkpoint-sqlite",  # 开发环境
+    "langgraph-checkpoint-postgres",# 生产环境
+
+    # 缓存
+    "redis[hiredis]>=5.0",
+
+    # 工具
+    "httpx>=0.27",                  # 异步 HTTP 客户端（Agent 工具）
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",      # 配置管理
+
+    # 可选
+    # "langsmith>=0.2",             # trace 观测
+    # "langchain-deepseek",         # DeepSeek 支持
+    # "langchain-community",        # 其他模型提供商
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+```
+
+### 前端（Node.js）
+
+```json
+{
+  "dependencies": {
+    "next": "^15",
+    "react": "^19",
+    "react-dom": "^19",
+    "@tanstack/react-query": "^5",
+    "zustand": "^5",
+    "reactflow": "^11",
+    "recharts": "^2",
+    "tailwindcss": "^4",
+    "class-variance-authority": "^0.7",
+    "clsx": "^2",
+    "tailwind-merge": "^2"
+  }
+}
+```
+
+> shadcn/ui 组件通过 CLI 按需安装（`npx shadcn@latest add button dialog ...`），不作为整体依赖。
