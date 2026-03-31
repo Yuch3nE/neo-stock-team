@@ -1247,8 +1247,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ## 15. 可观测性设计
 
-> **阶段说明**：主链跑通前只需实现最小集合（见 15.6）。SSE 事件协议、`observability_events` 表、
-> `agent_runs` 表等在第二阶段补充。
+> **阶段说明**：一期实现 SSE 事件推送和 `observability_events` 表写入。`agent_runs` 表在第二阶段补充。
 
 ### 15.1 设计原则
 
@@ -1273,15 +1272,15 @@ sse_events:
     payload: { department_id, phase, active_agent_id }
   - type: agent.started
     payload: { agent_id, agent_name, role, department_id }
-  - type: agent.tool_called
+  - type: agent.tool_calling
     payload: { agent_id, tool_name, args_summary }
   - type: agent.streaming_delta
     payload: { agent_id, delta_text }
   - type: agent.completed
     payload: { agent_id, output_preview }
-  - type: doc.generating
+  - type: doc.final_result.generating
     payload: { doc_type, department_id, streaming: true }
-  - type: doc.completed
+  - type: doc.final_result.completed
     payload: { doc_type, department_id, doc_id }
 ```
 
@@ -1303,12 +1302,12 @@ sse_events:
 |------|------|
 | Workflow | `started` / `step_started` / `step_completed` / `completed` / `failed` |
 | Department | `started` / `phase_changed` / `member_completed` / `manager_finalize_started` / `completed` |
-| Agent | `started` / `tool_called` / `completed` |
-| 文档 | `final_result.generating` / `final_result.completed` |
+| Agent | `started` / `tool_calling` / `completed` |
+| 文档 | `doc.final_result.generating` / `doc.final_result.completed` |
 
 ### 15.5 数据库表设计
 
-> **一期最小集**：`workflow_runs` + `step_runs` + `result_docs`。`agent_runs` 和 `observability_events` 二期补充。
+> **一期最小集**：`workflow_runs` + `step_runs` + `result_docs` + `observability_events`。`agent_runs` 二期补充。
 
 #### `workflow_runs`
 
@@ -1339,7 +1338,7 @@ sse_events:
 | `output_text`, `tool_calls_json`, `token_usage_json` | 输出与细节 |
 | `started_at`, `ended_at` | 时间 |
 
-#### `observability_events`（二期）
+#### `observability_events`
 
 | 字段 | 说明 |
 |------|------|

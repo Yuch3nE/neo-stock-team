@@ -269,7 +269,7 @@ class JSONType(sa.types.TypeDecorator):
 | `step_runs` | 一期 | step 级执行记录 |
 | `result_docs` | 一期 | final_result + data_attachments 文档存储 |
 | `agent_runs` | 二期 | Agent 级执行详情 |
-| `observability_events` | 二期 | 结构化业务事件日志 |
+| `observability_events` | 一期 | 结构化业务事件日志 |
 
 ### 5.5 开发/生产切换
 
@@ -379,8 +379,8 @@ SSE 事件直接对应设计文档第 15 章定义的业务事件：
 | `workflow.step_changed` | LangGraph 节点切换 |
 | `department.phase_changed` | Department 内部阶段变化 |
 | `agent.streaming_delta` | LLM `stream()` token |
-| `agent.tool_called` | 工具调用完成 |
-| `doc.completed` | final_result 生成完成 |
+| `agent.tool_calling` | 准备调用工具 |
+| `doc.final_result.completed` | final_result 生成完成 |
 
 ---
 

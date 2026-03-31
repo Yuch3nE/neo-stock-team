@@ -112,7 +112,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M1.4 | Agent SQLAlchemy 模型 | `models/agent.py`：name、role_description、system_prompt、guidance_prompt、model_config（JSONType）、tool_sources（JSONType）、`owner_id`（FK → users） |
 | M1.5 | Department SQLAlchemy 模型 | `models/department.py`：name、work_mode、member_agent_ids（JSONType）、manager_agent_id、judge_agent_id（可选）、`owner_id`（FK → users） |
 | M1.6 | Workflow SQLAlchemy 模型 | `models/workflow.py`：name、steps（JSONType）、topology（JSONType）、`owner_id`（FK → users） |
-| M1.7 | 可观测性表模型 | `models/observability.py`：workflow_runs（含 `user_id` FK）、step_runs、result_docs（参考设计文档 15.5）。JSON 字段统一使用 `JSONType` |
+| M1.7 | 可观测性表模型 | `models/observability.py`：workflow_runs（含 `user_id` FK）、step_runs、result_docs、observability_events（参考设计文档 15.5）。JSON 字段统一使用 `JSONType`。`agent_runs` 二期补充 |
 | M1.8 | Alembic 初始化 | `alembic init`、配置 async driver、生成首次迁移。PG 专属 GIN 索引用 `if dialect == 'postgresql'` 条件判断 |
 | M1.9 | Pydantic 请求/响应 schema | `schemas/`：UserCreate/UserResponse、AgentCreate/AgentResponse、DepartmentCreate/DepartmentResponse、WorkflowCreate/WorkflowResponse；包含 ToolSource、ModelConfig 子模型 |
 | M1.10 | YAML 配置 schema | `schemas/yaml_config.py`：YAML import/export 的 Pydantic 模型，复用 M1.9 的子模型 |
@@ -253,12 +253,13 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M7.1 | workflow_runs 写入 | Workflow 启动/完成/失败时写入 `workflow_runs` 表 |
 | M7.2 | step_runs 写入 | 每个 step 开始/阶段变化/完成时写入 `step_runs` 表 |
 | M7.3 | result_docs 写入 | Department 完成时将 `final_result` + `data_attachments` 写入 `result_docs` 表 |
-| M7.4 | 运行历史查询 API | `GET /api/workflows/runs`（分页）、`GET /api/workflows/runs/{workflow_run_id}/steps`、`GET /api/workflows/runs/{workflow_run_id}/docs` |
-| M7.5 | 结果文档查询 API | `GET /api/result-docs/{id}` 返回文档正文 |
+| M7.4 | observability_events 写入 | 业务事件同时通过 SSE 推送和写入 `observability_events` 表（事件类型参考设计文档 15.4） |
+| M7.5 | 运行历史查询 API | `GET /api/workflows/runs`（分页）、`GET /api/workflows/runs/{workflow_run_id}/steps`、`GET /api/workflows/runs/{workflow_run_id}/docs` |
+| M7.6 | 结果文档查询 API | `GET /api/result-docs/{id}` 返回文档正文 |
 
 ### 交付标准
 
-- Workflow 完整运行后，三张表均有正确记录
+- Workflow 完整运行后，四张表（workflow_runs、step_runs、result_docs、observability_events）均有正确记录
 - 运行历史 API 能按时间倒序返回
 - result_docs 与 graph state 中的 final_result 内容一致
 
@@ -372,8 +373,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | ID | 任务 | 说明 |
 |----|------|------|
 | M15.1 | agent_runs 表写入 | 记录每个 Agent 的输入摘要、工具调用、输出、token 用量 |
-| M15.2 | observability_events 表写入 | 结构化业务事件日志 |
-| M15.3 | LangSmith 集成 | 可选 trace 观测开关 |
+| M15.2 | LangSmith 集成 | 可选 trace 观测开关 |
 
 ### M16 前端二期
 
