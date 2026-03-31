@@ -123,7 +123,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M0.4 | 数据库连接 | `db/session.py`：async SQLAlchemy engine + session factory，支持 SQLite/PostgreSQL 切换 |
 | M0.5 | 数据库类型适配 | `db/types.py`：`JSONType` 适配器（PG 用 JSONB，SQLite 用 JSON/TEXT） |
 | M0.6 | FastAPI 入口 | `main.py`：lifespan 管理（DB 连接池初始化/关闭）、CORS、路由挂载 |
-| M0.7 | 开发工具配置 | `ruff.toml`、`mypy` 或 `pyright` 配置、`pytest.ini` / `conftest.py` |
+| M0.7 | 开发工具配置 | `ruff.toml`、`pyright` 配置、`pytest.ini` / `conftest.py` |
 | M0.8 | CI 基础 | pre-commit hook（ruff + type check）、pytest 运行脚本 |
 
 ### 交付标准
@@ -146,11 +146,11 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M1.4 | Agent SQLAlchemy 模型 | `models/agent.py`：name、role_description、system_prompt、guidance_prompt、model_config（JSONType）、tool_sources（JSONType）、`owner_id`（FK → users） |
 | M1.5 | Department SQLAlchemy 模型 | `models/department.py`：name、work_mode、member_agent_ids（JSONType）、manager_agent_id、judge_agent_id（可选）、`owner_id`（FK → users） |
 | M1.6 | Workflow SQLAlchemy 模型 | `models/workflow.py`：name、steps（JSONType）、topology（JSONType）、`owner_id`（FK → users） |
-| M1.7 | 可观测性表模型 | `models/observability.py`：workflow_runs（含 `user_id` FK）、step_runs、result_docs、observability_events（参考设计文档 16.5）。JSON 字段统一使用 `JSONType`。`agent_runs` 二期补充 |
+| M1.7 | 可观测性表模型 | `models/run.py`：WorkflowRun + StepRun；`models/result.py`：ResultDoc；`models/observability.py`：ObservabilityEvent。均参考设计文档 16.5。JSON 字段统一使用 `JSONType`。`agent_runs` 二期补充 |
 | M1.8 | Alembic 初始化 | `alembic init`、配置 async driver、生成首次迁移。PG 专属 GIN 索引用 `if dialect == 'postgresql'` 条件判断 |
 | M1.9 | Pydantic 请求/响应 schema | `schemas/`：UserCreate/UserResponse、AgentCreate/AgentResponse、DepartmentCreate/DepartmentResponse、WorkflowCreate/WorkflowResponse；包含 ToolSource、ModelConfig 子模型 |
 | M1.10 | YAML 配置 schema | `schemas/yaml_config.py`：YAML import/export 的 Pydantic 模型，复用 M1.9 的子模型 |
-| M1.11 | 基础 CRUD 函数 | `db/crud.py` 或各 model 对应的 repository，async session 操作。查询默认按 `owner_id` 过滤，Admin 跳过。复杂 JSON 查询封装方言差异 |
+| M1.11 | 基础 CRUD 函数 | `repositories/`：每个领域对应一个 repository（agent.py / department.py / workflow.py / run.py / result.py），async session 操作。查询默认按 `owner_id` 过滤，Admin 跳过。复杂 JSON 查询封装方言差异 |
 | M1.12 | YAML import/export | `cli.py`：`uv run neo-stock-team import <file.yaml>`、`uv run neo-stock-team export --workflow <id>`。`api/config_io.py`：`POST /api/config/import`、`GET /api/config/export`。导入的资源自动归属操作者 |
 
 ### 交付标准
@@ -266,10 +266,10 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M6.3 | Workflow CRUD API | `api/workflows.py`：同上模式（`/api/workflows/...`）+ `GET /api/workflows/{id}/topology`（返回 DAG 结构） |
 | M6.4 | 进程内事件总线 | `engine/events.py`：`EventBus` 类（asyncio.Queue 后台广播）。API：`register(run_id) -> Queue`（同步，立即注册）+ `consume(q)` async generator + `unregister(run_id, q)` + `publish(run_id, event)` + `close_channel(run_id)`。参考设计文档 §14.3 |
 | M6.5 | Workflow 执行器 | `engine/executor.py`：`execute_workflow(run_id, ...)` 异步函数。对每条 `graph.astream_events` **§16.4 业务状态变更事件**（排除 `agent.streaming_delta` 等纯流式 SSE 事件，仅写管道 A）：① `insert_observability_event()` 先落库（DB 生成 `seq`）② 再 `EventBus.publish(event + seq)` 发布到实时流；保证实时流和历史回放使用同一 `seq`。成功/失败均更新 `workflow_runs.status` |
-| M6.6 | Workflow 运行 API | `POST /api/workflows/{id}/run` → 创建 `workflow_runs` 记录（status=pending）→ `asyncio.create_task(execute_workflow)` → 返回 `workflow_run_id` |
-| M6.7 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream?last_seq=0`。实现"先注册、再回放、去重"方案：① `event_bus.register(run_id)` 同步注册队列（立即缓冲）② `replay_history(after_seq=last_seq)` 回放历史 ③ `event_bus.consume(q)` drain 缓冲；每条 SSE 携带 `id: <seq>`，客户端去重。前端用 fetch-based SSE 客户端而非原生 `EventSource` |
-| M6.8 | 取消运行 API | `POST /api/workflows/runs/{workflow_run_id}/cancel` → 发送取消信号，当前 step 完成后停止，status 改为 cancelled |
-| M6.9 | 运行状态查询 | `GET /api/workflows/runs/{workflow_run_id}` → 返回运行状态、当前 step、已完成结果 |
+| M6.6 | Workflow 运行 API | `api/runs.py`：`POST /api/workflows/{id}/run` → 创建 `workflow_runs` 记录（status=pending）→ `asyncio.create_task(execute_workflow)` → 返回 `workflow_run_id` |
+| M6.7 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream?last_seq=0`。实现“先注册、再回放、去重”方案：① `event_bus.register(run_id)` 同步注册队列（立即缓冲）② `replay_history(after_seq=last_seq)` 回放历史 ③ `event_bus.consume(q)` drain 缓冲；每条 SSE 携带 `id: <seq>`，客户端去重。前端用 fetch-based SSE 客户端而非原生 `EventSource` |
+| M6.8 | 取消运行 API | `api/runs.py`：`POST /api/workflows/runs/{workflow_run_id}/cancel` → 发送取消信号，当前 step 完成后停止，status 改为 cancelled |
+| M6.9 | 运行状态查询 | `api/runs.py`：`GET /api/workflows/runs/{workflow_run_id}` → 返回运行状态、当前 step、已完成结果 |
 | M6.10 | 服务重启中断恢复 | FastAPI lifespan 启动时查询 running/pending 的运行记录，批量标记为 interrupted |
 
 ### 交付标准
@@ -334,7 +334,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M9.2 | 布局与导航 | App 全局布局、侧边栏导航（Agent / Department / Workflow / 运行记录） |
 | M9.3 | Agent 管理页 | Agent 列表 + 创建/编辑表单（name、role、prompt、model 选择、tools 选择） |
 | M9.4 | Department 管理页 | Department 列表 + 创建/编辑表单（work_mode 选择、成员 Agent 选择、manager/judge 指定） |
-| M9.5 | Workflow 编辑器 | DAG 拖拽构建（ReactFlow）：添加 step、定义依赖、配置 on_failure |
+| M9.5 | Workflow 编辑器 | DAG 拖拽构建（`@xyflow/react` ReactFlow v12）：添加 step、定义依赖、配置 on_failure |
 | M9.6 | Workflow 运行页 | 启动按钮 + SSE 流式展示（按 Department 分区显示进度和 streaming delta） |
 | M9.7 | 报告查看页 | final_result 渲染（Markdown）+ data_attachments 列表展示 |
 | M9.8 | 运行历史页 | workflow_runs 时间线、step 状态概览、跳转到报告 |
