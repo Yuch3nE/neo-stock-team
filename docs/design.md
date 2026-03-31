@@ -1300,17 +1300,25 @@ class EventBus:
         for q in self._channels.get(run_id, []):
             await q.put(event)
 
-    async def subscribe(self, run_id: str) -> AsyncIterator[dict]:
+    def register(self, run_id: str) -> asyncio.Queue:
+        """同步注册订阅队列（立即生效）。
+        必须在 replay_history() 开始之前调用，确保回放期间产生的新事件也被缓冲。
+        """
         q: asyncio.Queue = asyncio.Queue()
         self._channels.setdefault(run_id, []).append(q)
-        try:
-            while True:
-                event = await q.get()
-                if event is _CLOSE_SENTINEL:
-                    break
-                yield event
-        finally:
-            self._channels[run_id].remove(q)
+        return q
+
+    async def consume(self, q: asyncio.Queue) -> AsyncIterator[dict]:
+        """从已注册队列中消费事件，直到收到关闭哨兵。"""
+        while True:
+            event = await q.get()
+            if event is _CLOSE_SENTINEL:
+                break
+            yield event
+
+    def unregister(self, run_id: str, q: asyncio.Queue) -> None:
+        """注销订阅队列（在 finally 块中调用）。"""
+        self._channels[run_id].remove(q)
 
     async def close_channel(self, run_id: str) -> None:
         for q in self._channels.get(run_id, []):

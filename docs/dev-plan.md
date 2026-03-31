@@ -233,7 +233,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M6.4 | 进程内事件总线 | `engine/events.py`：`EventBus` 类（asyncio.Queue 后台广播），`publish(run_id, event)` + `subscribe(run_id)` + `close_channel(run_id)`。参考设计文档 14.3 |
 | M6.5 | Workflow 执行器 | `engine/executor.py`：`execute_workflow(run_id, ...)` 异步函数，graph.astream_events → EventBus.publish → 写 observability_events；成功/失败均更新 workflow_runs.status |
 | M6.6 | Workflow 运行 API | `POST /api/workflows/{id}/run` → 创建 `workflow_runs` 记录（status=pending）→ `asyncio.create_task(execute_workflow)` → 返回 `workflow_run_id` |
-| M6.7 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream` → 先回放历史事件（`observability_events`），再实时订阅 EventBus；前端用 fetch-based SSE 客户端而非原生 `EventSource` |
+| M6.7 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream?last_seq=0`。实现"先注册、再回放、去重"方案：① `event_bus.register(run_id)` 同步注册队列（立即缓冲）② `replay_history(after_seq=last_seq)` 回放历史 ③ `event_bus.consume(q)` drain 缓冲；每条 SSE 携带 `id: <seq>`，客户端去重。前端用 fetch-based SSE 客户端而非原生 `EventSource` |
 | M6.8 | 取消运行 API | `POST /api/workflows/runs/{workflow_run_id}/cancel` → 发送取消信号，当前 step 完成后停止，status 改为 cancelled |
 | M6.9 | 运行状态查询 | `GET /api/workflows/runs/{workflow_run_id}` → 返回运行状态、当前 step、已完成结果 |
 | M6.10 | 服务重启中断恢复 | FastAPI lifespan 启动时查询 running/pending 的运行记录，批量标记为 interrupted |

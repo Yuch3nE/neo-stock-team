@@ -345,14 +345,17 @@ async def run_workflow(workflow_id: str, body: RunRequest):
 @app.get("/api/workflows/runs/{workflow_run_id}/stream")
 async def stream_workflow(workflow_run_id: str, last_seq: int = 0):
     async def event_generator():
-        # ① 先订阅实时流（开始缓冲新事件）
-        subscription = event_bus.subscribe(workflow_run_id)
-        # ② 回放历史（seq > last_seq）
-        async for event in replay_history(workflow_run_id, after_seq=last_seq):
-            yield f"id: {event['seq']}\ndata: {json.dumps(event)}\n\n"
-        # ③ drain 实时缓冲，客户端按 seq 去重
-        async for event in subscription:
-            yield f"id: {event['seq']}\ndata: {json.dumps(event)}\n\n"
+        # ① register() 是同步方法，立即注册队列开始缓冲——必须在 replay 之前
+        q = event_bus.register(workflow_run_id)
+        try:
+            # ② 回放历史（seq > last_seq）
+            async for event in replay_history(workflow_run_id, after_seq=last_seq):
+                yield f"id: {event['seq']}\ndata: {json.dumps(event)}\n\n"
+            # ③ drain 实时缓冲，客户端按 seq 去重
+            async for event in event_bus.consume(q):
+                yield f"id: {event['seq']}\ndata: {json.dumps(event)}\n\n"
+        finally:
+            event_bus.unregister(workflow_run_id, q)
 
     return StreamingResponse(
         event_generator(),
