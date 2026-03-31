@@ -1420,6 +1420,9 @@ sse_events:
 
 #### 管道 B：持久化（数据库 → 事后查阅）
 
+持久化范围为 **§16.4 业务状态变更事件**（Workflow / Department / Agent 关键阶段切换）。  
+高频 token 流事件（`agent.streaming_delta` 等）**仅走管道 A（SSE），不落库**，避免写放大。
+
 ### 16.3 三层可观测性
 
 | 层级 | 依赖 | 观测内容 |
@@ -1428,9 +1431,10 @@ sse_events:
 | **业务层** | 结构化事件 | Workflow/Department/Agent 关键阶段 + 上下文/工具调用 |
 | **结果层** | 已有结果文档 | `final_result` + `data_attachments`，含流式生成状态 |
 
-### 16.4 业务事件最小集合
+### 16.4 业务状态变更事件（管道 B 持久化集合）
 
-事件同时通过 SSE 推送和写入 `observability_events` 表，只作为旁路记录：
+以下**业务状态变更事件**同时通过 SSE（管道 A）推送和写入 `observability_events` 表（管道 B），只作为旁路记录。  
+> **注意**：`agent.streaming_delta`、`agent.tool_result` 等高频 token 流事件**仅走 SSE，不落库**。
 
 | 级别 | 事件 |
 |------|------|
