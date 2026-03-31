@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, cast
 
@@ -31,6 +32,7 @@ async def run_agent(
     messages: list[BaseMessage],
     *,
     max_tool_rounds: int = 15,
+    tool_timeout_seconds: float = 30.0,
     event_emitter: EventEmitter | None = None,
     running_summary: RunningSummary | None = None,
     max_tokens_before_summary: int | None = None,
@@ -92,7 +94,10 @@ async def run_agent(
             if event_emitter:
                 event_emitter.emit(AGENT_TOOL_CALLING, {"tool_name": tool_name})
 
-            result = await tool.ainvoke(tool_call["args"])
+            result = await asyncio.wait_for(
+                tool.ainvoke(tool_call["args"]),
+                timeout=tool_timeout_seconds,
+            )
 
             # data_attachments 自动收集
             if getattr(tool, "is_data_source", False):

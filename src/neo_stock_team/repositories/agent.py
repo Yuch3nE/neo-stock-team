@@ -30,8 +30,7 @@ async def create_agent(session: AsyncSession, *, owner_id: str, **kwargs) -> Age
 
 async def update_agent(session: AsyncSession, agent: Agent, **kwargs) -> Agent:
     for key, value in kwargs.items():
-        if value is not None:
-            setattr(agent, key, value)
+        setattr(agent, key, value)
     await session.commit()
     await session.refresh(agent)
     return agent
@@ -40,3 +39,12 @@ async def update_agent(session: AsyncSession, agent: Agent, **kwargs) -> Agent:
 async def delete_agent(session: AsyncSession, agent: Agent) -> None:
     await session.delete(agent)
     await session.commit()
+
+
+async def list_agents_by_ids(session: AsyncSession, agent_ids: list[str]) -> dict[str, Agent]:
+    """批量按 id 加载 Agent，返回 {agent_id: Agent} 映射。"""
+    if not agent_ids:
+        return {}
+    stmt = select(Agent).where(Agent.id.in_(agent_ids))
+    result = await session.execute(stmt)
+    return {agent.id: agent for agent in result.scalars().all()}

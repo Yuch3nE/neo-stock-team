@@ -123,13 +123,13 @@ async def run_department(
             agent_ids.append(dept_cfg.manager_agent_id)
         if dept_cfg.judge_agent_id:
             agent_ids.append(dept_cfg.judge_agent_id)
-        agent_configs = {}
-        for aid in agent_ids:
-            agent_model = await get_agent(session, aid)
-            if agent_model is None:
-                msg = f"Agent {aid!r} 未找到"
-                raise ValueError(msg)
-            agent_configs[aid] = _agent_config_from_model(agent_model)
+        from neo_stock_team.repositories.agent import list_agents_by_ids
+        agent_map = await list_agents_by_ids(session, agent_ids)
+        missing = [aid for aid in agent_ids if aid not in agent_map]
+        if missing:
+            msg = f"Agent {missing!r} 未找到"
+            raise ValueError(msg)
+        agent_configs = {aid: _agent_config_from_model(agent_map[aid]) for aid in agent_ids}
 
     return await execute_department(
         department=dept_cfg,

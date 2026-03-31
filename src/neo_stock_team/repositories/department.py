@@ -30,8 +30,7 @@ async def create_department(session: AsyncSession, *, owner_id: str, **kwargs) -
 
 async def update_department(session: AsyncSession, dept: Department, **kwargs) -> Department:
     for key, value in kwargs.items():
-        if value is not None:
-            setattr(dept, key, value)
+        setattr(dept, key, value)
     await session.commit()
     await session.refresh(dept)
     return dept

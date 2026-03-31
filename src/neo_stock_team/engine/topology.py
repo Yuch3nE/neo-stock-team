@@ -45,23 +45,32 @@ def validate_dag(topology: TopologyInfo) -> None:
                 msg = f"step {step_id!r} 依赖了不存在的 step {dep!r}"
                 raise ValueError(msg)
 
-    # 2. 检测有向环 (DFS 着色)
+    # 2. 检测有向环（迭代 DFS 着色，避免深层 DAG 导致 RecursionError）
     WHITE, GRAY, BLACK = 0, 1, 2
     color: dict[str, int] = {s: WHITE for s in topology["steps"]}
 
-    def dfs(node: str) -> None:
-        color[node] = GRAY
-        for dep in topology["dependencies"].get(node, []):
-            if color[dep] == GRAY:
-                msg = f"DAG 中存在环路（经过 {dep!r}）"
-                raise ValueError(msg)
-            if color[dep] == WHITE:
-                dfs(dep)
-        color[node] = BLACK
-
-    for step_id in topology["steps"]:
-        if color[step_id] == WHITE:
-            dfs(step_id)
+    # 栈帧：(node, deps_list, 当前处理索引)
+    for start in topology["steps"]:
+        if color[start] != WHITE:
+            continue
+        color[start] = GRAY
+        stack: list[tuple[str, list[str], int]] = [
+            (start, list(topology["dependencies"].get(start, [])), 0)
+        ]
+        while stack:
+            node, deps, idx = stack[-1]
+            if idx < len(deps):
+                stack[-1] = (node, deps, idx + 1)
+                dep = deps[idx]
+                if color[dep] == GRAY:
+                    msg = f"DAG 中存在环路（经过 {dep!r}）"
+                    raise ValueError(msg)
+                if color[dep] == WHITE:
+                    color[dep] = GRAY
+                    stack.append((dep, list(topology["dependencies"].get(dep, [])), 0))
+            else:
+                color[node] = BLACK
+                stack.pop()
 
 
 # ---------------------------------------------------------------------------

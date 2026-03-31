@@ -30,8 +30,7 @@ async def create_workflow(session: AsyncSession, *, owner_id: str, **kwargs) -> 
 
 async def update_workflow(session: AsyncSession, wf: Workflow, **kwargs) -> Workflow:
     for key, value in kwargs.items():
-        if value is not None:
-            setattr(wf, key, value)
+        setattr(wf, key, value)
     await session.commit()
     await session.refresh(wf)
     return wf

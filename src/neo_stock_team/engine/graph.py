@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 
@@ -182,8 +183,10 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
         if step_config.agent:
             department_id = make_auto_department_id(step_config.agent)
         else:
-            department_id = step_config.department  # type: ignore[assignment]
-            assert department_id is not None  # noqa: S101
+            department_id = step_config.department
+            if department_id is None:
+                msg = f"execute_step({step_id!r}): step 缺少 agent 和 department 配置"
+                raise ValueError(msg)
 
         # 提取上游结果
         latest_upstream = compute_latest_upstream_results(state, step_id)
@@ -283,6 +286,27 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
 
 
 # ---------------------------------------------------------------------------
+# CompiledWorkflowGraph
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class CompiledWorkflowGraph:
+    """build_workflow_graph 的返回值，封装已编译 graph 及其启动数据。
+
+    代替直接猴子补丁 CompiledStateGraph 的私有属性。
+    """
+
+    compiled: CompiledStateGraph
+    initial_step_runtime: dict[str, StepRuntimeInfo]
+    topology: TopologyInfo
+
+    async def aget_state(self, config: RunnableConfig) -> Any:
+        """委托给底层已编译 graph 查询最新 checkpoint state。"""
+        return await self.compiled.aget_state(config)
+
+
+# ---------------------------------------------------------------------------
 # Graph 构建入口
 # ---------------------------------------------------------------------------
 
@@ -291,7 +315,7 @@ def build_workflow_graph(
     step_configs: list[StepConfig],
     *,
     checkpointer: Any = None,
-) -> CompiledStateGraph:
+) -> CompiledWorkflowGraph:
     """构建 Workflow DAG 的 LangGraph StateGraph 并编译。
 
     Args:
@@ -349,11 +373,11 @@ def build_workflow_graph(
     # 编译
     compiled = graph.compile(checkpointer=checkpointer)
 
-    # 将初始 step_runtime 和 topology 附加到 compiled graph 供 invoke 时注入
-    compiled._initial_step_runtime = initial_step_runtime  # type: ignore[attr-defined]
-    compiled._topology = topology  # type: ignore[attr-defined]
-
-    return compiled
+    return CompiledWorkflowGraph(
+        compiled=compiled,
+        initial_step_runtime=initial_step_runtime,
+        topology=topology,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -362,7 +386,7 @@ def build_workflow_graph(
 
 
 async def run_workflow_graph(
-    compiled_graph: CompiledStateGraph,
+    compiled_graph: CompiledWorkflowGraph,
     *,
     run_info: RunInfo,
     session: AsyncSession,
@@ -374,8 +398,8 @@ async def run_workflow_graph(
     通过 config["configurable"] 传入运行时依赖（session, event_emitter, mcp_client）。
     thread_id 使用 workflow_run_id 绑定 checkpointer。
     """
-    topology: TopologyInfo = compiled_graph._topology  # type: ignore[attr-defined]
-    initial_step_runtime: dict[str, StepRuntimeInfo] = compiled_graph._initial_step_runtime  # type: ignore[attr-defined]
+    topology = compiled_graph.topology
+    initial_step_runtime = compiled_graph.initial_step_runtime
 
     initial_state: WorkflowState = {
         "run": run_info,
@@ -393,5 +417,5 @@ async def run_workflow_graph(
         }
     }
 
-    final_state = cast(WorkflowState, await compiled_graph.ainvoke(initial_state, config=config))
+    final_state = cast(WorkflowState, await compiled_graph.compiled.ainvoke(initial_state, config=config))
     return final_state
