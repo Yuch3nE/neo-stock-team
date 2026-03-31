@@ -415,7 +415,7 @@ SSE 事件对应设计文档 **§16.2 管道 A** 定义的实时事件全集（�
 
 | 选项 | 选择 | 说明 |
 |------|------|------|
-| **框架** | Next.js 15+ (App Router) | SSR + API Routes + 流式渲染支持 |
+| **框架** | Next.js 16+ (App Router) | SSR + API Routes + 流式渲染支持 |
 | **UI 库** | shadcn/ui | 基于 Radix UI，高度可定制，Tailwind 原生 |
 | **样式** | Tailwind CSS 4 | 原子化 CSS，与 shadcn/ui 配套 |
 | **状态管理** | Zustand | 轻量、适合流式状态更新 |
@@ -442,7 +442,7 @@ SSE 事件对应设计文档 **§16.2 管道 A** 定义的实时事件全集（�
 |------|------|
 | **uv** | Python 包管理 + 虚拟环境（`uv run`、`uv sync`） |
 | **Ruff** | 代码格式化 + lint（替代 black + flake8 + isort） |
-| **pyright** | 类型检查 |
+| **mypy** 或 **pyright** | 类型检查 |
 | **pytest** | 测试框架 |
 | **pnpm** | 前端包管理（Next.js） |
 | **Biome** 或 **ESLint + Prettier** | 前端 lint + 格式化 |
