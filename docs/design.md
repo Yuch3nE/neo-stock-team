@@ -668,6 +668,14 @@ def merge_upstream_results(
             merged[step_id] = []
         merged[step_id].extend(packages)
     return merged
+
+
+def merge_step_runtime(
+    existing: dict[str, StepRuntimeInfo],
+    new: dict[str, StepRuntimeInfo],
+) -> dict[str, StepRuntimeInfo]:
+    """按 step_id 覆盖（同一 step 后写优先）"""
+    return {**existing, **new}
 ```
 
 `step_runtime` 同样使用 reducer 按 `step_id` 合并。
@@ -995,7 +1003,12 @@ async def run_agent(
 
         # 3. 执行工具 → 收集结果
         for tool_call in response.tool_calls:
-            tool = tools_by_name[tool_call["name"]]
+            tool = tools_by_name.get(tool_call["name"])
+            if tool is None:
+                messages.append(ToolMessage(
+                    content="工具不存在", tool_call_id=tool_call["id"]
+                ))
+                continue
             if event_emitter:
                 event_emitter.emit("agent.tool_calling", tool_call["name"])
 
@@ -1240,7 +1253,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 `POST /api/workflows/{id}/run` 立即返回 `workflow_run_id`，执行在后台任务中异步进行：
 
 ```python
-# api/workflows.py
+# api/runs.py（/api/workflows/{workflow_id}/run 路由由此文件负责）
 async def run_workflow(workflow_id: str, user_input: str, current_user: User):
     run = await create_workflow_run(workflow_id, user_id=current_user.id, user_input=user_input)
     asyncio.create_task(execute_workflow(run.id, workflow_id, user_input))
@@ -1300,6 +1313,9 @@ async def execute_workflow(run_id: str, workflow_id: str, user_input: str):
 
 ```python
 # engine/events.py
+_CLOSE_SENTINEL: object = object()  # 关闭信号哨兵，用于通知 consume() 退出
+
+
 class EventBus:
     """进程内广播，一期用 asyncio.Queue；二期替换为 Redis Pub/Sub。"""
     _channels: dict[str, list[asyncio.Queue]] = {}
