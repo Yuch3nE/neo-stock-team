@@ -266,7 +266,7 @@ class JSONType(sa.types.TypeDecorator):
 | `departments` | 一期 | Department 定义（成员、work_mode、manager），含 `owner_id` FK |
 | `workflows` | 一期 | Workflow 定义（steps、topology、参数），含 `owner_id` FK |
 | `workflow_runs` | 一期 | 运行记录 + config_snapshot，含 `user_id` FK（发起者） |
-| `step_runs` | 一期 | step 级执行记录 |
+| `step_runs` | 一期 | step 级执行快照：`department_id`（真实 id 或合成 `__auto_dept_{agent_id}`）+ `agent_id`（`agent:` step 可溯源）|
 | `result_docs` | 一期 | 运行期产出物：`final_result` / `data_attachment` / `agent_output`，`source_type/source_id` 标识产出来源 |
 | `agent_runs` | 二期 | Agent 级执行详情 |
 | `observability_events` | 一期 | 结构化业务事件日志 |
