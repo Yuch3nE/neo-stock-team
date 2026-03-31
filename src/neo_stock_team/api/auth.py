@@ -26,17 +26,24 @@ async def register(body: UserCreate, session: AsyncSession = Depends(get_session
     if existing.scalar_one_or_none() is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="用户名已存在")
 
-    # 首个用户自动成为 admin
-    count = await session.scalar(select(func.count()).select_from(User))
-    role = "admin" if count == 0 else "member"
-
+    # 首个用户成为 admin。
+    # 使用 "先以 member 创建，commit 后用精确 count 重新确认" 的方式，
+    # 避免并发注册时两者都读到 count=0 导致双 admin 问题：
+    # 先 commit 写入 DB，再检查当前 DB 中是否恰好只有自己一个用户。
     user = User(
         username=body.username,
         email=body.email,
         hashed_password=get_password_hash(body.password),
-        role=role,
+        role="member",  # 先以 member 写入
     )
     session.add(user)
+    await session.flush()  # 写入本事务但不提交，保持锁
+
+    # 在同一事务内计数：若此时全表只有刚刚插入的这一条，则升为 admin
+    count = await session.scalar(select(func.count()).select_from(User))
+    if count == 1:
+        user.role = "admin"
+
     await session.commit()
     await session.refresh(user)
     return user

@@ -45,11 +45,16 @@ class EventEmitter:
             try:
                 result = cb(data)
                 if asyncio.iscoroutine(result):
-                    # 在已有事件循环中调度 async callback
+                    # async callback 必须在已有事件循环中调度
                     try:
                         loop = asyncio.get_running_loop()
                         loop.create_task(result)
                     except RuntimeError:
-                        asyncio.run(result)
+                        # 无事件循环（不应出现在正常使用路径）——记录警告，丢弃 coroutine
+                        logger.warning(
+                            "EventEmitter: async callback for %s called outside event loop, skipping",
+                            event_type,
+                        )
+                        result.close()  # 避免 RuntimeWarning: coroutine was never awaited
             except Exception:
                 logger.exception("EventEmitter callback error for %s", event_type)

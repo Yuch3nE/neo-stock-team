@@ -101,7 +101,7 @@ def prepare_step(state: WorkflowState) -> dict[str, Any]:
     Returns:
         {step_runtime: <标记为 running 的 step 的更新>}
     """
-    run_status = state.get("run", {}).get("status", "running")
+    run_status = state["run"]["status"]
     if run_status in ("cancelled", "failed", "interrupted"):
         logger.info("prepare_step: run status=%s, stopping", run_status)
         return {}
