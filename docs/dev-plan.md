@@ -230,17 +230,21 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M6.1 | Agent CRUD API | `api/agents.py`：`POST /api/agents`、`GET /api/agents`、`GET /api/agents/{id}`、`PUT /api/agents/{id}`、`DELETE /api/agents/{id}` |
 | M6.2 | Department CRUD API | `api/departments.py`：同上模式（`/api/departments/...`） |
 | M6.3 | Workflow CRUD API | `api/workflows.py`：同上模式（`/api/workflows/...`）+ `GET /api/workflows/{id}/topology`（返回 DAG 结构） |
-| M6.4 | Workflow 运行 API | `POST /api/workflows/{id}/run` → 启动 Workflow，返回 `workflow_run_id` |
-| M6.5 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream` → SSE 推送执行事件 + LLM streaming delta |
-| M6.6 | SSE 事件格式 | 定义 SSE event data 结构，映射设计文档 15.2 的事件类型 |
-| M6.7 | 进程内事件广播 | `engine/events.py`：`asyncio.Queue` 或 broadcast 模式，执行引擎发送事件 → SSE 端点消费 |
-| M6.8 | Workflow 运行状态查询 | `GET /api/workflows/runs/{workflow_run_id}` → 返回运行状态、当前 step、已完成结果 |
+| M6.4 | 进程内事件总线 | `engine/events.py`：`EventBus` 类（asyncio.Queue 后台广播），`publish(run_id, event)` + `subscribe(run_id)` + `close_channel(run_id)`。参考设计文档 14.3 |
+| M6.5 | Workflow 执行器 | `engine/executor.py`：`execute_workflow(run_id, ...)` 异步函数，graph.astream_events → EventBus.publish → 写 observability_events；成功/失败均更新 workflow_runs.status |
+| M6.6 | Workflow 运行 API | `POST /api/workflows/{id}/run` → 创建 `workflow_runs` 记录（status=pending）→ `asyncio.create_task(execute_workflow)` → 返回 `workflow_run_id` |
+| M6.7 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream` → 先回放历史事件（`observability_events`），再实时订阅 EventBus |
+| M6.8 | 取消运行 API | `POST /api/workflows/runs/{workflow_run_id}/cancel` → 发送取消信号，当前 step 完成后停止，status 改为 cancelled |
+| M6.9 | 运行状态查询 | `GET /api/workflows/runs/{workflow_run_id}` → 返回运行状态、当前 step、已完成结果 |
+| M6.10 | 服务重启中断恢复 | FastAPI lifespan 启动时查询 running/pending 的运行记录，批量标记为 interrupted |
 
 ### 交付标准
 
 - CRUD API 全部可用，OpenAPI 文档自动生成
-- 启动 Workflow → SSE 端点能接收到流式事件
-- curl 测试 SSE 端点，事件格式正确
+- `POST /run` → SSE 订阅 → 能收到流式事件，两条请求完全独立
+- SSE 断开后重连，能先收到历史事件再接实时流
+- 取消 API 测试：发送 cancel → 当前 step 完成后停止
+- 服务重启后 running 状态的运行被标记为 interrupted
 
 ---
 
@@ -402,6 +406,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 11. YAML 配置 import/export 完整可用
 12. SQLite / PostgreSQL 双环境功能一致（JSONType 适配）
 13. 多用户认证授权可用（注册/登录/JWT + Admin/Member 双角色 + 资源归属隔离）
+14. 运行生命周期完整（后台任务执行 + SSE 解耦订阅 + 取消 + 重连补历史 + 重启标记中断）
 
 ### 二期完成标准
 

@@ -331,29 +331,31 @@ DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/neo_stock
 
 ### 7.2 实现方式
 
+执行与 SSE 订阅**完全解耦**（详见设计文档第 14 章运行生命周期）：
+
 ```python
-from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
+# POST /run — 创建记录并启动后台任务
+@app.post("/api/workflows/{workflow_id}/run")
+async def run_workflow(workflow_id: str, body: RunRequest):
+    run = await create_workflow_run(workflow_id, user_input=body.user_input)
+    asyncio.create_task(execute_workflow(run.id, workflow_id, body.user_input))
+    return {"workflow_run_id": run.id}
 
-app = FastAPI()
-
+# GET /stream — 订阅已有事件总线（不启动执行）
 @app.get("/api/workflows/runs/{workflow_run_id}/stream")
 async def stream_workflow(workflow_run_id: str):
     async def event_generator():
-        async for event in graph.astream_events(
-            input=...,
-            config={"configurable": {"thread_id": workflow_run_id}},
-            version="v2",
-        ):
+        # 先回放历史事件（重连恢复）
+        async for event in replay_history(workflow_run_id):
+            yield f"data: {json.dumps(event)}\n\n"
+        # 再订阅实时推送
+        async for event in event_bus.subscribe(workflow_run_id):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-        },
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
     )
 ```
 

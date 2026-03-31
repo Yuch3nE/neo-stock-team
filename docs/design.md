@@ -3,7 +3,7 @@
 | 属性 | 值 |
 |------|-----|
 | **日期** | 2026-03-30 |
-| **版本** | v4（基于 v3 补充认证授权与资源归属） |
+| **版本** | v5（基于 v4 补充运行生命周期设计） |
 | **定位** | 面向股票市场分析的 Agent 协作平台 |
 
 用户可以创建专业分析师 Agent，将多个 Agent 组织为 Department，再通过 Workflow 串联多个 Department 或 Agent，形成自己的研究流水线。
@@ -25,13 +25,14 @@
 11. [Agent 执行模型](#11-agent-执行模型)
 12. [YAML 配置体系](#12-yaml-配置体系)
 13. [整体执行链](#13-整体执行链)
-14. [用户主线与产品流程](#14-用户主线与产品流程)
-15. [可观测性设计](#15-可观测性设计)
-16. [错误处理与重试策略](#16-错误处理与重试策略)
-17. [实现阶段规划](#17-实现阶段规划)
-18. [设计优势与明确不做的事](#18-设计优势与明确不做的事)
-19. [结论](#19-结论)
-20. [认证授权与资源归属](#20-认证授权与资源归属)
+14. [运行生命周期](#14-运行生命周期)
+15. [用户主线与产品流程](#15-用户主线与产品流程)
+16. [可观测性设计](#16-可观测性设计)
+17. [错误处理与重试策略](#17-错误处理与重试策略)
+18. [实现阶段规划](#18-实现阶段规划)
+19. [设计优势与明确不做的事](#19-设计优势与明确不做的事)
+20. [结论](#20-结论)
+21. [认证授权与资源归属](#21-认证授权与资源归属)
 
 ---
 
@@ -129,7 +130,7 @@ Agent 不感知工具来源差异，只需正常调用工具。工具来源在�
 
 > 所有资源（Agent、Department、Workflow）归属创建者，Member 只可操作自己的资源，Admin 可管理所有资源。
 
-系统从一期开始支持多用户。认证采用账密登录 + JWT 无状态令牌，授权采用简单双角色（Admin / Member）。详见第 20 章。
+系统从一期开始支持多用户。认证采用账密登录 + JWT 无状态令牌，授权采用简单双角色（Admin / Member）。详见第 21 章。
 
 ---
 
@@ -708,21 +709,7 @@ DepartmentResultPackage(
 
 **第一个 step 的输入**：无上游依赖时 `latest_upstream_results` 为空，输入来源是 `state["run"]["user_input"]`。
 
-`user_input` 由启动 API 传入，写入 `RunInfo` 后不可变：
-
-```python
-def start_workflow(workflow_id: str, user_input: str) -> str:
-    run_info = RunInfo(
-        workflow_id=workflow_id,
-        status="running",
-        user_input=user_input,
-        config_snapshot_hash=snapshot_config(workflow_id),
-    )
-    thread_id = f"{workflow_id}_{generate_run_id()}"
-    graph.invoke({"run": run_info, "topology": load_topology(workflow_id)},
-                 config={"configurable": {"thread_id": thread_id}})
-    return thread_id
-```
+`user_input` 由启动 API 传入，写入 `RunInfo` 后不可变。详见第 14 章运行生命周期。
 
 ### 6.5 Workflow 最终输出
 
@@ -1231,7 +1218,109 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ---
 
-## 14. 用户主线与产品流程
+## 14. 运行生命周期
+
+### 14.1 启动模型：后台任务 + 事件总线
+
+`POST /api/workflows/{id}/run` 立即返回 `workflow_run_id`，执行在后台任务中异步进行：
+
+```python
+# api/workflows.py
+async def run_workflow(workflow_id: str, user_input: str, current_user: User):
+    run = await create_workflow_run(workflow_id, user_id=current_user.id, user_input=user_input)
+    asyncio.create_task(execute_workflow(run.id, workflow_id, user_input))
+    return {"workflow_run_id": run.id}
+
+# engine/executor.py
+async def execute_workflow(run_id: str, workflow_id: str, user_input: str):
+    try:
+        run_info = RunInfo(workflow_run_id=run_id, user_input=user_input, status="running")
+        async for event in graph.astream_events(
+            {"run": run_info, "topology": load_topology(workflow_id)},
+            config={"configurable": {"thread_id": run_id}},
+            version="v2",
+        ):
+            await event_bus.publish(run_id, map_to_business_event(event))
+        await mark_run_completed(run_id)
+    except Exception as e:
+        await mark_run_failed(run_id, str(e))
+    finally:
+        await event_bus.close_channel(run_id)
+```
+
+### 14.2 SSE 订阅：解耦于执行
+
+`GET /api/workflows/runs/{workflow_run_id}/stream` 订阅已有事件总线，与执行任务完全解耦：
+
+- **SSE 断开不影响执行**：后台任务继续运行，事件写入数据库
+- **重连即可补历史**：重连时先回放 `observability_events` 表中的历史事件，再接入实时流
+- **多端订阅**：同一 `workflow_run_id` 可被多个 SSE 连接同时订阅
+
+### 14.3 进程内事件总线
+
+```python
+# engine/events.py
+class EventBus:
+    """进程内广播，一期用 asyncio.Queue；二期替换为 Redis Pub/Sub。"""
+    _channels: dict[str, list[asyncio.Queue]] = {}
+
+    async def publish(self, run_id: str, event: dict) -> None:
+        for q in self._channels.get(run_id, []):
+            await q.put(event)
+
+    async def subscribe(self, run_id: str) -> AsyncIterator[dict]:
+        q: asyncio.Queue = asyncio.Queue()
+        self._channels.setdefault(run_id, []).append(q)
+        try:
+            while True:
+                event = await q.get()
+                if event is _CLOSE_SENTINEL:
+                    break
+                yield event
+        finally:
+            self._channels[run_id].remove(q)
+
+    async def close_channel(self, run_id: str) -> None:
+        for q in self._channels.get(run_id, []):
+            await q.put(_CLOSE_SENTINEL)
+```
+
+### 14.4 运行状态机
+
+| 状态 | 触发条件 |
+|------|----------|
+| `pending` | 记录刚创建，后台任务尚未启动 |
+| `running` | 后台任务开始执行 |
+| `completed` | 所有 step 完成 |
+| `failed` | 任一 step `fail_workflow` 触发 |
+| `cancelled` | 用户主动取消 |
+| `interrupted` | 服务重启时遗留 |
+
+### 14.5 取消
+
+`POST /api/workflows/runs/{workflow_run_id}/cancel` — 一期支持：
+
+- 向事件总线发送取消信号（`cancel_token`），执行器在每轮 step 开始前检查
+- 当前 step 完成后停止，不中断正在运行的 Department
+- `workflow_runs.status` 更新为 `cancelled`
+
+### 14.6 服务重启处理
+
+服务启动时（FastAPI lifespan）检查数据库中状态为 `running` 或 `pending` 的记录，统一标记为 `interrupted`。不自动恢复，由用户在运行历史页面手动重试。
+
+### 14.7 升级路径（二期）
+
+| 一期 | 二期替换 |
+|------|----------|
+| `asyncio.create_task` | Redis Queue + Worker 进程 |
+| 进程内 `EventBus` | Redis Pub/Sub |
+| 单实例 SSE | 多实例 SSE 广播（通过 Redis） |
+
+接口层（`POST /run`、`GET /stream`、`POST /cancel`）不变，只替换底层实现。
+
+---
+
+## 15. 用户主线与产品流程
 
 产品主界面围绕五条用户主线组织：
 
@@ -1245,7 +1334,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ---
 
-## 15. 可观测性设计
+## 16. 可观测性设计
 
 > **阶段说明**：一期实现 SSE 事件推送和 `observability_events` 表写入。`agent_runs` 表在第二阶段补充。
 
@@ -1380,7 +1469,7 @@ sse_events:
 
 ---
 
-## 16. 错误处理与重试策略
+## 17. 错误处理与重试策略
 
 五层错误处理，每层独立。
 
@@ -1448,7 +1537,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ---
 
-## 17. 实现阶段规划
+## 18. 实现阶段规划
 
 ### 17.1 Department 内部实现阶段
 
@@ -1488,7 +1577,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ---
 
-## 18. 设计优势与明确不做的事
+## 19. 设计优势与明确不做的事
 
 ### 18.1 优势
 
@@ -1517,7 +1606,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ---
 
-## 19. 结论
+## 20. 结论
 
 1. 用户模型：`Agent / Department / Workflow`
 2. Workflow 外层：`LangGraph` DAG 串联 step，支持并行（`Send()` + reducer）
@@ -1542,6 +1631,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 21. **支持 7 种 LLM 提供商**：OpenAI、Anthropic、DeepSeek、千问（DashScope）、Gemini、LiteLLM（100+ 模型统一接口）、OpenAI 兼容（通用）
 22. **数据库 PG/SQLite 兼容**：自定义 JSONType 适配器，PG 用 JSONB + GIN 索引，SQLite 用 JSON（TEXT 底层）
 23. **多用户资源隔离**：账密登录 + JWT 认证，Admin/Member 双角色，所有资源表带 `owner_id` 外键
+24. **运行生命周期**：后台任务 + 进程内事件总线，执行与 SSE 订阅解耦，支持取消和重连补历史
 
 > Workflow 外层按 LangGraph DAG 串联 step，统一落成 Department 执行节点；
 > Department 内部按 WorkMode 接口协作并输出结果包（`final_result` + 可选 `data_attachments`）；
@@ -1550,7 +1640,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ---
 
-## 20. 认证授权与资源归属
+## 21. 认证授权与资源归属
 
 ### 20.1 设计目标
 
