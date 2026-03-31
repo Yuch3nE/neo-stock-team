@@ -377,22 +377,22 @@ Agent 执行 → 输出即为 final_result → 收集 data_attachments（如有�
 ```yaml
 steps:
   - id: data_prefetch
-    uses: data_prefetch_agent
+    department: data_prefetch_agent
 
   - id: data_research
-    uses: data_research_dept
+    department: data_research_dept
     depends_on: [data_prefetch]
 
   - id: research
-    uses: research_dept
+    department: research_dept
     depends_on: [data_research]
 
   - id: debate
-    uses: debate_dept
+    department: debate_dept
     depends_on: [research]
 
   - id: risk
-    uses: risk_dept
+    department: risk_dept
     depends_on: [debate]
 ```
 
@@ -1412,16 +1412,16 @@ Agent 标记 failed 后，manager 在收口时看到失败信息，自行决定�
 ```yaml
 steps:
   - id: data_research
-    uses: data_research_dept
+    department: data_research_dept
     on_failure: fail_workflow       # 数据搜集必须成功
   - id: research
-    uses: research_dept
+    department: research_dept
     on_failure: skip_and_continue   # 研究失败可继续辩论
   - id: debate
-    uses: debate_dept
+    department: debate_dept
     on_failure: fail_workflow
   - id: risk
-    uses: risk_dept
+    department: risk_dept
     on_failure: fail_workflow
 ```
 

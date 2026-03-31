@@ -227,14 +227,14 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 | ID | 任务 | 说明 |
 |----|------|------|
-| M6.1 | Agent CRUD API | `api/agents.py`：`POST /agents`、`GET /agents`、`GET /agents/{id}`、`PUT /agents/{id}`、`DELETE /agents/{id}` |
-| M6.2 | Department CRUD API | `api/departments.py`：同上模式 |
-| M6.3 | Workflow CRUD API | `api/workflows.py`：同上模式 + `GET /workflows/{id}/topology`（返回 DAG 结构） |
-| M6.4 | Workflow 运行 API | `POST /workflows/{id}/run` → 启动 Workflow，返回 `workflow_run_id` |
-| M6.5 | SSE 流式端点 | `api/streams.py`：`GET /workflows/runs/{run_id}/stream` → SSE 推送执行事件 + LLM streaming delta |
+| M6.1 | Agent CRUD API | `api/agents.py`：`POST /api/agents`、`GET /api/agents`、`GET /api/agents/{id}`、`PUT /api/agents/{id}`、`DELETE /api/agents/{id}` |
+| M6.2 | Department CRUD API | `api/departments.py`：同上模式（`/api/departments/...`） |
+| M6.3 | Workflow CRUD API | `api/workflows.py`：同上模式（`/api/workflows/...`）+ `GET /api/workflows/{id}/topology`（返回 DAG 结构） |
+| M6.4 | Workflow 运行 API | `POST /api/workflows/{id}/run` → 启动 Workflow，返回 `workflow_run_id` |
+| M6.5 | SSE 流式端点 | `api/streams.py`：`GET /api/workflows/runs/{workflow_run_id}/stream` → SSE 推送执行事件 + LLM streaming delta |
 | M6.6 | SSE 事件格式 | 定义 SSE event data 结构，映射设计文档 15.2 的事件类型 |
 | M6.7 | 进程内事件广播 | `engine/events.py`：`asyncio.Queue` 或 broadcast 模式，执行引擎发送事件 → SSE 端点消费 |
-| M6.8 | Workflow 运行状态查询 | `GET /workflows/runs/{run_id}` → 返回运行状态、当前 step、已完成结果 |
+| M6.8 | Workflow 运行状态查询 | `GET /api/workflows/runs/{workflow_run_id}` → 返回运行状态、当前 step、已完成结果 |
 
 ### 交付标准
 
@@ -253,8 +253,8 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M7.1 | workflow_runs 写入 | Workflow 启动/完成/失败时写入 `workflow_runs` 表 |
 | M7.2 | step_runs 写入 | 每个 step 开始/阶段变化/完成时写入 `step_runs` 表 |
 | M7.3 | result_docs 写入 | Department 完成时将 `final_result` + `data_attachments` 写入 `result_docs` 表 |
-| M7.4 | 运行历史查询 API | `GET /workflows/runs`（分页）、`GET /workflows/runs/{id}/steps`、`GET /workflows/runs/{id}/docs` |
-| M7.5 | 结果文档查询 API | `GET /result-docs/{id}` 返回文档正文 |
+| M7.4 | 运行历史查询 API | `GET /api/workflows/runs`（分页）、`GET /api/workflows/runs/{workflow_run_id}/steps`、`GET /api/workflows/runs/{workflow_run_id}/docs` |
+| M7.5 | 结果文档查询 API | `GET /api/result-docs/{id}` 返回文档正文 |
 
 ### 交付标准
 

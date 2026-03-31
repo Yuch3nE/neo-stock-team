@@ -337,7 +337,7 @@ from fastapi.responses import StreamingResponse
 
 app = FastAPI()
 
-@app.get("/api/workflows/{workflow_run_id}/stream")
+@app.get("/api/workflows/runs/{workflow_run_id}/stream")
 async def stream_workflow(workflow_run_id: str):
     async def event_generator():
         async for event in graph.astream_events(
@@ -361,7 +361,7 @@ async def stream_workflow(workflow_run_id: str):
 
 ```typescript
 const eventSource = new EventSource(
-  `/api/workflows/${workflowRunId}/stream`
+  `/api/workflows/runs/${workflowRunId}/stream`
 );
 
 eventSource.onmessage = (event) => {
