@@ -442,7 +442,7 @@ SSE 事件对应设计文档 **§16.2 管道 A** 定义的实时事件全集（�
 |------|------|
 | **uv** | Python 包管理 + 虚拟环境（`uv run`、`uv sync`） |
 | **Ruff** | 代码格式化 + lint（替代 black + flake8 + isort） |
-| **mypy** 或 **pyright** | 类型检查 |
+| **pyright** | 类型检查 |
 | **pytest** | 测试框架 |
 | **pnpm** | 前端包管理（Next.js） |
 | **Biome** 或 **ESLint + Prettier** | 前端 lint + 格式化 |
@@ -636,7 +636,7 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "ruff>=0.8",
-    "mypy>=1.13",
+    "pyright>=1.1",
 ]
 ```
 
