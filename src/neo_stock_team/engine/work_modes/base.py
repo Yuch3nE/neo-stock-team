@@ -23,6 +23,7 @@ class MemberOutput:
 class CollaborationResult:
     member_outputs: list[MemberOutput] = field(default_factory=list)
     data_attachments: list[DataAttachment] = field(default_factory=list)
+    extra_context: str | None = None
 
 
 @dataclass

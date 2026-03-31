@@ -6,9 +6,11 @@ WORK_MODE_REGISTRY: dict[str, type[WorkMode]] = {}
 
 
 def _register_builtin_modes() -> None:
+    from neo_stock_team.engine.work_modes.debate import DebateMode
     from neo_stock_team.engine.work_modes.sequential import SequentialMode
 
     WORK_MODE_REGISTRY["sequential"] = SequentialMode
+    WORK_MODE_REGISTRY["debate"] = DebateMode
 
 
 def get_work_mode(name: str) -> WorkMode:

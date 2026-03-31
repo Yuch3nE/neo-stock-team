@@ -412,3 +412,131 @@ async def test_standard_path_missing_manager(monkeypatch):
             step_id="step_bad",
             agent_configs=agent_configs,
         )
+
+
+# --- Debate Department 集成测试 ---
+
+
+async def test_debate_department_standard_path(monkeypatch):
+    """Debate Department 标准路径：2 成员 + judge + manager 完整执行。"""
+    call_idx = 0
+    # 1轮：bull开场、bear开场、judge评判、judge裁决、manager收口 = 5 次
+    outputs = [
+        "看多观点：基本面强劲",
+        "看空观点：估值过高",
+        "双方论据各有千秋",
+        "最终裁决：正方整体更有说服力",
+        "综合报告：经过多空辩论，结论为看多",
+    ]
+
+    async def mock_run_agent(model, tools, messages, **kwargs):
+        nonlocal call_idx
+        from neo_stock_team.engine.types import AgentResult
+
+        output = outputs[call_idx] if call_idx < len(outputs) else "fallback"
+        call_idx += 1
+        return AgentResult(output=output, messages=messages)
+
+    monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_run_agent)
+    monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_run_agent)
+    monkeypatch.setattr(
+        "neo_stock_team.engine.work_modes.debate.create_chat_model",
+        lambda _: MagicMock(),
+    )
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.create_chat_model",
+        lambda _: MagicMock(),
+    )
+
+    dept = DepartmentConfig(
+        id="debate_dept",
+        name="辩论部门",
+        work_mode="debate",
+        objective="分析股价多空",
+        member_agent_ids=["bull1", "bear1"],
+        manager_agent_id="mgr1",
+        judge_agent_id="judge1",
+        debate_rounds=1,
+    )
+    agent_configs = {
+        "bull1": _make_agent_config("bull1", "多头分析师"),
+        "bear1": _make_agent_config("bear1", "空头分析师"),
+        "judge1": _make_agent_config("judge1", "裁判"),
+        "mgr1": _make_agent_config("mgr1", "研究经理"),
+    }
+
+    result = await execute_department(
+        department=dept,
+        step_id="step_debate",
+        agent_configs=agent_configs,
+    )
+
+    assert result["department_id"] == "debate_dept"
+    assert result["step_id"] == "step_debate"
+    assert "综合报告" in result["final_result"]
+    assert result["completed_at"]
+
+
+async def test_debate_department_manager_receives_verdict(monkeypatch):
+    """验证 debate 模式中 manager 的 prompt 包含 judge 裁决信息。"""
+    captured_manager_messages: list[list] = []
+    call_idx = 0
+    outputs = [
+        "多头观点",
+        "空头观点",
+        "裁判评判内容",
+        "裁决结论：正方更优",
+    ]
+
+    async def mock_debate_run_agent(model, tools, messages, **kwargs):
+        nonlocal call_idx
+        from neo_stock_team.engine.types import AgentResult
+
+        output = outputs[call_idx] if call_idx < len(outputs) else "fallback"
+        call_idx += 1
+        return AgentResult(output=output, messages=messages)
+
+    async def mock_manager_run_agent(model, tools, messages, **kwargs):
+        from neo_stock_team.engine.types import AgentResult
+
+        captured_manager_messages.append(list(messages))
+        return AgentResult(output="经理最终报告", messages=messages)
+
+    monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_debate_run_agent)
+    monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_manager_run_agent)
+    monkeypatch.setattr(
+        "neo_stock_team.engine.work_modes.debate.create_chat_model",
+        lambda _: MagicMock(),
+    )
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.create_chat_model",
+        lambda _: MagicMock(),
+    )
+
+    dept = DepartmentConfig(
+        id="debate_dept2",
+        name="辩论部门2",
+        work_mode="debate",
+        objective="评估投资价值",
+        member_agent_ids=["bull1", "bear1"],
+        manager_agent_id="mgr1",
+        judge_agent_id="judge1",
+        debate_rounds=1,
+    )
+    agent_configs = {
+        "bull1": _make_agent_config("bull1", "多头分析师"),
+        "bear1": _make_agent_config("bear1", "空头分析师"),
+        "judge1": _make_agent_config("judge1", "裁判"),
+        "mgr1": _make_agent_config("mgr1", "研究经理"),
+    }
+
+    await execute_department(
+        department=dept,
+        step_id="step_debate2",
+        agent_configs=agent_configs,
+    )
+
+    # 验证 manager 收到了 judge 裁决
+    assert len(captured_manager_messages) == 1
+    manager_content = " ".join(str(m.content) for m in captured_manager_messages[0])
+    assert "裁决" in manager_content or "裁判" in manager_content

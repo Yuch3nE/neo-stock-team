@@ -120,6 +120,8 @@ async def run_department(
         agent_ids = list(dept_cfg.member_agent_ids)
         if dept_cfg.manager_agent_id:
             agent_ids.append(dept_cfg.manager_agent_id)
+        if dept_cfg.judge_agent_id:
+            agent_ids.append(dept_cfg.judge_agent_id)
         agent_configs = {}
         for aid in agent_ids:
             agent_model = await get_agent(session, aid)
@@ -291,6 +293,7 @@ async def _execute_standard(
         department=department,
         member_outputs=collab_result.member_outputs,
         upstream_results=upstream_results,
+        extra_context=collab_result.extra_context,
     )
 
     manager_result = await run_agent(

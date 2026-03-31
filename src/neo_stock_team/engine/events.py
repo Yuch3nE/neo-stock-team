@@ -23,6 +23,11 @@ DEPARTMENT_MEMBER_COMPLETED = "department.member_completed"
 DEPARTMENT_MANAGER_START = "department.manager_start"
 DEPARTMENT_COMPLETED = "department.completed"
 
+# Debate 模式事件
+DEBATE_ROUND_START = "debate.round_start"
+DEBATE_JUDGE_EVALUATION = "debate.judge_evaluation"
+DEBATE_JUDGE_VERDICT = "debate.judge_verdict"
+
 Callback = Callable[[dict[str, Any]], Any]
 
 

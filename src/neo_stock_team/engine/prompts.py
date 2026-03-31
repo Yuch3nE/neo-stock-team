@@ -116,10 +116,12 @@ def build_manager_messages(
     department: DepartmentConfig,
     member_outputs: list[MemberOutput],
     upstream_results: dict[str, Any] | None,
+    extra_context: str | None = None,
 ) -> list[BaseMessage]:
     """构建 manager 收口的消息列表。
 
     manager 接收所有成员输出 + 上游结果 → 生成 final_result。
+    extra_context 可选，用于 debate 模式传入格式化的辩论摘要和 judge 裁决。
     """
     messages: list[BaseMessage] = []
 
@@ -146,13 +148,131 @@ def build_manager_messages(
 
     objective_text = f"任务目标：{department.objective}\n\n" if department.objective else ""
 
-    messages.append(
-        HumanMessage(
-            content=(
-                f"{objective_text}"
-                f"以下是团队成员的分析结果，请整理为正式结论文档：\n\n{member_text}"
-            )
-        )
-    )
+    content_parts = [
+        f"{objective_text}以下是团队成员的分析结果，请整理为正式结论文档：\n\n{member_text}",
+    ]
+
+    if extra_context:
+        content_parts.append(f"\n\n{extra_context}")
+
+    messages.append(HumanMessage(content="".join(content_parts)))
 
     return messages
+
+
+# ----- Debate 模式 prompt 构建 -----
+
+
+def build_debate_system_message(
+    agent: AgentConfig,
+    role_label: str,
+    objective: str | None,
+) -> SystemMessage:
+    """构建辩论参与者（正方/反方/裁判）的 system message。"""
+    parts: list[str] = []
+
+    if agent.system_prompt:
+        parts.append(agent.system_prompt)
+
+    if agent.role_description:
+        parts.append(f"\n你的角色：{agent.role_description}")
+
+    parts.append(f"\n你在本次辩论中的身份：{role_label}")
+
+    if agent.guidance_prompt:
+        parts.append(f"\n{agent.guidance_prompt}")
+
+    if objective:
+        parts.append(f"\n辩论议题：{objective}")
+
+    return SystemMessage(content="\n".join(parts))
+
+
+def build_bull_opening_messages(
+    upstream_results: dict[str, Any] | None,
+) -> list[BaseMessage]:
+    """正方开场消息：注入 upstream_results + 要求阐述看多观点。"""
+    messages: list[BaseMessage] = []
+
+    upstream_text = build_upstream_context(upstream_results)
+    if upstream_text:
+        messages.append(
+            HumanMessage(
+                content=(
+                    f"以下是上游分析结果，请在此基础上阐述你的看多观点：\n\n{upstream_text}"
+                )
+            )
+        )
+    else:
+        messages.append(HumanMessage(content="请阐述你的看多观点，提供充分的论据和数据支撑。"))
+
+    return messages
+
+
+def build_bear_opening_messages(bull_argument: str) -> list[BaseMessage]:
+    """反方开场消息：注入正方观点，要求提出看空观点。不直接看 upstream，保持对抗性。"""
+    return [
+        HumanMessage(
+            content=(
+                f"以下是正方的观点：\n\n{bull_argument}\n\n"
+                "请针对以上观点，阐述你的看空观点，提供充分的反驳论据和数据支撑。"
+            )
+        )
+    ]
+
+
+def build_rebuttal_messages(
+    *,
+    opponent_argument: str,
+    judge_evaluation: str,
+    role_label: str,
+    round_num: int,
+) -> list[BaseMessage]:
+    """反驳轮消息：注入对方最新论点 + judge 上轮评判。"""
+    return [
+        HumanMessage(
+            content=(
+                f"第 {round_num} 轮辩论。\n\n"
+                f"裁判评判：\n{judge_evaluation}\n\n"
+                f"对方观点：\n{opponent_argument}\n\n"
+                f"你是{role_label}，请基于裁判反馈和对方观点进行反驳，强化你的论证。"
+            )
+        )
+    ]
+
+
+def build_judge_evaluation_messages(
+    *,
+    bull_argument: str,
+    bear_argument: str,
+    round_num: int,
+    total_rounds: int,
+) -> list[BaseMessage]:
+    """裁判轮间评判消息：评判双方当轮论点，可 [TERMINATE] 提前终止。"""
+    return [
+        HumanMessage(
+            content=(
+                f"第 {round_num}/{total_rounds} 轮辩论已完成。\n\n"
+                f"## 正方观点\n\n{bull_argument}\n\n"
+                f"## 反方观点\n\n{bear_argument}\n\n"
+                "请评判双方论据质量，指出各自的优势和不足。\n"
+                "如果你认为辩论已经充分、一方明显占优，可以在回复末尾加上 [TERMINATE] 来提前结束辩论。"
+            )
+        )
+    ]
+
+
+def build_judge_verdict_messages(debate_transcript: str) -> list[BaseMessage]:
+    """裁判最终裁决消息：基于完整辩论记录做出裁决。"""
+    return [
+        HumanMessage(
+            content=(
+                "辩论已结束，以下是完整辩论记录：\n\n"
+                f"{debate_transcript}\n\n"
+                "请做出最终裁决：\n"
+                "1. 综合评判双方论据质量\n"
+                "2. 明确指出哪方论据更强、更有说服力\n"
+                "3. 给出你的裁决结论和理由"
+            )
+        )
+    ]
