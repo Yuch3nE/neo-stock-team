@@ -167,7 +167,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M3.3 | WorkMode 注册表 | `engine/work_modes/__init__.py`：`get_work_mode(name) → WorkMode` |
 | M3.4 | Department 执行器 | `engine/department.py`：加载 Department 配置 → 调用 WorkMode → manager 收口 → 生成 final_result → 组装 DepartmentResultPackage |
 | M3.5 | manager 收口逻辑 | manager 接收所有成员输出 + 上游结果 → 一次 LLM 整理 → 生成 `final_result`（流式） |
-| M3.6 | 单人 Department 简化路径 | department_id 只有一个 agent 时跳过 manager 收口，Agent 输出直接作为 final_result |
+| M3.6 | Agent step 自动包装 | YAML step 配置 `agent:` 时，自动包装成单人 Department：合成 `department_id = "__auto_dept_{agent_id}"`，走简化路径（Agent 输出直接作为 final_result，跳过 manager 收口）；`StepRuntimeInfo.agent_id` 记录原始 Agent id |
 | M3.7 | DepartmentResultPackage 组装 | 组装 `final_result` + `data_attachments` + 元数据，返回标准结果包 |
 
 ### 交付标准
