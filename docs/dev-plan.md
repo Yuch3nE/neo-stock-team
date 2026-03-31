@@ -85,7 +85,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 |----|------|------|
 | M0.1 | 初始化 Python 项目 | `uv init`、`pyproject.toml`、依赖声明（参考 tech-stack.md 第 12 章） |
 | M0.2 | 建立 src 目录结构 | `src/neo_stock_team/` 下的子包：`api/`、`models/`、`schemas/`、`engine/`、`tools/`、`memory/`、`db/`；顶层 `configs/examples/` |
-| M0.3 | 配置管理 | `config.py`：基于 `pydantic-settings`，环境变量读取 `DATABASE_URL`、各 LLM Provider 的 API Key（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`DASHSCOPE_API_KEY`、`DEEPSEEK_API_KEY`、`GOOGLE_API_KEY`）、`SECRET_KEY` 等 |
+| M0.3 | 配置管理 | `config.py`：基于 `pydantic-settings`，环境变量读取 `DATABASE_URL`、各 LLM Provider 的 API Key（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`DASHSCOPE_API_KEY`、`DEEPSEEK_API_KEY`、`GOOGLE_API_KEY`）、`SECRET_KEY`（JWT 签名）、`ACCESS_TOKEN_EXPIRE_MINUTES`、`REFRESH_TOKEN_EXPIRE_DAYS` 等 |
 | M0.4 | 数据库连接 | `db/session.py`：async SQLAlchemy engine + session factory，支持 SQLite/PostgreSQL 切换 |
 | M0.5 | 数据库类型适配 | `db/types.py`：`JSONType` 适配器（PG 用 JSONB，SQLite 用 JSON/TEXT） |
 | M0.6 | FastAPI 入口 | `main.py`：lifespan 管理（DB 连接池初始化/关闭）、CORS、路由挂载 |
@@ -106,20 +106,24 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 | ID | 任务 | 说明 |
 |----|------|------|
-| M1.1 | Agent SQLAlchemy 模型 | `models/agent.py`：name、role_description、system_prompt、guidance_prompt、model_config（JSONType）、tool_sources（JSONType） |
-| M1.2 | Department SQLAlchemy 模型 | `models/department.py`：name、work_mode、member_agent_ids（JSONType）、manager_agent_id、judge_agent_id（可选） |
-| M1.3 | Workflow SQLAlchemy 模型 | `models/workflow.py`：name、steps（JSONType）、topology（JSONType） |
-| M1.4 | 可观测性表模型 | `models/observability.py`：workflow_runs、step_runs、result_docs（参考设计文档 15.5）。JSON 字段统一使用 `JSONType` |
-| M1.5 | Alembic 初始化 | `alembic init`、配置 async driver、生成首次迁移。PG 专属 GIN 索引用 `if dialect == 'postgresql'` 条件判断 |
-| M1.6 | Pydantic 请求/响应 schema | `schemas/`：AgentCreate/AgentResponse、DepartmentCreate/DepartmentResponse、WorkflowCreate/WorkflowResponse；包含 ToolSource、ModelConfig 子模型 |
-| M1.7 | YAML 配置 schema | `schemas/yaml_config.py`：YAML import/export 的 Pydantic 模型，复用 M1.6 的子模型 |
-| M1.8 | 基础 CRUD 函数 | `db/crud.py` 或各 model 对应的 repository，async session 操作。复杂 JSON 查询封装方言差异 |
-| M1.9 | YAML import/export | `cli.py`：`uv run neo-stock-team import <file.yaml>`、`uv run neo-stock-team export --workflow <id>`。`api/config_io.py`：`POST /api/config/import`、`GET /api/config/export` |
+| M1.1 | User SQLAlchemy 模型 | `models/user.py`：id、username（唯一）、email、hashed_password（bcrypt）、role（admin/member）、is_active、timestamps |
+| M1.2 | 认证端点 | `api/auth.py`：register（首个用户自动 admin）、login（返回 access_token + refresh_token）、refresh、me |
+| M1.3 | 权限中间件 | `api/deps.py`：`get_current_user`（JWT 解析注入）、`require_admin`（Admin 守卫）依赖注入 |
+| M1.4 | Agent SQLAlchemy 模型 | `models/agent.py`：name、role_description、system_prompt、guidance_prompt、model_config（JSONType）、tool_sources（JSONType）、`owner_id`（FK → users） |
+| M1.5 | Department SQLAlchemy 模型 | `models/department.py`：name、work_mode、member_agent_ids（JSONType）、manager_agent_id、judge_agent_id（可选）、`owner_id`（FK → users） |
+| M1.6 | Workflow SQLAlchemy 模型 | `models/workflow.py`：name、steps（JSONType）、topology（JSONType）、`owner_id`（FK → users） |
+| M1.7 | 可观测性表模型 | `models/observability.py`：workflow_runs（含 `user_id` FK）、step_runs、result_docs（参考设计文档 15.5）。JSON 字段统一使用 `JSONType` |
+| M1.8 | Alembic 初始化 | `alembic init`、配置 async driver、生成首次迁移。PG 专属 GIN 索引用 `if dialect == 'postgresql'` 条件判断 |
+| M1.9 | Pydantic 请求/响应 schema | `schemas/`：UserCreate/UserResponse、AgentCreate/AgentResponse、DepartmentCreate/DepartmentResponse、WorkflowCreate/WorkflowResponse；包含 ToolSource、ModelConfig 子模型 |
+| M1.10 | YAML 配置 schema | `schemas/yaml_config.py`：YAML import/export 的 Pydantic 模型，复用 M1.9 的子模型 |
+| M1.11 | 基础 CRUD 函数 | `db/crud.py` 或各 model 对应的 repository，async session 操作。查询默认按 `owner_id` 过滤，Admin 跳过。复杂 JSON 查询封装方言差异 |
+| M1.12 | YAML import/export | `cli.py`：`uv run neo-stock-team import <file.yaml>`、`uv run neo-stock-team export --workflow <id>`。`api/config_io.py`：`POST /api/config/import`、`GET /api/config/export`。导入的资源自动归属操作者 |
 
 ### 交付标准
 
-- `alembic upgrade head` 建表成功（SQLite + PostgreSQL 均验证）
-- CRUD 函数单元测试通过
+- `alembic upgrade head` 建表成功（SQLite + PostgreSQL 均验证），包含 `users` 表
+- 注册/登录/刷新 token 端点测试通过
+- CRUD 函数单元测试通过（含 owner_id 过滤验证）
 - Pydantic schema 校验测试通过
 - YAML import → DB → YAML export 往返一致性测试通过
 - JSONType 在 SQLite 和 PostgreSQL 下行为一致
@@ -397,6 +401,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 10. Agent 支持本地 Tool + MCP Server 两种工具来源
 11. YAML 配置 import/export 完整可用
 12. SQLite / PostgreSQL 双环境功能一致（JSONType 适配）
+13. 多用户认证授权可用（注册/登录/JWT + Admin/Member 双角色 + 资源归属隔离）
 
 ### 二期完成标准
 

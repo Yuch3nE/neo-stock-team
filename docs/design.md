@@ -3,7 +3,7 @@
 | 属性 | 值 |
 |------|-----|
 | **日期** | 2026-03-30 |
-| **版本** | v3（基于 v2 补充工具体系、YAML 配置、多模型、DB 兼容决策） |
+| **版本** | v4（基于 v3 补充认证授权与资源归属） |
 | **定位** | 面向股票市场分析的 Agent 协作平台 |
 
 用户可以创建专业分析师 Agent，将多个 Agent 组织为 Department，再通过 Workflow 串联多个 Department 或 Agent，形成自己的研究流水线。
@@ -31,6 +31,7 @@
 17. [实现阶段规划](#17-实现阶段规划)
 18. [设计优势与明确不做的事](#18-设计优势与明确不做的事)
 19. [结论](#19-结论)
+20. [认证授权与资源归属](#20-认证授权与资源归属)
 
 ---
 
@@ -123,6 +124,12 @@ YAML 是配置的标准交换格式。数据库是运行时唯一数据源。两
 > Agent 可用的工具来源包括本地 Tool、MCP Server、Skill Pack，运行时统一解析为工具列表。
 
 Agent 不感知工具来源差异，只需正常调用工具。工具来源在配置层声明，运行时由系统解析。详见 3.1 节。
+
+### 2.12 多用户资源隔离
+
+> 所有资源（Agent、Department、Workflow）归属创建者，Member 只可操作自己的资源，Admin 可管理所有资源。
+
+系统从一期开始支持多用户。认证采用账密登录 + JWT 无状态令牌，授权采用简单双角色（Admin / Member）。详见第 20 章。
 
 ---
 
@@ -1308,6 +1315,7 @@ sse_events:
 | 字段 | 说明 |
 |------|------|
 | `id`, `thread_id`, `workflow_id` | 标识 |
+| `user_id` | 发起运行的用户（FK → `users.id`） |
 | `status`, `current_step_id` | 状态 |
 | `config_snapshot_json` | 运行时完整配置快照 |
 | `started_at`, `ended_at` | 时间 |
@@ -1528,8 +1536,101 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 20. **配置支持 YAML 描述**：YAML 是标准交换格式，数据库是运行时唯一数据源，通过 import/export 桥接
 21. **支持 7 种 LLM 提供商**：OpenAI、Anthropic、DeepSeek、千问（DashScope）、Gemini、LiteLLM（100+ 模型统一接口）、OpenAI 兼容（通用）
 22. **数据库 PG/SQLite 兼容**：自定义 JSONType 适配器，PG 用 JSONB + GIN 索引，SQLite 用 JSON（TEXT 底层）
+23. **多用户资源隔离**：账密登录 + JWT 认证，Admin/Member 双角色，所有资源表带 `owner_id` 外键
 
 > Workflow 外层按 LangGraph DAG 串联 step，统一落成 Department 执行节点；
 > Department 内部按 WorkMode 接口协作并输出结果包（`final_result` + 可选 `data_attachments`）；
 > 结果包通过 graph state 流转，下游只消费调度层注入的 `latest_upstream_results`；
 > Agent 通过自实现 ReAct 循环执行，工具来源多源统一，配置支持 YAML 与 API 双轨管理。
+
+---
+
+## 20. 认证授权与资源归属
+
+### 20.1 设计目标
+
+系统从一期开始支持多用户，确保：
+
+1. 每个用户的 Agent / Department / Workflow 互相隔离
+2. Admin 可管理所有用户和资源
+3. 认证实现简单可靠，不过度设计
+
+### 20.2 用户模型
+
+```python
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str]                     # UUID
+    username: Mapped[str]               # 唯一，登录标识
+    email: Mapped[str | None]           # 可选
+    hashed_password: Mapped[str]        # bcrypt 哈希
+    role: Mapped[str]                   # "admin" | "member"
+    is_active: Mapped[bool]             # 是否启用
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+```
+
+**首个注册用户自动成为 Admin**，后续注册默认为 Member。
+
+### 20.3 认证流程
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `/api/auth/register` | POST | 创建用户（首个用户自动 admin） |
+| `/api/auth/login` | POST | 验证账密，返回 access_token + refresh_token |
+| `/api/auth/refresh` | POST | 用 refresh_token 换新 access_token |
+| `/api/auth/me` | GET | 获取当前用户信息 |
+
+**Token 策略**：
+
+| Token | 有效期 | 存储 |
+|-------|--------|------|
+| access_token | 30 分钟 | 前端内存 / Cookie |
+| refresh_token | 7 天 | HttpOnly Cookie |
+
+JWT payload: `{ sub: user_id, role: "admin" | "member", exp }`
+
+**密码安全**：`bcrypt` 哈希，不存明文，不可逆。
+
+### 20.4 权限模型
+
+采用简单双角色（Admin / Member），不引入 RBAC 权限矩阵：
+
+| 操作 | Admin | Member |
+|------|-------|--------|
+| CRUD 自己的 Agent / Department / Workflow | ✅ | ✅ |
+| 查看/修改/删除他人资源 | ✅ | ❌ |
+| 运行自己的 Workflow | ✅ | ✅ |
+| 查看所有运行历史 | ✅ | 仅自己发起的 |
+| 用户管理（启用/禁用/改角色） | ✅ | ❌ |
+| YAML 导入 | ✅（全局） | ✅（仅归属自己） |
+| YAML 导出 | ✅（任意） | ✅（仅自己的资源） |
+
+### 20.5 资源归属
+
+所有资源表添加 `owner_id` 外键指向 `users.id`：
+
+```python
+class Agent(Base):
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    # ... 其他字段
+
+class Department(Base):
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+
+class Workflow(Base):
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+```
+
+`workflow_runs` 表记录 `user_id`（谁发起的运行），区别于 Workflow 本身的 `owner_id`。
+
+**查询过滤**：Repository 层所有查询默认加 `WHERE owner_id = :current_user_id`，Admin 角色跳过此过滤。
+
+### 20.6 实现要点
+
+1. **FastAPI 依赖注入**：`Depends(get_current_user)` 注入当前用户到每个 API 端点
+2. **Admin 守卫**：`Depends(require_admin)` 保护管理接口
+3. **密码依赖**：`passlib[bcrypt]`（密码哈希）+ `python-jose[cryptography]`（JWT 签发/验证）
+4. **配置项**：`SECRET_KEY`（JWT 签名密钥）、`ACCESS_TOKEN_EXPIRE_MINUTES`、`REFRESH_TOKEN_EXPIRE_DAYS`
+5. **YAML 导入归属**：导入的资源自动归属为操作者；Admin 可通过参数指定归属用户

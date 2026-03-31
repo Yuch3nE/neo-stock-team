@@ -257,14 +257,15 @@ class JSONType(sa.types.TypeDecorator):
 - SQLite 不是阉割版，所有业务功能在 SQLite 上必须可用
 - Alembic 迁移脚本中 PG 专属索引用 `if bind.dialect.name == 'postgresql'` 条件判断
 
-### 5.4 业务表（来自设计文档第 15 章）
+### 5.4 业务表（来自设计文档第 15、20 章）
 
 | 表 | 阶段 | 说明 |
 |----|------|------|
-| `agents` | 一期 | Agent 定义（名称、角色、prompt、模型配置） |
-| `departments` | 一期 | Department 定义（成员、work_mode、manager） |
-| `workflows` | 一期 | Workflow 定义（steps、topology、参数） |
-| `workflow_runs` | 一期 | 运行记录 + config_snapshot |
+| `users` | 一期 | 用户表（账号、密码哈希、角色 admin/member） |
+| `agents` | 一期 | Agent 定义（名称、角色、prompt、模型配置），含 `owner_id` FK |
+| `departments` | 一期 | Department 定义（成员、work_mode、manager），含 `owner_id` FK |
+| `workflows` | 一期 | Workflow 定义（steps、topology、参数），含 `owner_id` FK |
+| `workflow_runs` | 一期 | 运行记录 + config_snapshot，含 `user_id` FK（发起者） |
 | `step_runs` | 一期 | step 级执行记录 |
 | `result_docs` | 一期 | final_result + data_attachments 文档存储 |
 | `agent_runs` | 二期 | Agent 级执行详情 |
@@ -293,7 +294,8 @@ DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/neo_stock
 | 需求 | 方案 |
 |------|------|
 | SSE 广播 | 进程内 `asyncio.Queue` / `broadcast` 模式（单实例足够） |
-| 会话管理 | JWT 无状态 token（不需要外部存储） |
+| 认证 | 账密登录 + JWT 无状态 token（access_token 30min + refresh_token 7d） |
+| 授权 | Admin/Member 双角色，Member 只能操作自己的资源，Admin 可管理所有 |
 | Rate Limit | 进程内滑动窗口计数器 |
 
 ### 6.2 二期引入 Redis
@@ -578,6 +580,10 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",      # 配置管理
     "pyyaml>=6.0",                 # YAML 配置解析
+
+    # 认证授权
+    "python-jose[cryptography]>=3.3",  # JWT 签发/验证
+    "passlib[bcrypt]>=1.7",            # 密码哈希
 
     # 可选
     # "langsmith>=0.2",             # trace 观测
