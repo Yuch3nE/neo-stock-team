@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
@@ -342,7 +342,7 @@ def build_workflow_graph(
 
     # 边连接
     graph.add_edge(START, "prepare_step")
-    graph.add_conditional_edges("prepare_step", _route_ready_steps, route_mapping)
+    graph.add_conditional_edges("prepare_step", _route_ready_steps, cast(dict[Any, str], route_mapping))
     for step in step_configs:
         graph.add_edge(f"exec_{step.id}", "prepare_step")
 
@@ -393,5 +393,5 @@ async def run_workflow_graph(
         }
     }
 
-    final_state: WorkflowState = await compiled_graph.ainvoke(initial_state, config=config)
+    final_state = cast(WorkflowState, await compiled_graph.ainvoke(initial_state, config=config))
     return final_state

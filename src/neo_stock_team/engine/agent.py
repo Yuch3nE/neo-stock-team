@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from langchain_core.messages import AIMessageChunk, BaseMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
 
 from neo_stock_team.engine.context import compress_messages, count_message_tokens
 from neo_stock_team.engine.events import (
@@ -53,7 +53,7 @@ async def run_agent(
     rounds = 0
     bound_model = model.bind_tools(tools) if tools else model
 
-    response: AIMessageChunk | None = None
+    response: AIMessageChunk | AIMessage | None = None
 
     while rounds < max_tool_rounds:
         # 1. LLM 流式调用
@@ -62,7 +62,7 @@ async def run_agent(
 
         response = None
         async for chunk in bound_model.astream(messages):
-            response = chunk if response is None else response + chunk
+            response = chunk if response is None else cast(AIMessageChunk, response + chunk)
             if event_emitter:
                 event_emitter.emit(AGENT_STREAMING_DELTA, {"chunk": chunk})
 
@@ -98,7 +98,7 @@ async def run_agent(
             if getattr(tool, "is_data_source", False):
                 data_attachments.append(
                     DataAttachment(
-                        id=tool_call["id"],
+                        id=tool_call["id"] or "",
                         type=getattr(tool, "data_type", "json"),
                         title=getattr(tool, "data_title", tool_name),
                         content=str(result),

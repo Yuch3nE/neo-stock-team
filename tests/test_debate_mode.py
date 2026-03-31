@@ -245,7 +245,7 @@ async def test_debate_early_termination(monkeypatch):
 
     # 第 1 轮 3 次 + judge verdict 1 次 = 4（而非 3 轮的 10 次）
     assert call_count == 4
-    assert "[TERMINATE]" in result.extra_context
+    assert result.extra_context is not None and "[TERMINATE]" in result.extra_context
 
 
 async def test_debate_extra_context_format(monkeypatch):

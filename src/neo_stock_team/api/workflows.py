@@ -56,7 +56,7 @@ async def update(
     if wf is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workflow 不存在")
     data = body.model_dump(exclude_unset=True)
-    if "steps" in data and data["steps"] is not None:
+    if body.steps is not None:
         data["steps"] = [s.model_dump() for s in body.steps]
     return await wf_repo.update_workflow(session, wf, **data)
 

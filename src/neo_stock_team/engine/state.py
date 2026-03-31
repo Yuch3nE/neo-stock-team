@@ -88,7 +88,7 @@ def merge_step_runtime(
 # ---------------------------------------------------------------------------
 
 
-class WorkflowState(TypedDict, total=False):
+class WorkflowState(TypedDict):
     """LangGraph graph 的 state schema。
 
     承载两类信息：

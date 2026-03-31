@@ -4,13 +4,14 @@ import functools
 from collections.abc import Callable
 from typing import Any
 
+from langchain_core.tools import BaseTool
 from langchain_core.tools import tool as langchain_tool
 
 
 def data_source_tool(
     data_type: str = "json",
     title: str | None = None,
-) -> Callable:
+) -> Callable[[Callable[..., Any]], BaseTool]:
     """装饰器：标记工具返回值为结构化数据，系统自动收集为 data_attachments。
 
     使用方式::
@@ -26,7 +27,7 @@ def data_source_tool(
     - ``data_title`` — 数据标题（默认使用函数名）
     """
 
-    def decorator(func: Callable) -> Any:
+    def decorator(func: Callable[..., Any]) -> BaseTool:
         # 先用 langchain @tool 装饰器创建标准 BaseTool
         lc_tool = langchain_tool(func)
 
