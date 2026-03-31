@@ -1594,8 +1594,8 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 | 表名 | 阶段 | 承担职责 |
 |------|------|----------|
-| `workflow_runs` | **一期** | Workflow 执行记录：状态机（pending / running / completed / failed / cancelled）、触发者、起止时间戳 |
-| `step_runs` | **一期** | Step 级执行快照：输入/输出、耗时、retry 次数、所属 workflow_run |
+| `workflow_runs` | **一期** | Workflow 执行记录：状态机（pending / running / completed / failed / cancelled / interrupted）、触发者、user_input、config_snapshot、起止时间戳 |
+| `step_runs` | **一期** | Step 级执行快照：执行阶段（current_phase）、状态、执行节点（department_id / agent_id）、起止时间戳；输出文档经由 result_docs 独立存储，Agent 级 retry 计数由二期 agent_runs 承担 |
 | `result_docs` | **一期** | Agent 产出物：文档 / 摘要 / 评分，通过 source_type/source_id + workflow_run_id/step_run_id 溯源 |
 | `observability_events` | **一期** | 旁路事件流：工具调用、阶段事件、SSE 推送原料；插入即可，不阻塞主流程 |
 | `agent_runs` | **二期** | Agent 级执行详情：token 用量、LLM 调用链、完整 ReAct 轨迹，供调试面板与成本分析使用 |
