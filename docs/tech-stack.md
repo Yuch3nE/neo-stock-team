@@ -343,14 +343,16 @@ async def run_workflow(workflow_id: str, body: RunRequest):
 
 # GET /stream — 订阅已有事件总线（不启动执行）
 @app.get("/api/workflows/runs/{workflow_run_id}/stream")
-async def stream_workflow(workflow_run_id: str):
+async def stream_workflow(workflow_run_id: str, last_seq: int = 0):
     async def event_generator():
-        # 先回放历史事件（重连恢复）
-        async for event in replay_history(workflow_run_id):
-            yield f"data: {json.dumps(event)}\n\n"
-        # 再订阅实时推送
-        async for event in event_bus.subscribe(workflow_run_id):
-            yield f"data: {json.dumps(event)}\n\n"
+        # ① 先订阅实时流（开始缓冲新事件）
+        subscription = event_bus.subscribe(workflow_run_id)
+        # ② 回放历史（seq > last_seq）
+        async for event in replay_history(workflow_run_id, after_seq=last_seq):
+            yield f"id: {event['seq']}\ndata: {json.dumps(event)}\n\n"
+        # ③ drain 实时缓冲，客户端按 seq 去重
+        async for event in subscription:
+            yield f"id: {event['seq']}\ndata: {json.dumps(event)}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -365,8 +367,9 @@ async def stream_workflow(workflow_run_id: str):
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 
 const ctrl = new AbortController();
+let maxSeq = 0; // 客户端去重 fence
 
-await fetchEventSource(`/api/workflows/runs/${workflowRunId}/stream`, {
+await fetchEventSource(`/api/workflows/runs/${workflowRunId}/stream?last_seq=${maxSeq}`, {
   method: "GET",
   headers: {
     Authorization: `Bearer ${accessToken}`,
@@ -375,6 +378,9 @@ await fetchEventSource(`/api/workflows/runs/${workflowRunId}/stream`, {
   signal: ctrl.signal,
   onmessage(event) {
     const data = JSON.parse(event.data);
+    const seq = Number(event.id);
+    if (seq <= maxSeq) return; // 去重
+    maxSeq = seq;
     // 根据 event type 分发到对应 UI 组件
   },
   onerror(err) {

@@ -1265,14 +1265,25 @@ async def execute_workflow(run_id: str, workflow_id: str, user_input: str):
 
 ### 14.2 SSE 订阅：解耦于执行
 
-`GET /api/workflows/runs/{workflow_run_id}/stream` 订阅已有事件总线，与执行任务完全解耦：
+`GET /api/workflows/runs/{workflow_run_id}/stream?last_seq=0` 订阅已有事件总线，与执行任务完全解耦：
 
 - **SSE 断开不影响执行**：后台任务继续运行，事件写入数据库
-- **重连即可补历史**：重连时先回放 `observability_events` 表中的历史事件，再接入实时流
+- **重连无丢事件**：采用"先订阅、再回放、去重"策略（见下方流程），通过 `seq` 字段保证无事件丢失
 - **多端订阅**：同一 `workflow_run_id` 可被多个 SSE 连接同时订阅
 - **前端实现**：一期不使用浏览器原生 `EventSource`，而使用支持自定义请求头的
   fetch-based SSE 客户端；订阅请求通过
   `Authorization: Bearer <access_token>` 头携带鉴权信息
+
+**重连无丢事件流程**：
+
+```text
+① 服务端先将 SSE 连接注册到 EventBus（实时流开始缓冲）
+② 查 observability_events 表 WHERE seq > last_seq，按 seq 升序回放历史
+③ 历史回放完毕，开始 drain 实时缓冲队列
+④ 每条 SSE 事件携带 id: <seq>，客户端据此去重（seq ≤ 已收到最大 seq 则跳过）
+```
+
+> 关键点：步骤 ① 在 ② 之前，保证回放期间产生的新事件不会丢失（最多重复，由客户端 `seq` 去重）。首次连接传 `last_seq=0`，重连传上一次收到的最大 `seq`。
 
 ### 14.3 进程内事件总线
 
@@ -1450,6 +1461,7 @@ sse_events:
 | 字段 | 说明 |
 |------|------|
 | `id`, `workflow_run_id`, `step_run_id`?, `agent_run_id`? | 标识与关联 |
+| `seq` | **单调递增序号**（BIGINT GENERATED ALWAYS AS IDENTITY / SQLite INTEGER + trigger）。用于重连去重与断点续传 |
 | `event_type`, `level`, `message` | 事件内容 |
 | `payload_json` | 摘要化结构化信息 |
 | `created_at` | 时间 |
