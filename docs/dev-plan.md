@@ -252,7 +252,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 |----|------|------|
 | M7.1 | workflow_runs 写入 | Workflow 启动/完成/失败时写入 `workflow_runs` 表 |
 | M7.2 | step_runs 写入 | 每个 step 开始/阶段变化/完成时写入 `step_runs` 表 |
-| M7.3 | result_docs 写入 | Department 完成时将 `final_result` + `data_attachments` 写入 `result_docs` 表 |
+| M7.3 | result_docs 写入 | Department 完成时将 `final_result` + `data_attachments` 写入 `result_docs` 表，关联 `workflow_run_id` + `step_run_id`，`source_type/source_id` 标识产出来源 |
 | M7.4 | observability_events 写入 | 业务事件同时通过 SSE 推送和写入 `observability_events` 表（事件类型参考设计文档 15.4） |
 | M7.5 | 运行历史查询 API | `GET /api/workflows/runs`（分页）、`GET /api/workflows/runs/{workflow_run_id}/steps`、`GET /api/workflows/runs/{workflow_run_id}/docs` |
 | M7.6 | 结果文档查询 API | `GET /api/result-docs/{id}` 返回文档正文 |

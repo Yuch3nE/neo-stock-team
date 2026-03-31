@@ -1351,10 +1351,16 @@ sse_events:
 
 | 字段 | 说明 |
 |------|------|
-| `id`, `owner_type`, `owner_id` | 标识（owner: workflow/department/agent） |
+| `id` | 主键 |
+| `workflow_run_id` | 所属运行（FK → `workflow_runs.id`） |
+| `step_run_id` | 所属 step（FK → `step_runs.id`，可选） |
+| `source_type` | 产出来源类型：`department` / `agent` |
+| `source_id` | 产出来源 ID（Department 或 Agent 的业务 ID） |
 | `doc_type` | `final_result` / `agent_output` / `data_attachment` |
 | `title`, `summary`, `content` | 文档内容 |
 | `created_at` | 时间 |
+
+> **命名说明**：`source_type/source_id` 表示"哪个业务实体产出了此文档"，区别于资源表的 `owner_id`（表示"归属哪个用户"）。
 
 > **数据一致性**：`final_result` 同时存在于 graph state 和 `result_docs` 表中。
 > 一期双写正文，避免额外查询依赖。
