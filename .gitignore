@@ -12,6 +12,7 @@ venv/
 .venv/
 .env
 .env.*
+!.env.example
 pip-wheel-metadata/
 htmlcov/
 .tox/
@@ -64,4 +65,8 @@ logs/
 **/__pycache__/
 **/*.py[cod]
 **/*$py.class
+
+# Database
+*.db
+*.db-journal
 
