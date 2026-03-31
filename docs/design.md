@@ -194,8 +194,8 @@ def get_stock_history(symbol: str, days: int = 90) -> str:
 
 ```python
 class ModelConfig(TypedDict, total=False):
-    provider: str              # "openai" | "anthropic" | "deepseek" | "dashscope" | "gemini" | "openai_compatible"
-    model: str                 # 模型名称，如 "gpt-4o"、"claude-4-sonnet"、"qwen-max"
+    provider: str              # "openai" | "anthropic" | "deepseek" | "dashscope" | "gemini" | "litellm" | "openai_compatible"
+    model: str                 # 模型名称，如 "gpt-4o"、"claude-4-sonnet"、"qwen-max"；litellm 时用 LiteLLM 命名格式
     temperature: float         # 默认 0.3
     max_tokens: int            # 默认 4096
     base_url: str | None       # openai_compatible 必填，其他可选覆盖
@@ -211,12 +211,50 @@ class ModelConfig(TypedDict, total=False):
 | DeepSeek | `deepseek` | OpenAI 兼容接口 | 一期 |
 | 千问（DashScope） | `dashscope` | OpenAI 兼容接口（DashScope 兼容模式） | 一期 |
 | Gemini | `gemini` | 原生 `langchain-google-genai` | 一期 |
+| **LiteLLM** | `litellm` | `langchain-litellm`（`ChatLiteLLM`），统一调用 100+ 模型 | 一期 |
 | OpenAI 兼容（通用） | `openai_compatible` | 用户自配 `base_url` + `api_key`（ollama、vLLM、one-api 等） | 一期 |
 
 > DeepSeek 和千问均走 OpenAI 兼容接口，不引入额外 SDK，减少依赖。
 > `openai_compatible` 是万能后备，支持任何兼容 OpenAI API 的服务。
 
-#### 3.1.4 工具调用能力差异处理
+#### 3.1.4 LiteLLM 统一接口
+
+`litellm` provider 通过 `langchain-litellm` 包的 `ChatLiteLLM` 接入，提供 100+ 模型的统一调用能力：
+
+```python
+# LiteLLM 模型配置示例
+ModelConfig(
+    provider="litellm",
+    model="anthropic/claude-3-opus",  # LiteLLM 命名格式: provider/model
+)
+
+ModelConfig(
+    provider="litellm",
+    model="bedrock/claude-3-sonnet",  # AWS Bedrock 上的 Claude
+)
+
+ModelConfig(
+    provider="litellm",
+    model="vertex_ai/gemini-pro",     # Google Vertex AI
+)
+```
+
+**与原生 provider 的关系**：
+
+| 维度 | 原生 provider（openai/anthropic 等） | LiteLLM provider |
+|------|--------------------------------------|-------------------|
+| 连接方式 | 直接调用各厂商 SDK | 通过 LiteLLM 统一路由 |
+| 依赖 | 各自的 `langchain-*` 包 | `langchain-litellm` + `litellm` |
+| 模型范围 | 单个厂商 | 100+ 模型 |
+| 适用场景 | 追求最小依赖、直连控制 | 需要广泛模型支持、统一接口 |
+| Fallback/Router | 不内置 | `ChatLiteLLMRouter` 内置 retry + fallback + 负载均衡 |
+
+**选择建议**：
+- 主力模型（OpenAI、Anthropic）建议使用原生 provider，减少中间层
+- 需要使用 AWS Bedrock、Azure OpenAI、Vertex AI 等云平台托管模型时，使用 `litellm`
+- 需要跨 provider fallback（如 OpenAI 超时自动切到 Anthropic）时，使用 `ChatLiteLLMRouter`
+
+#### 3.1.5 工具调用能力差异处理
 
 不同模型对 function calling 的支持程度不同。Provider 注册表中标注各 provider 的工具调用能力：
 
@@ -1488,7 +1526,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 18. **Agent 采用自实现 ReAct 循环**，直接控制工具调用、data_attachments 收集、流式事件
 19. **Agent 工具来源三类统一**：本地 Tool + MCP Server + Skill Pack，运行时统一解析为 `list[BaseTool]`
 20. **配置支持 YAML 描述**：YAML 是标准交换格式，数据库是运行时唯一数据源，通过 import/export 桥接
-21. **支持 6 种 LLM 提供商**：OpenAI、Anthropic、DeepSeek、千问（DashScope）、Gemini、OpenAI 兼容（通用）
+21. **支持 7 种 LLM 提供商**：OpenAI、Anthropic、DeepSeek、千问（DashScope）、Gemini、LiteLLM（100+ 模型统一接口）、OpenAI 兼容（通用）
 22. **数据库 PG/SQLite 兼容**：自定义 JSONType 适配器，PG 用 JSONB + GIN 索引，SQLite 用 JSON（TEXT 底层）
 
 > Workflow 外层按 LangGraph DAG 串联 step，统一落成 Department 执行节点；

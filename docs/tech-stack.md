@@ -111,9 +111,11 @@
 | **千问（DashScope）** | `langchain-openai` | OpenAI 兼容（DashScope 兼容模式） | Qwen-Max / Qwen-Plus | 国内可用，长上下文 |
 | **Gemini** | `langchain-google-genai` | 原生 | Gemini 2.0 Flash / Pro | 多模态、长上下文 |
 | **OpenAI 兼容（通用）** | `langchain-openai` | 用户自配 `base_url` | 自定义 | 万能后备（ollama、vLLM、one-api 等） |
+| **LiteLLM** | `langchain-litellm` | LiteLLM 统一网关 | 100+ 模型（`provider/model` 格式） | 多模型路由、Fallback、负载均衡 |
 
 > DeepSeek 和千问（DashScope）均走 OpenAI 兼容接口，不引入额外 SDK，减少依赖。
 > DashScope 兼容模式地址：`https://dashscope.aliyuncs.com/compatible-mode/v1`。
+> LiteLLM 提供统一接口接入 100+ LLM 提供商，适合需要灵活切换模型或配置 Fallback/负载均衡的场景。
 
 ### 4.1 Provider 注册表设计
 
@@ -127,6 +129,7 @@ class LLMProvider(StrEnum):
     DASHSCOPE = "dashscope"
     GEMINI = "gemini"
     OPENAI_COMPATIBLE = "openai_compatible"
+    LITELLM = "litellm"
 
 class ProviderConfig(TypedDict, total=False):
     package: str                       # 依赖包名
@@ -167,6 +170,13 @@ PROVIDER_REGISTRY: dict[LLMProvider, ProviderConfig] = {
         package="langchain-openai",
         chat_class="ChatOpenAI",
         # base_url 必须由用户在 Agent 配置中提供
+    ),
+    LLMProvider.LITELLM: ProviderConfig(
+        package="langchain-litellm",
+        chat_class="ChatLiteLLM",
+        default_api_key_env="LITELLM_API_KEY",
+        # model 使用 LiteLLM 命名格式：provider/model（如 openai/gpt-4o、anthropic/claude-3-opus）
+        # 可选配置 ChatLiteLLMRouter 实现 fallback 和负载均衡
     ),
 }
 ```
@@ -548,6 +558,7 @@ dependencies = [
     "langchain-openai>=0.3",        # OpenAI + DeepSeek + DashScope + OpenAI 兼容
     "langchain-anthropic>=0.3",     # Anthropic Claude
     "langchain-google-genai>=2.0",  # Google Gemini
+    "langchain-litellm>=0.3",       # LiteLLM 统一接口（100+ 模型）
 
     # 数据库
     "sqlalchemy[asyncio]>=2.0",

@@ -132,7 +132,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 | ID | 任务 | 说明 |
 |----|------|------|
-| M2.1 | LLM Provider 注册表与工厂 | `engine/llm.py`：Provider 注册表（`PROVIDER_REGISTRY`）+ `create_chat_model(model_config)` 工厂函数。支持 6 种 provider：OpenAI、Anthropic、DeepSeek、DashScope、Gemini、OpenAI 兼容 |
+| M2.1 | LLM Provider 注册表与工厂 | `engine/llm.py`：Provider 注册表（`PROVIDER_REGISTRY`）+ `create_chat_model(model_config)` 工厂函数。支持 7 种 provider：OpenAI、Anthropic、DeepSeek、DashScope、Gemini、OpenAI 兼容、LiteLLM（通过 `langchain-litellm` 接入 100+ 模型） |
 | M2.2 | Tool 注册表（本地） | `tools/registry.py`：本地工具注册 + 按名称查找。`tools/base.py`：`@data_source_tool` 装饰器（标记工具返回为结构化数据） |
 | M2.3 | MCP 工具适配 | `tools/registry.py`：`resolve_tool_sources(tool_sources) → list[BaseTool]`，本地工具直接查找，MCP 工具通过 `langchain-mcp-adapters` 转换。MCP 连接生命周期绑定 Workflow 运行 |
 | M2.4 | Agent 执行器（自实现 ReAct） | `engine/agent.py`：自实现 ReAct 循环 — LLM 调用 → 工具调用 → 结果收集 → 循环。参考设计文档第 11 章 |
@@ -393,7 +393,7 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 6. DAG 并行执行正确（reducer 合并）
 7. 单人 Department 简化路径正常
 8. 配置快照绑定每次运行
-9. 支持 6 种 LLM 提供商（OpenAI、Anthropic、DeepSeek、DashScope、Gemini、OpenAI 兼容）
+9. 支持 7 种 LLM 提供商（OpenAI、Anthropic、DeepSeek、DashScope、Gemini、OpenAI 兼容、LiteLLM）
 10. Agent 支持本地 Tool + MCP Server 两种工具来源
 11. YAML 配置 import/export 完整可用
 12. SQLite / PostgreSQL 双环境功能一致（JSONType 适配）
