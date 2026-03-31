@@ -496,16 +496,19 @@ neo_stock_team/
 │       ├── config.py               # 配置管理（环境变量）
 │       ├── cli.py                  # CLI 入口（import/export YAML）
 │       ├── api/                    # REST API 路由
+│       │   ├── auth.py             # 认证端点（register / login / refresh / me）
+│       │   ├── deps.py             # 依赖注入（get_current_user / require_admin）
 │       │   ├── agents.py
 │       │   ├── departments.py
 │       │   ├── workflows.py
 │       │   ├── config_io.py        # YAML import/export 端点
 │       │   └── streams.py          # SSE 流式端点
 │       ├── models/                 # SQLAlchemy 模型
+│       │   ├── user.py             # User 模型（账号 + 角色）
 │       │   ├── agent.py
 │       │   ├── department.py
 │       │   ├── workflow.py
-│       │   └── observability.py    # workflow_runs, step_runs, result_docs
+│       │   └── observability.py    # workflow_runs, step_runs, result_docs, observability_events
 │       ├── schemas/                # Pydantic 请求/响应模型 + YAML schema
 │       ├── engine/                 # 核心执行引擎
 │       │   ├── graph.py            # LangGraph Workflow DAG 构建

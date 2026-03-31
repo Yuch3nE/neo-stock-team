@@ -1702,10 +1702,12 @@ class User(Base):
 
 **Token 策略**：
 
-| Token | 有效期 | 存储 |
-|-------|--------|------|
-| access_token | 30 分钟 | 前端内存 / Cookie |
-| refresh_token | 7 天 | HttpOnly Cookie |
+| Token | 有效期 | 存储 | 传输方式 |
+|-------|--------|------|----------|
+| access_token | 30 分钟 | **前端 JS 内存**（非 localStorage，防 XSS） | `Authorization: Bearer <token>` 请求头 |
+| refresh_token | 7 天 | **HttpOnly Cookie**（`SameSite=Strict`，防 CSRF） | 浏览器自动携带，仅 `/api/auth/refresh` 端点读取 |
+
+> 一期明确走 `Authorization: Bearer` 方案：前端在内存中持有 access_token，每次请求在请求头注入；页面刷新时通过 refresh_token（HttpOnly Cookie）静默续签，拿到新 access_token 后写回内存。不做 Session Cookie 方案，避免 CSRF 防护额外复杂度。
 
 JWT payload: `{ sub: user_id, role: "admin" | "member", exp }`
 
