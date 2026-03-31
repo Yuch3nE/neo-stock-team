@@ -46,6 +46,9 @@ packages = ["src/neo_stock_team"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+    "integration: 需要真实 LLM API key 的集成测试",
+]
 
 [tool.ruff]
 target-version = "py312"
