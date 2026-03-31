@@ -1433,8 +1433,9 @@ sse_events:
 |------|------|
 | `id`, `thread_id`, `workflow_id` | 标识 |
 | `user_id` | 发起运行的用户（FK → `users.id`） |
-| `status`, `current_step_id` | 状态 |
-| `config_snapshot_json` | 运行时完整配置快照 |
+| `user_input` | 用户本次运行的原始请求文本（TEXT）。重试时原样使用 |
+| `status`, `current_step_id` | 状态（完整状态机见 §14.4） |
+| `config_snapshot_json` | 运行时完整配置快照（Agent / Department / Workflow 定义） |
 | `started_at`, `ended_at` | 时间 |
 
 #### `step_runs`
