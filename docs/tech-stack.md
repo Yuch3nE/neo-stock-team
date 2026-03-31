@@ -399,7 +399,7 @@ await fetchEventSource(`/api/workflows/runs/${workflowRunId}/stream?last_seq=${m
 
 ### 7.4 事件类型映射
 
-SSE 事件直接对应设计文档第 16 章定义的业务事件：
+SSE 事件对应设计文档 **§16.2 管道 A** 定义的实时事件全集（含部分仅推流、不落库的高频事件，如 `agent.streaming_delta`）：
 
 | SSE event type | 来源 |
 |---------------|------|
