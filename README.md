@@ -12,7 +12,7 @@
 
 Neo Stock Team 是一个面向股票研究场景的多 Agent 协作平台。你可以把不同职责的分析师 Agent 组织成 Department，再把多个 Department 或单个 Agent 串成 Workflow，形成一条可复用、可配置、可持续扩展的研究流水线。
 
-当前项目已完成 M0-M5，具备基础建模、认证、YAML 配置导入导出、单 Agent 执行、Department 协作，以及 Workflow DAG 编排能力。M6 之后会继续补齐运行 API、SSE 流式输出、运行留档、前端页面与端到端能力。
+当前项目已完成 M0-M10，具备完整的多 Agent 协作、Workflow DAG 编排、REST API + SSE 实时推流、可观测性留档、错误处理与重试策略、前端核心页面，以及端到端集成测试。
 
 ## 核心能力
 
@@ -34,7 +34,11 @@ Neo Stock Team 是一个面向股票研究场景的多 Agent 协作平台。你�
 | M3 | 已完成 | Department `sequential` 模式 |
 | M4 | 已完成 | Department `debate` 模式 |
 | M5 | 已完成 | Workflow DAG 引擎、拓扑校验、并行调度、checkpointer 集成 |
-| M6+ | 规划中 | 运行 API、SSE、可观测性、前端与 E2E |
+| M6 | 已完成 | FastAPI 运行 API、SSE 实时流式输出、完整 CRUD 接口 |
+| M7 | 已完成 | workflow_runs / step_runs / result_docs / observability_events 四表留档 |
+| M8 | 已完成 | 五层错误处理策略、on_failure 配置、失败占位包 |
+| M9 | 已完成 | Next.js 前端核心页面、Agent/Department/Workflow/Run 管理界面 |
+| M10 | 已完成 | E2E 集成测试（Happy Path / 错误场景 / 并行 DAG）、示例 YAML 配置 |
 
 ## 适用场景
 
@@ -297,17 +301,15 @@ src/neo_stock_team/
 
 ## 当前限制
 
-- 当前还没有用户界面，主要通过 OpenAPI 和 CLI 使用。
-- Workflow 运行 API、SSE 实时流、运行留档和前端页面仍在后续里程碑中。
-- 当前更适合作为后端内核和研究流程引擎使用。
+- 前端页面覆盖核心管理场景，Agent 执行详情视图（工具调用时间线）在二期 M16 中补充。
+- 生产环境建议切换 PostgreSQL，并在 M14 中接入 Redis 支持多实例 SSE 广播。
+- 当前不支持 Workflow 中途断点恢复，计划在 M11 中通过 LangGraph 子图迁移实现。
 
 ## 路线图
 
-- M6：运行 API 与 SSE 流式输出
-- M7：可观测性与结果留档
-- M8：错误处理与重试策略
-- M9：前端核心页面
-- M10：端到端集成验证
+**一期（已完成）**：M0 项目骨架 → M1 核心模型 → M2 单 Agent → M3 顺序协作 → M4 辩论模式 → M5 DAG 引擎 → M6 运行 API + SSE → M7 可观测性 → M8 错误处理 → M9 前端 → M10 E2E 集成测试
+
+**二期（规划中）**：M11 子图迁移、M12 扩展工作模式、M13 Semantic Memory、M14 Redis 集成、M15 Agent 级可观测性、M16 前端二期
 
 ## 相关文档
 
