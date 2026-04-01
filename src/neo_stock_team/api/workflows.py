@@ -3,9 +3,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from neo_stock_team.api.deps import get_current_user
 from neo_stock_team.db.session import get_session
+from neo_stock_team.engine.topology import parse_topology, validate_dag
 from neo_stock_team.models.user import User
 from neo_stock_team.repositories import workflow as wf_repo
-from neo_stock_team.schemas.workflow import WorkflowCreate, WorkflowResponse, WorkflowUpdate
+from neo_stock_team.schemas.workflow import StepConfig, WorkflowCreate, WorkflowResponse, WorkflowUpdate
 
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 
@@ -72,3 +73,28 @@ async def delete(
     if wf is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workflow 不存在")
     await wf_repo.delete_workflow(session, wf)
+
+
+@router.get("/{workflow_id}/topology")
+async def get_topology(
+    workflow_id: str,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """返回 Workflow 的 DAG 拓扑结构（依赖关系 + 拓扑排序）。"""
+    owner_id = None if current_user.role == "admin" else current_user.id
+    wf = await wf_repo.get_workflow(session, workflow_id, owner_id=owner_id)
+    if wf is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workflow 不存在")
+
+    step_configs = [StepConfig.model_validate(s) for s in (wf.steps or [])]
+    try:
+        topology = parse_topology(step_configs)
+        validate_dag(topology)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+
+    return {
+        "steps": topology["steps"],
+        "dependencies": topology["dependencies"],
+    }

@@ -48,3 +48,16 @@ async def update_step_run(session: AsyncSession, step: StepRun, **kwargs) -> Ste
     await session.commit()
     await session.refresh(step)
     return step
+
+
+async def list_step_runs(session: AsyncSession, workflow_run_id: str) -> list[StepRun]:
+    stmt = select(StepRun).where(StepRun.workflow_run_id == workflow_run_id).order_by(StepRun.created_at.asc())
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def list_interrupted_runs(session: AsyncSession) -> list[WorkflowRun]:
+    """查询处于 running 或 pending 状态的运行（服务重启恢复用）。"""
+    stmt = select(WorkflowRun).where(WorkflowRun.status.in_(["running", "pending"]))
+    result = await session.execute(stmt)
+    return list(result.scalars().all())

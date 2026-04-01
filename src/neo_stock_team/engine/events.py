@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -58,3 +58,84 @@ class EventEmitter:
                         result.close()  # 避免 RuntimeWarning: coroutine was never awaited
             except Exception:
                 logger.exception("EventEmitter callback error for %s", event_type)
+
+
+# ---------------------------------------------------------------------------
+# 进程内事件总线（一期：asyncio.Queue；二期替换为 Redis Pub/Sub）
+# ---------------------------------------------------------------------------
+
+_CLOSE_SENTINEL: object = object()
+
+
+class EventBus:
+    """进程内 SSE 事件分发总线。
+
+    每次 Workflow 运行对应一个 channel（run_id），SSE 端点注册订阅队列后
+    由 executor 发布事件。支持多个并发订阅者（多个 SSE 客户端连接同一 run）。
+
+    设计文档 §14.3。
+    """
+
+    def __init__(self) -> None:
+        self._channels: dict[str, list[asyncio.Queue[Any]]] = defaultdict(list)
+
+    # ------------------------------------------------------------------
+    # 订阅管理
+    # ------------------------------------------------------------------
+
+    def register(self, run_id: str) -> asyncio.Queue[Any]:
+        """注册新的 SSE 订阅队列。
+
+        必须在调用 replay_history 之前注册，确保回放期间产生的新事件不丢失。
+        该方法为同步，可在非 async 上下文中调用。
+        """
+        q: asyncio.Queue[Any] = asyncio.Queue()
+        self._channels[run_id].append(q)
+        logger.debug("EventBus: registered queue for run_id=%s", run_id)
+        return q
+
+    def unregister(self, run_id: str, queue: asyncio.Queue[Any]) -> None:
+        """移除单个订阅队列。"""
+        queues = self._channels.get(run_id)
+        if queues and queue in queues:
+            queues.remove(queue)
+            if not queues:
+                del self._channels[run_id]
+        logger.debug("EventBus: unregistered queue for run_id=%s", run_id)
+
+    # ------------------------------------------------------------------
+    # 发布 / 关闭
+    # ------------------------------------------------------------------
+
+    async def publish(self, run_id: str, event: dict[str, Any]) -> None:
+        """发布事件到该 run_id 的所有订阅队列。"""
+        queues = self._channels.get(run_id)
+        if not queues:
+            return
+        for q in list(queues):
+            await q.put(event)
+
+    async def close_channel(self, run_id: str) -> None:
+        """向所有订阅队列发送关闭哨兵，通知消费者退出。"""
+        queues = self._channels.get(run_id)
+        if not queues:
+            return
+        for q in list(queues):
+            await q.put(_CLOSE_SENTINEL)
+        logger.debug("EventBus: closed channel for run_id=%s", run_id)
+
+    # ------------------------------------------------------------------
+    # 消费
+    # ------------------------------------------------------------------
+
+    async def consume(self, queue: asyncio.Queue[Any]) -> AsyncIterator[dict[str, Any]]:
+        """持续消费队列事件，直到收到关闭哨兵后退出。"""
+        while True:
+            item = await queue.get()
+            if item is _CLOSE_SENTINEL:
+                break
+            yield item
+
+
+# 全局单例，进程内共享
+event_bus = EventBus()
