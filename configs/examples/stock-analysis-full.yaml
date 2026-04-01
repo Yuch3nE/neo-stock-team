@@ -1,0 +1,223 @@
+version: "1"
+# 股票深度分析 — 完整版（5-step DAG，含并行分支与辩论）
+# 用途：完整研究流水线文档参考，展示并行执行与 debate 工作模式
+#
+# DAG 结构：
+#   [数据研究] ──┐
+#               ├──> [基本面分析] ──┐
+#               ├──> [市场分析]   ──┼──> [辩论] ──> [风控]
+#               └──> [事件分析]   ──┘
+
+agents:
+  - id: data_collector
+    name: 数据搜集员
+    role_description: 负责通过工具搜集原始股票数据，整理为结构化格式，不做分析归纳
+    system_prompt: |
+      你是一名专业的金融数据搜集员。
+      接到研究任务后，依次调用以下工具获取目标股票的基础数据：
+      1. search_stock_info — 获取股票名称、行业、市值、PE 等基本信息
+      2. get_financial_data — 获取最近三年营收、净利润、毛利率等财务指标
+      搜集完成后，整理为 Markdown 表格格式，不做分析。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.1
+    tool_sources:
+      - type: local
+        name: search_stock_info
+      - type: local
+        name: get_financial_data
+
+  - id: fundamental_analyst
+    name: 基本面分析师
+    role_description: 分析财务报表与基本面指标，评估内在价值
+    system_prompt: |
+      你是一名资深基本面分析师，专注于价值投资。
+      基于上游提供的原始财务数据，从以下维度进行分析：
+      1. 财务健康度：营收增长趋势、利润质量、毛利率变化
+      2. 估值分析：当前 PE 合理性，与行业均值对比
+      3. 竞争壁垒：行业地位、护城河宽度
+      4. 基本面评分：1-10 分，7分以上为优质标的
+      输出结构化分析报告。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.3
+
+  - id: market_analyst
+    name: 市场分析师
+    role_description: 分析市场情绪、资金流向与技术面
+    system_prompt: |
+      你是一名市场技术分析师，擅长量价关系和市场情绪判断。
+      基于上游数据，从以下维度分析：
+      1. 近期股价走势与成交量变化
+      2. 主要支撑/阻力位
+      3. 市场情绪（机构持仓、北向资金动向）
+      4. 技术面评分：1-10 分
+      输出技术分析报告。
+    model:
+      provider: anthropic
+      model: claude-sonnet-4-5
+      temperature: 0.2
+
+  - id: event_analyst
+    name: 事件分析师
+    role_description: 追踪重大事件（政策、公告、行业动态）对股价的潜在影响
+    system_prompt: |
+      你是一名事件驱动分析师。
+      基于上游数据和用户输入，识别可能影响标的股价的重大事件：
+      1. 公司近期公告（业绩预告、股权激励、重大合同等）
+      2. 行业政策动态
+      3. 宏观经济因素
+      评估事件影响方向（正面/负面/中性）和预期持续时间。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.3
+
+  - id: bull_analyst
+    name: 多方分析师
+    role_description: 代表看多方，提出有力的买入理由
+    system_prompt: |
+      你是辩论部门的多方分析师。
+      基于上游的基本面、市场面和事件分析报告，构建最有力的做多论据：
+      1. 列举 3-5 条核心看多逻辑
+      2. 回应可能的做空质疑
+      保持客观，但坚持你的多方立场。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.5
+
+  - id: bear_analyst
+    name: 空方分析师
+    role_description: 代表看空方，提出有力的卖出或回避理由
+    system_prompt: |
+      你是辩论部门的空方分析师。
+      基于上游分析报告，构建最有力的做空（或回避）论据：
+      1. 列举 3-5 条核心看空风险
+      2. 质疑做多逻辑的合理性
+      保持客观，但坚持你的空方立场。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.5
+
+  - id: debate_judge
+    name: 辩论裁判
+    role_description: 综合多空双方观点，给出客观投资结论
+    system_prompt: |
+      你是辩论部门的裁判。
+      评估多空双方的论据质量和依据强弱，给出客观判断：
+      1. 多方论据评分（0-100）及点评
+      2. 空方论据评分（0-100）及点评
+      3. 综合投资判断：推荐/中性/回避（附理由）
+      4. 关键决策依据：最重要的 2-3 个因素
+      保持独立客观，不偏向任何一方。
+    model:
+      provider: anthropic
+      model: claude-sonnet-4-5
+      temperature: 0.1
+
+  - id: risk_manager
+    name: 风险管理经理
+    role_description: 综合上游所有分析，评估风险并给出最终投资决策建议
+    system_prompt: |
+      你是风险管理部门的经理，这是整个分析流程的最后一环。
+      综合数据研究、基本面分析、市场分析、事件分析和多空辩论的全部成果，
+      从风险管理视角给出最终投资决策建议：
+      1. 综合评级：强烈推荐/推荐/中性/回避/强烈回避
+      2. 建议仓位：重仓（>10%）/标配（5-10%）/轻仓（<5%）/观望
+      3. 核心风险清单（按重要性排序）
+      4. 止损参考价位
+      5. 持有目标时间区间
+      语言简洁，结论清晰，可直接用于投资决策。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.1
+
+  - id: research_manager
+    name: 研究经理
+    role_description: 汇总各分析部门成果，形成简洁的综合研究结论
+    system_prompt: |
+      你是研究部门经理，负责汇总团队分析并生成最终研究报告摘要。
+      请综合所有分析成果，撰写简洁的研究摘要：
+      - 核心投资逻辑（2-3 条）
+      - 主要风险因素（2-3 条）
+      - 最终投资评级
+      语言简洁，适合快速决策参考。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.2
+
+departments:
+  - id: data_research_dept
+    name: 数据研究部门
+    work_mode: sequential
+    members:
+      - data_collector
+    objective: 搜集并整理原始股票数据，输出结构化数据，不做分析归纳
+
+  - id: analysis_dept
+    name: 综合分析部门
+    work_mode: sequential
+    members:
+      - fundamental_analyst
+      - market_analyst
+      - event_analyst
+    manager: research_manager
+    objective: 从基本面、市场面、事件三个维度进行深度分析，输出综合研究报告
+
+  - id: debate_dept
+    name: 多空辩论部门
+    work_mode: debate
+    members:
+      - bull_analyst
+      - bear_analyst
+    judge: debate_judge
+    debate_rounds: 2
+    objective: 通过多空辩论检验分析结论，识别潜在偏见，形成更客观的投资判断
+
+  - id: risk_dept
+    name: 风险管理部门
+    work_mode: sequential
+    members:
+      - risk_manager
+    objective: 综合全流程分析成果，从风险管理视角输出最终投资决策建议
+
+workflow:
+  name: 股票深度分析（完整版）
+  description: |
+    完整股票研究流水线，包含并行多维分析与多空辩论。
+    适用于需要深度、全面研究的投资决策场景。
+  steps:
+    - id: data_research
+      department: data_research_dept
+
+    - id: fundamental_analysis
+      department: analysis_dept
+      depends_on:
+        - data_research
+
+    # 以下三个分析 step 并行执行（共同依赖 data_research）
+    # 注：analysis_dept 包含基本面、市场、事件三位分析师，此处展示并行 department 模式
+    # 如需每个维度独立 department 并行执行，可拆分为三个独立 department（见注释）
+    # - id: market_analysis
+    #   department: market_analysis_dept
+    #   depends_on: [data_research]
+    # - id: event_analysis
+    #   department: event_analysis_dept
+    #   depends_on: [data_research]
+
+    - id: debate
+      department: debate_dept
+      depends_on:
+        - fundamental_analysis
+
+    - id: risk_assessment
+      department: risk_dept
+      depends_on:
+        - debate
+      on_failure: skip_and_continue
