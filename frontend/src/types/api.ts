@@ -1,0 +1,247 @@
+// ============================================================
+// 与后端 Pydantic schemas 1:1 对应的 TypeScript 类型定义
+// ============================================================
+
+// ---------------------- Common ----------------------
+
+export interface ModelConfig {
+  provider: string;
+  model: string;
+  temperature: number;
+  max_tokens: number;
+  base_url: string | null;
+  api_key_env: string | null;
+}
+
+export interface LocalToolSource {
+  type: "local";
+  name: string;
+}
+
+export interface MCPServerSource {
+  type: "mcp";
+  uri: string;
+  tools: string[] | null;
+}
+
+export interface SkillPackSource {
+  type: "skill";
+  skill_id: string;
+}
+
+export type ToolSource = LocalToolSource | MCPServerSource | SkillPackSource;
+
+// ---------------------- Auth ----------------------
+
+export interface UserCreate {
+  username: string;
+  password: string;
+  email?: string;
+}
+
+export interface UserLogin {
+  username: string;
+  password: string;
+}
+
+export interface UserResponse {
+  id: string;
+  username: string;
+  email: string | null;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+// ---------------------- Agent ----------------------
+
+export interface AgentCreate {
+  name: string;
+  role_description?: string;
+  system_prompt?: string;
+  guidance_prompt?: string;
+  model_config_json?: ModelConfig;
+  tool_sources_json?: ToolSource[];
+}
+
+export interface AgentUpdate {
+  name?: string;
+  role_description?: string;
+  system_prompt?: string;
+  guidance_prompt?: string;
+  model_config_json?: ModelConfig;
+  tool_sources_json?: ToolSource[];
+}
+
+export interface AgentResponse {
+  id: string;
+  name: string;
+  role_description: string | null;
+  system_prompt: string;
+  guidance_prompt: string | null;
+  model_config_json: ModelConfig | null;
+  tool_sources_json: ToolSource[] | null;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// ---------------------- Department ----------------------
+
+export interface DepartmentCreate {
+  name: string;
+  work_mode?: string;
+  objective?: string;
+  member_agent_ids?: string[];
+  manager_agent_id?: string;
+  judge_agent_id?: string;
+  debate_rounds?: number;
+}
+
+export interface DepartmentUpdate {
+  name?: string;
+  work_mode?: string;
+  objective?: string;
+  member_agent_ids?: string[];
+  manager_agent_id?: string;
+  judge_agent_id?: string;
+  debate_rounds?: number;
+}
+
+export interface DepartmentResponse {
+  id: string;
+  name: string;
+  work_mode: string;
+  objective: string | null;
+  member_agent_ids: string[];
+  manager_agent_id: string | null;
+  judge_agent_id: string | null;
+  debate_rounds: number | null;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// ---------------------- Workflow ----------------------
+
+export interface StepConfig {
+  id: string;
+  agent?: string;
+  department?: string;
+  depends_on: string[];
+  on_failure?: string;
+}
+
+export interface WorkflowCreate {
+  name: string;
+  description?: string;
+  steps?: StepConfig[];
+  topology?: Record<string, unknown>;
+}
+
+export interface WorkflowUpdate {
+  name?: string;
+  description?: string;
+  steps?: StepConfig[];
+  topology?: Record<string, unknown>;
+}
+
+export interface WorkflowResponse {
+  id: string;
+  name: string;
+  description: string | null;
+  steps: StepConfig[];
+  topology: Record<string, unknown> | null;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowTopology {
+  steps: Record<string, unknown>;
+  dependencies: Record<string, string[]>;
+}
+
+// ---------------------- Run ----------------------
+
+export interface WorkflowRunCreate {
+  user_input?: string;
+}
+
+export interface WorkflowRunResponse {
+  id: string;
+  workflow_id: string;
+  user_id: string;
+  status: "pending" | "running" | "completed" | "failed" | "cancelled" | "interrupted";
+  current_step_id: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  created_at: string;
+}
+
+export interface WorkflowRunDetail extends WorkflowRunResponse {
+  config_snapshot_json: Record<string, unknown> | null;
+  failure_reason?: string | null;
+}
+
+export interface StepRunResponse {
+  id: string;
+  workflow_run_id: string;
+  step_id: string;
+  department_id: string;
+  agent_id: string | null;
+  work_mode: string | null;
+  status: string;
+  current_phase: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+export interface ResultDocResponse {
+  id: string;
+  workflow_run_id: string;
+  step_run_id: string | null;
+  source_type: string;
+  source_id: string;
+  doc_type: string;
+  title: string | null;
+  summary: string | null;
+  content: string;
+  created_at: string;
+}
+
+// ---------------------- SSE Events ----------------------
+
+export type SSEEventType =
+  | "agent.llm_start"
+  | "agent.streaming_delta"
+  | "agent.llm_end"
+  | "agent.tool_calling"
+  | "agent.tool_result"
+  | "agent.completed"
+  | "department.start"
+  | "department.member_start"
+  | "department.member_completed"
+  | "department.manager_start"
+  | "department.completed"
+  | "debate.round_start"
+  | "debate.judge_evaluation"
+  | "debate.judge_verdict";
+
+export interface SSEEvent {
+  seq: number;
+  event_type: SSEEventType | string;
+  data: Record<string, unknown>;
+}
+
+// ---------------------- API Error ----------------------
+
+export interface APIError {
+  detail: string | Record<string, unknown>;
+}

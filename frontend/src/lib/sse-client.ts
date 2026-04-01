@@ -1,0 +1,73 @@
+import { fetchEventSource } from "@microsoft/fetch-event-source";
+import { useAuthStore } from "@/stores/auth-store";
+import type { SSEEvent } from "@/types/api";
+
+const BASE_URL = "";
+
+export type SSEEventCallback = (event: SSEEvent) => void;
+export type SSECloseCallback = () => void;
+export type SSEErrorCallback = (err: unknown) => void;
+
+interface SSEOptions {
+  lastSeq?: number;
+  onEvent: SSEEventCallback;
+  onClose?: SSECloseCallback;
+  onError?: SSEErrorCallback;
+  signal?: AbortSignal;
+}
+
+/**
+ * 订阅 Workflow 运行 SSE 事件流
+ * - 自动注入 Authorization: Bearer
+ * - 支持 lastSeq 断线重连
+ */
+export function connectSSE(workflowRunId: string, options: SSEOptions): AbortController {
+  const controller = options.signal
+    ? (() => {
+        // 如果外部传入 signal，则创建一个新的 controller 并与外部 signal 联动
+        const c = new AbortController();
+        options.signal!.addEventListener("abort", () => c.abort());
+        return c;
+      })()
+    : new AbortController();
+
+  const lastSeq = options.lastSeq ?? 0;
+  const url = `${BASE_URL}/api/workflows/runs/${workflowRunId}/stream?last_seq=${lastSeq}`;
+
+  const token = useAuthStore.getState().accessToken;
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  fetchEventSource(url, {
+    method: "GET",
+    headers,
+    credentials: "include",
+    signal: controller.signal,
+    onmessage(msg) {
+      if (!msg.event || !msg.data) return;
+      const seq = msg.id ? parseInt(msg.id, 10) : 0;
+      try {
+        const data = JSON.parse(msg.data);
+        options.onEvent({
+          seq,
+          event_type: msg.event,
+          data,
+        });
+      } catch {
+        // 忽略解析失败的事件
+      }
+    },
+    onclose() {
+      options.onClose?.();
+    },
+    onerror(err) {
+      options.onError?.(err);
+      // 抛出异常阻止 fetchEventSource 自动重连（由调用方决定是否重连）
+      throw err;
+    },
+  });
+
+  return controller;
+}

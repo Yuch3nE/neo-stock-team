@@ -1,0 +1,29 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { WorkflowForm } from "@/components/workflows/workflow-form";
+import { useCreateWorkflow } from "@/hooks/use-workflows";
+import { toast } from "sonner";
+import type { WorkflowCreate } from "@/types/api";
+
+export default function NewWorkflowPage() {
+  const router = useRouter();
+  const createWorkflow = useCreateWorkflow();
+
+  async function handleSubmit(data: WorkflowCreate) {
+    try {
+      await createWorkflow.mutateAsync(data);
+      toast.success("Workflow 创建成功");
+      router.push("/workflows");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "创建失败");
+    }
+  }
+
+  return (
+    <div className="p-8">
+      <h1 className="text-2xl font-bold mb-6">创建 Workflow</h1>
+      <WorkflowForm onSubmit={handleSubmit} loading={createWorkflow.isPending} submitLabel="创建" />
+    </div>
+  );
+}
