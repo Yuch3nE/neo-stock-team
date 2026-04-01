@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+import asyncio
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from langchain_core.messages import AIMessageChunk, HumanMessage, ToolMessage
@@ -229,8 +230,9 @@ def _make_failing_then_success_model(
     return model
 
 
-async def test_run_agent_llm_retry_success():
+async def test_run_agent_llm_retry_success(monkeypatch):
     """LLM 第 1 次 rate_limit 失败，第 2 次成功（§17.1：3 次指数退避）。"""
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock(return_value=None))
     success = AIMessageChunk(content="分析完成")
     model = _make_failing_then_success_model(
         fail_count=1,
@@ -248,8 +250,9 @@ async def test_run_agent_llm_retry_success():
     assert not result.is_failed
 
 
-async def test_run_agent_llm_retry_exhausted():
+async def test_run_agent_llm_retry_exhausted(monkeypatch):
     """LLM 连续 3 次超时，耗尽后抛出 AgentExecutionError（§17.1）。"""
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock(return_value=None))
     model = _make_failing_then_success_model(
         fail_count=10,
         error=TimeoutError(),
@@ -264,8 +267,9 @@ async def test_run_agent_llm_retry_exhausted():
         )
 
 
-async def test_run_agent_tool_retry_success():
+async def test_run_agent_tool_retry_success(monkeypatch):
     """工具第 1 次 timeout，第 2 次成功（§17.2：2 次固定间隔 0s 重试）。"""
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock(return_value=None))
     call_count = 0
 
     @tool
@@ -295,8 +299,9 @@ async def test_run_agent_tool_retry_success():
     assert call_count == 2  # 确认重试了一次
 
 
-async def test_run_agent_tool_retry_exhausted():
+async def test_run_agent_tool_retry_exhausted(monkeypatch):
     """工具连续 2 次失败，LLM 收到"不可用"消息（§17.2）。"""
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock(return_value=None))
 
     @tool
     async def always_broken(x: str) -> str:

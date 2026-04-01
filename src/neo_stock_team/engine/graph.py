@@ -291,7 +291,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                 "step_runtime": {step_id: completed_runtime},
             }
 
-        except Exception:
+        except Exception as exc:
             logger.exception("execute_step %s failed", step_id)
 
             if step_run is not None and session is not None:
@@ -338,10 +338,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                     "ended_at": now,
                 }
                 existing_run = state.get("run") or {}
-                # 提取失败原因（取 except 捕获的异常信息写入 state）
-                import sys  # noqa: PLC0415
-                exc_info = sys.exc_info()
-                reason = str(exc_info[1]) if exc_info[1] else f"step {step_id!r} 执行失败"
+                reason = str(exc) if exc else f"step {step_id!r} 执行失败"
                 failed_run: RunInfo = {
                     **existing_run,  # type: ignore[misc]
                     "status": "failed",

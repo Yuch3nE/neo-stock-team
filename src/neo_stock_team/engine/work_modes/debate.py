@@ -223,7 +223,7 @@ class DebateMode(WorkMode):
                     all_data_attachments.extend(judge_eval_result.data_attachments)
             except Exception as exc:
                 logger.warning("debate: judge 轮间评判失败（第 %d 轮）: %s", round_num, exc)
-                latest_judge_eval = ""  # 跳过本轮评判，继续辩论
+                latest_judge_eval = f"[裁判评判失败: {exc}]"  # 保留错误记录，辩论继续
 
             debate_transcript_parts.append(
                 f"## 第 {round_num} 轮 - 裁判评判\n\n{latest_judge_eval}"
