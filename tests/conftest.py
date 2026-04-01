@@ -1,8 +1,9 @@
 import os
 
-# db/session.py 在模块级调用 get_settings()，测试用 SECRET_KEY 必须在所有导入前注入
-os.environ.setdefault("SECRET_KEY", "test-only-insecure-do-not-use-in-production")
-os.environ.setdefault("COOKIE_SECURE", "false")  # 测试环境走 HTTP，不需要 Secure cookie
+# db/session.py 在模块级调用 get_settings()，测试用 secret_key 必须在所有导入前注入
+# 使用 env_nested_delimiter="__" 格式覆盖嵌套字段
+os.environ.setdefault("AUTH__SECRET_KEY", "test-only-insecure-do-not-use-in-production")
+os.environ.setdefault("AUTH__COOKIE_SECURE", "false")  # 测试环境走 HTTP，不需要 Secure cookie
 
 import asyncio
 from collections.abc import AsyncGenerator, Generator

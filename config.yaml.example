@@ -2,29 +2,61 @@
 # 复制本文件为 config.yaml 并按需修改
 #
 # 优先级：环境变量 > config.yaml > 默认值
-# Docker / CI 场景可直接用环境变量覆盖本文件中的任意字段
+# Docker / CI 场景可直接用环境变量覆盖，格式：AUTH__SECRET_KEY=xxx（双下划线分隔嵌套路径）
 
 # ── 数据库 ──────────────────────────────────────────────────────────────────
-database_url: "sqlite+aiosqlite:///./dev.db"
-# 生产环境示例（PostgreSQL）：
-# database_url: "postgresql+asyncpg://user:pass@localhost:5432/neo_stock"
+database:
+  type: sqlite               # sqlite | postgresql
+  path: ./dev.db             # SQLite 数据库文件路径
+  # PostgreSQL 示例（type 改为 postgresql 后填写以下字段）：
+  # host: localhost
+  # port: 5432
+  # user: postgres
+  # password: ""
+  # name: neo_stock
 
 # ── 认证（必填） ─────────────────────────────────────────────────────────────
-secret_key: "please-change-this-to-a-long-random-string"
-access_token_expire_minutes: 30
-refresh_token_expire_days: 7
-cookie_secure: false  # 本地 HTTP 开发设为 false；生产环境改为 true
+auth:
+  secret_key: "please-change-this-to-a-long-random-string"
+  access_token_expire_minutes: 30
+  refresh_token_expire_days: 7
+  cookie_secure: false       # 本地 HTTP 开发设为 false；生产环境改为 true
 
-# ── 大模型 API Keys（按需填写至少一个） ───────────────────────────────────────
-openai_api_key: ""
-openai_base_url: ""        # 留空则使用 OpenAI 官方地址
-anthropic_api_key: ""
-dashscope_api_key: ""      # 阿里云百炼
-deepseek_api_key: ""
-google_api_key: ""         # Gemini
+# ── 大模型供应商（按需填写至少一个 api_key） ──────────────────────────────────
+models:
+  default: "openai/gpt-4o"   # 格式：<provider>/<model-id>
 
-# ── 默认模型 ──────────────────────────────────────────────────────────────────
-default_model: "openai/gpt-4o"
+  openai:
+    api_key: ""
+    base_url: ""             # 留空使用官方地址；代理时填写如 https://api.example.com/v1
+
+  anthropic:
+    api_key: ""
+
+  deepseek:
+    api_key: ""
+    base_url: ""             # 留空使用 https://api.deepseek.com/v1
+    # DeepSeek-R1 推理模式示例：
+    # extra_body:
+    #   thinking:
+    #     type: enabled
+    #     budget_tokens: 8000
+
+  dashscope:
+    api_key: ""
+    base_url: ""             # 留空使用阿里云百炼默认地址
+
+  gemini:
+    api_key: ""
+
+  litellm:
+    api_key: ""
+    base_url: ""
+
+  openai_compatible:
+    api_key: ""
+    base_url: ""             # 必填，指向兼容 OpenAI 接口的自定义端点
 
 # ── 应用 ──────────────────────────────────────────────────────────────────────
-debug: false
+app:
+  debug: false

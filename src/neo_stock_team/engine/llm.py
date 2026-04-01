@@ -3,11 +3,14 @@ from __future__ import annotations
 import logging
 import os
 from enum import StrEnum
-from typing import TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from langchain_core.language_models import BaseChatModel
 
 from neo_stock_team.schemas.common import ModelConfig
+
+if TYPE_CHECKING:
+    from neo_stock_team.config import ProviderSettings
 
 logger = logging.getLogger(__name__)
 
@@ -70,11 +73,23 @@ PROVIDER_REGISTRY: dict[LLMProvider, ProviderConfig] = {
 }
 
 
+def _get_provider_settings(provider: LLMProvider) -> ProviderSettings | None:
+    """从全局 Settings 获取该 provider 的连接参数。"""
+    try:
+        from neo_stock_team.config import get_settings
+        settings = get_settings()
+        return getattr(settings.models, provider.value.replace("-", "_"), None)
+    except Exception:
+        return None
+
+
 def _resolve_api_key(model_config: ModelConfig, provider_config: ProviderConfig) -> str | None:
-    """从环境变量解析 API key。优先使用 model_config 中指定的 env 名。"""
+    """API key 优先级：model_config.api_key_env → 环境变量 → config.yaml provider 配置。"""
     env_name = model_config.api_key_env or provider_config.get("default_api_key_env")
     if env_name:
-        return os.environ.get(env_name)
+        val = os.environ.get(env_name)
+        if val:
+            return val
     return None
 
 
@@ -91,7 +106,12 @@ def create_chat_model(model_config: ModelConfig) -> BaseChatModel:
         raise ValueError(msg)
 
     provider_config = PROVIDER_REGISTRY[provider]
+    provider_settings = _get_provider_settings(provider)
+
+    # API key：env var 优先，若未设置则回落到 config.yaml provider 配置
     api_key = _resolve_api_key(model_config, provider_config)
+    if not api_key and provider_settings and provider_settings.api_key:
+        api_key = provider_settings.api_key
 
     common_kwargs: dict = {
         "model": model_config.model,
@@ -100,7 +120,7 @@ def create_chat_model(model_config: ModelConfig) -> BaseChatModel:
     }
 
     if provider in (LLMProvider.OPENAI, LLMProvider.DEEPSEEK, LLMProvider.DASHSCOPE, LLMProvider.OPENAI_COMPATIBLE):
-        return _create_openai_compatible(provider, provider_config, model_config, api_key, common_kwargs)
+        return _create_openai_compatible(provider, provider_config, model_config, api_key, provider_settings, common_kwargs)
 
     if provider == LLMProvider.ANTHROPIC:
         return _create_anthropic(api_key, common_kwargs)
@@ -120,21 +140,36 @@ def _create_openai_compatible(
     provider_config: ProviderConfig,
     model_config: ModelConfig,
     api_key: str | None,
+    provider_settings: ProviderSettings | None,
     common_kwargs: dict,
 ) -> BaseChatModel:
     from langchain_openai import ChatOpenAI
 
-    base_url = model_config.base_url or provider_config.get("default_base_url")
+    # base_url 优先级：model_config 覆盖 > config.yaml provider 配置 > PROVIDER_REGISTRY 默认
+    base_url = (
+        model_config.base_url
+        or (provider_settings.base_url if provider_settings and provider_settings.base_url else None)
+        or provider_config.get("default_base_url")
+    )
 
     if provider == LLMProvider.OPENAI_COMPATIBLE and not base_url:
         msg = "openai_compatible provider 必须提供 base_url"
         raise ValueError(msg)
 
-    kwargs = {**common_kwargs}
+    kwargs: dict[str, Any] = {**common_kwargs}
     if api_key:
         kwargs["api_key"] = api_key
     if base_url:
         kwargs["base_url"] = base_url
+
+    # extra_body：model_config 覆盖合并到 provider_settings 基础之上
+    merged_extra_body: dict[str, Any] = {}
+    if provider_settings and provider_settings.extra_body:
+        merged_extra_body.update(provider_settings.extra_body)
+    if model_config.extra_body:
+        merged_extra_body.update(model_config.extra_body)
+    if merged_extra_body:
+        kwargs["model_kwargs"] = {"extra_body": merged_extra_body}
 
     return ChatOpenAI(**kwargs)
 

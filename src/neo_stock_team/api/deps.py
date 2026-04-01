@@ -23,19 +23,19 @@ def get_password_hash(password: str) -> str:
 
 def create_access_token(subject: str) -> str:
     settings = get_settings()
-    expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
-    return jwt.encode({"sub": subject, "exp": expire}, settings.secret_key, algorithm="HS256")
+    expire = datetime.now(UTC) + timedelta(minutes=settings.auth.access_token_expire_minutes)
+    return jwt.encode({"sub": subject, "exp": expire}, settings.auth.secret_key, algorithm="HS256")
 
 
 def create_refresh_token(subject: str) -> str:
     settings = get_settings()
-    expire = datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days)
-    return jwt.encode({"sub": subject, "exp": expire, "type": "refresh"}, settings.secret_key, algorithm="HS256")
+    expire = datetime.now(UTC) + timedelta(days=settings.auth.refresh_token_expire_days)
+    return jwt.encode({"sub": subject, "exp": expire, "type": "refresh"}, settings.auth.secret_key, algorithm="HS256")
 
 
 def decode_token(token: str) -> dict:
     settings = get_settings()
-    return jwt.decode(token, settings.secret_key, algorithms=["HS256"])
+    return jwt.decode(token, settings.auth.secret_key, algorithms=["HS256"])
 
 
 async def get_current_user(

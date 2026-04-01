@@ -81,25 +81,44 @@ cp config.yaml.example config.yaml
 
 ```yaml
 # 数据库（默认 SQLite，开箱即用）
-database_url: "sqlite+aiosqlite:///./dev.db"
+database:
+  type: sqlite
+  path: ./dev.db
+  # PostgreSQL 时改为：
+  # type: postgresql
+  # host: localhost
+  # port: 5432
+  # user: postgres
+  # password: ""
+  # name: neo_stock
 
-# 认证（必填，改成随机长字符串）
-secret_key: "please-change-this-to-a-long-random-string"
-cookie_secure: false   # 本地 HTTP 开发设为 false；生产改为 true
+# 认证（必填）
+auth:
+  secret_key: "please-change-this-to-a-long-random-string"
+  cookie_secure: false    # 本地 HTTP 开发设为 false；生产改为 true
 
-# 大模型 API Keys（按需填入至少一个）
-openai_api_key: ""
-anthropic_api_key: ""
-dashscope_api_key: ""
-deepseek_api_key: ""
-google_api_key: ""
+# 大模型供应商（按需填入至少一个 api_key）
+models:
+  default: "openai/gpt-4o"   # 格式：<provider>/<model-id>
+  openai:
+    api_key: ""
+    base_url: ""             # 代理时填写
+  deepseek:
+    api_key: ""
+    # extra_body:            # 推理模式示例
+    #   thinking:
+    #     type: enabled
+    #     budget_tokens: 8000
+  # anthropic / dashscope / gemini / litellm / openai_compatible 同上
 
-# 默认模型
-default_model: "openai/gpt-4o"
+# 应用
+app:
+  debug: false
 ```
 
 > `config.yaml` 已被 `.gitignore` 忽略，不会提交到版本控制。  
-> Docker / CI 场景可直接使用环境变量覆盖（优先级：环境变量 > config.yaml > 默认值）。
+> Docker / CI 场景可直接使用环境变量覆盖（优先级：环境变量 > config.yaml > 默认值），  
+> 格式：`AUTH__SECRET_KEY=xxx`（双下划线分隔嵌套路径）。
 
 ### 4. 初始化数据库
 

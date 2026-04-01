@@ -8,13 +8,13 @@ from neo_stock_team.config import get_settings
 settings = get_settings()
 
 engine = create_async_engine(
-    settings.database_url,
-    echo=settings.debug,
+    settings.database.url,
+    echo=settings.app.debug,
     future=True,
 )
 
 # SQLite：开启 WAL 模式和外键约束
-if settings.database_url.startswith("sqlite"):
+if settings.database.url.startswith("sqlite"):
 
     @event.listens_for(engine.sync_engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, _connection_record):  # type: ignore[no-untyped-def]

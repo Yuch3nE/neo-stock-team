@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -14,6 +14,7 @@ class ModelConfig(BaseModel):
     max_tokens: int = 4096
     base_url: str | None = None
     api_key_env: str | None = None
+    extra_body: dict[str, Any] = {}  # 透传给 LLM 请求体（如 reasoning_effort、thinking 等参数）
 
 
 class LocalToolSource(BaseModel):
