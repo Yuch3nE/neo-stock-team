@@ -13,6 +13,8 @@ venv/
 .env
 .env.*
 !.env.example
+config.yaml
+!config.yaml.example
 pip-wheel-metadata/
 htmlcov/
 .tox/

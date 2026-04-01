@@ -63,7 +63,7 @@ async def login(body: UserLogin, response: Response, session: AsyncSession = Dep
         key="refresh_token",
         value=refresh_token,
         httponly=True,
-        secure=get_settings().COOKIE_SECURE,
+        secure=get_settings().cookie_secure,
         samesite="lax",
         max_age=7 * 24 * 3600,
     )

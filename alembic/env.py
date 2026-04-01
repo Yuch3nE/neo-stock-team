@@ -24,7 +24,7 @@ config = context.config
 
 # 从应用配置读取 DATABASE_URL
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", settings.database_url)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

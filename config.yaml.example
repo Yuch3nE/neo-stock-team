@@ -1,0 +1,30 @@
+# Neo Stock Team 配置文件模板
+# 复制本文件为 config.yaml 并按需修改
+#
+# 优先级：环境变量 > config.yaml > 默认值
+# Docker / CI 场景可直接用环境变量覆盖本文件中的任意字段
+
+# ── 数据库 ──────────────────────────────────────────────────────────────────
+database_url: "sqlite+aiosqlite:///./dev.db"
+# 生产环境示例（PostgreSQL）：
+# database_url: "postgresql+asyncpg://user:pass@localhost:5432/neo_stock"
+
+# ── 认证（必填） ─────────────────────────────────────────────────────────────
+secret_key: "please-change-this-to-a-long-random-string"
+access_token_expire_minutes: 30
+refresh_token_expire_days: 7
+cookie_secure: false  # 本地 HTTP 开发设为 false；生产环境改为 true
+
+# ── 大模型 API Keys（按需填写至少一个） ───────────────────────────────────────
+openai_api_key: ""
+openai_base_url: ""        # 留空则使用 OpenAI 官方地址
+anthropic_api_key: ""
+dashscope_api_key: ""      # 阿里云百炼
+deepseek_api_key: ""
+google_api_key: ""         # Gemini
+
+# ── 默认模型 ──────────────────────────────────────────────────────────────────
+default_model: "openai/gpt-4o"
+
+# ── 应用 ──────────────────────────────────────────────────────────────────────
+debug: false

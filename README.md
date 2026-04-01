@@ -52,6 +52,7 @@ Neo Stock Team 是一个面向股票研究场景的多 Agent 协作平台。你�
 ### 1. 环境要求
 
 - Python 3.12+
+- Node.js 18+
 - uv
 - SQLite（默认）或 PostgreSQL（生产推荐）
 
@@ -60,31 +61,45 @@ Neo Stock Team 是一个面向股票研究场景的多 Agent 协作平台。你�
 ```bash
 git clone <your-repo-url>
 cd neo_stock_team
+
+# 后端依赖
 UV_CACHE_DIR=/tmp/uv-cache uv sync
+
+# 前端依赖
+cd frontend && npm install && cd ..
 ```
 
-### 3. 配置环境变量
+### 3. 创建配置文件
 
-在项目根目录创建 `.env` 文件：
+复制模板，按需修改：
 
-```env
-SECRET_KEY=please-change-this-to-a-long-random-string
-DATABASE_URL=sqlite+aiosqlite:///./dev.db
-COOKIE_SECURE=false
-
-# 按需启用模型提供商
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-DASHSCOPE_API_KEY=
-DEEPSEEK_API_KEY=
-GOOGLE_API_KEY=
+```bash
+cp config.yaml.example config.yaml
 ```
 
-说明：
+`config.yaml` 关键字段说明：
 
-- `SECRET_KEY` 必填，未设置时应用不会启动。
-- 本地开发如果使用 HTTP，`COOKIE_SECURE` 建议设为 `false`。
-- 默认数据库为 SQLite，无需额外安装数据库服务。
+```yaml
+# 数据库（默认 SQLite，开箱即用）
+database_url: "sqlite+aiosqlite:///./dev.db"
+
+# 认证（必填，改成随机长字符串）
+secret_key: "please-change-this-to-a-long-random-string"
+cookie_secure: false   # 本地 HTTP 开发设为 false；生产改为 true
+
+# 大模型 API Keys（按需填入至少一个）
+openai_api_key: ""
+anthropic_api_key: ""
+dashscope_api_key: ""
+deepseek_api_key: ""
+google_api_key: ""
+
+# 默认模型
+default_model: "openai/gpt-4o"
+```
+
+> `config.yaml` 已被 `.gitignore` 忽略，不会提交到版本控制。  
+> Docker / CI 场景可直接使用环境变量覆盖（优先级：环境变量 > config.yaml > 默认值）。
 
 ### 4. 初始化数据库
 
@@ -92,17 +107,30 @@ GOOGLE_API_KEY=
 UV_CACHE_DIR=/tmp/uv-cache uv run alembic upgrade head
 ```
 
-### 5. 启动服务
+### 5. 启动后端
 
 ```bash
 UV_CACHE_DIR=/tmp/uv-cache uv run uvicorn neo_stock_team.main:app --reload
 ```
 
-启动后可访问：
+后端地址：
 
-- `http://127.0.0.1:8000/api/health`
-- `http://127.0.0.1:8000/docs`
-- `http://127.0.0.1:8000/redoc`
+| 用途 | 地址 |
+|------|------|
+| 健康检查 | `http://127.0.0.1:8000/api/health` |
+| Swagger UI | `http://127.0.0.1:8000/docs` |
+| ReDoc | `http://127.0.0.1:8000/redoc` |
+
+### 6. 启动前端
+
+另开终端：
+
+```bash
+cd frontend
+npm run dev
+```
+
+前端默认在 `http://localhost:3000` 运行，自动代理 API 请求到后端 `8000` 端口。
 
 ## 使用流程
 
