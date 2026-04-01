@@ -29,11 +29,14 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
         {departments.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-lg border text-sm text-muted-foreground">运行后显示各 Department 输出</div>
         ) : (
-          departments.map((dept) => (
-            <div key={dept.id} className="h-48">
-              <StreamingPanel departmentId={dept.id} title={dept.name} />
-            </div>
-          ))
+          departments.map((dept) => {
+            const step = steps.find((s) => s.department === dept.id);
+            return (
+              <div key={dept.id} className="h-48">
+                <StreamingPanel departmentId={dept.id} stepId={step?.id} title={dept.name} />
+              </div>
+            );
+          })
         )}
       </div>
     </div>

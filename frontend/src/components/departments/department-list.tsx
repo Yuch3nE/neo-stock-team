@@ -1,25 +1,44 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Pencil, Trash2 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useDepartments, useDeleteDepartment } from "@/hooks/use-departments";
 import { toast } from "sonner";
+
+const WORK_MODE_LABELS: Record<string, string> = {
+  sequential: "顺序",
+  debate: "辩论",
+};
 
 export function DepartmentList() {
   const { data: departments, isLoading } = useDepartments();
   const deleteDept = useDeleteDepartment();
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
-  async function handleDelete(id: string, name: string) {
-    if (!confirm(`确认删除 Department「${name}」？`)) return;
+  async function confirmDelete() {
+    if (!deleteTarget) return;
     try {
-      await deleteDept.mutateAsync(id);
+      await deleteDept.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setDeleteTarget(null);
     }
   }
 
@@ -45,7 +64,8 @@ export function DepartmentList() {
   }
 
   return (
-    <Table>
+    <>
+      <Table>
       <TableHeader>
         <TableRow>
           <TableHead>名称</TableHead>
@@ -60,7 +80,9 @@ export function DepartmentList() {
           <TableRow key={dept.id}>
             <TableCell className="font-medium">{dept.name}</TableCell>
             <TableCell>
-              <Badge variant={dept.work_mode === "debate" ? "destructive" : "secondary"}>{dept.work_mode}</Badge>
+              <Badge variant={dept.work_mode === "debate" ? "outline" : "secondary"}>
+                {WORK_MODE_LABELS[dept.work_mode] ?? dept.work_mode}
+              </Badge>
             </TableCell>
             <TableCell>{dept.member_agent_ids.length}</TableCell>
             <TableCell className="max-w-xs truncate text-muted-foreground">{dept.objective ?? "—"}</TableCell>
@@ -74,7 +96,7 @@ export function DepartmentList() {
                 size="icon"
                 variant="ghost"
                 className="h-8 w-8 text-destructive hover:text-destructive"
-                onClick={() => handleDelete(dept.id, dept.name)}
+                onClick={() => setDeleteTarget({ id: dept.id, name: dept.name })}
                 disabled={deleteDept.isPending}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -84,5 +106,27 @@ export function DepartmentList() {
         ))}
       </TableBody>
     </Table>
+
+    <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>确认删除</AlertDialogTitle>
+          <AlertDialogDescription>
+            即将删除 Department「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={confirmDelete}
+            className="bg-destructive text-white hover:bg-destructive/90"
+            disabled={deleteDept.isPending}
+          >
+            删除
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

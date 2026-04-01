@@ -8,25 +8,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRuns } from "@/hooks/use-runs";
+import { useWorkflows } from "@/hooks/use-workflows";
+import { runStatusLabel, runStatusVariant } from "@/lib/status";
 import { Eye } from "lucide-react";
-import type { WorkflowRunResponse } from "@/types/api";
-
-function statusVariant(status: WorkflowRunResponse["status"]) {
-  switch (status) {
-    case "completed":
-      return "default";
-    case "failed":
-      return "destructive";
-    case "running":
-    case "pending":
-      return "secondary";
-    default:
-      return "outline";
-  }
-}
 
 export function RunHistoryList() {
   const { data: runs, isLoading } = useRuns();
+  const { data: workflows } = useWorkflows();
+
+  const workflowNameMap = Object.fromEntries((workflows ?? []).map((w) => [w.id, w.name]));
 
   if (isLoading) {
     return (
@@ -47,6 +37,7 @@ export function RunHistoryList() {
       <TableHeader>
         <TableRow>
           <TableHead>运行 ID</TableHead>
+          <TableHead>Workflow</TableHead>
           <TableHead>状态</TableHead>
           <TableHead>当前 Step</TableHead>
           <TableHead>创建时间</TableHead>
@@ -57,8 +48,9 @@ export function RunHistoryList() {
         {runs.map((run) => (
           <TableRow key={run.id}>
             <TableCell className="font-mono text-xs">{run.id.slice(0, 8)}…</TableCell>
+            <TableCell className="max-w-[160px] truncate text-sm">{workflowNameMap[run.workflow_id] ?? run.workflow_id.slice(0, 8) + "…"}</TableCell>
             <TableCell>
-              <Badge variant={statusVariant(run.status)}>{run.status}</Badge>
+              <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status)}</Badge>
             </TableCell>
             <TableCell className="text-sm text-muted-foreground">{run.current_step_id ?? "—"}</TableCell>
             <TableCell className="text-sm text-muted-foreground">

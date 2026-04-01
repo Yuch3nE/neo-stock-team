@@ -1,25 +1,39 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Pencil, Play, Trash2 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useWorkflows, useDeleteWorkflow } from "@/hooks/use-workflows";
 import { toast } from "sonner";
 
 export function WorkflowList() {
   const { data: workflows, isLoading } = useWorkflows();
   const deleteWorkflow = useDeleteWorkflow();
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
-  async function handleDelete(id: string, name: string) {
-    if (!confirm(`确认删除 Workflow「${name}」？`)) return;
+  async function confirmDelete() {
+    if (!deleteTarget) return;
     try {
-      await deleteWorkflow.mutateAsync(id);
+      await deleteWorkflow.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setDeleteTarget(null);
     }
   }
 
@@ -45,7 +59,8 @@ export function WorkflowList() {
   }
 
   return (
-    <Table>
+    <>
+      <Table>
       <TableHeader>
         <TableRow>
           <TableHead>名称</TableHead>
@@ -77,7 +92,7 @@ export function WorkflowList() {
                 size="icon"
                 variant="ghost"
                 className="h-8 w-8 text-destructive hover:text-destructive"
-                onClick={() => handleDelete(wf.id, wf.name)}
+                onClick={() => setDeleteTarget({ id: wf.id, name: wf.name })}
                 disabled={deleteWorkflow.isPending}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -87,5 +102,27 @@ export function WorkflowList() {
         ))}
       </TableBody>
     </Table>
+
+    <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>确认删除</AlertDialogTitle>
+          <AlertDialogDescription>
+            即将删除 Workflow「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={confirmDelete}
+            className="bg-destructive text-white hover:bg-destructive/90"
+            disabled={deleteWorkflow.isPending}
+          >
+            删除
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

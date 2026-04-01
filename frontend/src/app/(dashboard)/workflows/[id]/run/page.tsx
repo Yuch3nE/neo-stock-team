@@ -16,6 +16,7 @@ import { useSSE } from "@/hooks/use-sse";
 import { useRunStore } from "@/stores/run-store";
 import { RunSplitView } from "@/components/runs/run-split-view";
 import { RunTimelineView } from "@/components/runs/run-timeline-view";
+import { runStatusLabel, runStatusVariant } from "@/lib/status";
 import { toast } from "sonner";
 
 export default function RunWorkflowPage({ params }: { params: Promise<{ id: string }> }) {
@@ -92,7 +93,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
           {workflow?.description && <p className="mt-0.5 text-sm text-muted-foreground">{workflow.description}</p>}
         </div>
         {runStatus && (
-          <Badge variant={runStatus === "completed" ? "default" : runStatus === "failed" ? "destructive" : "secondary"}>{runStatus}</Badge>
+          <Badge variant={runStatusVariant(runStatus)}>{runStatusLabel(runStatus)}</Badge>
         )}
       </div>
 

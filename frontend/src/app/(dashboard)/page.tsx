@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { Bot, Building2, GitFork, History } from "lucide-react";
+import { Plus, Bot, Building2, GitFork, History } from "lucide-react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { QuickStats } from "@/components/layout/quick-stats";
 
 const quickLinks = [
   { href: "/agents/new", label: "创建 Agent", desc: "配置 LLM 模型和工具", icon: Bot },
@@ -12,8 +14,14 @@ const quickLinks = [
 export default function HomePage() {
   return (
     <div className="p-8">
-      <h1 className="mb-2 text-3xl font-bold">Neo Stock Team</h1>
-      <p className="mb-8 text-muted-foreground">AI 多智能体协作平台</p>
+      <h1 className="mb-1 text-3xl font-bold">Neo Stock Team</h1>
+      <p className="mb-6 text-muted-foreground">AI 多智能体协作平台</p>
+
+      <QuickStats />
+
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-sm font-medium text-muted-foreground">快速操作</h2>
+      </div>
       <div className="grid max-w-2xl grid-cols-2 gap-4">
         {quickLinks.map(({ href, label, desc, icon: Icon }) => (
           <Link key={href} href={href}>

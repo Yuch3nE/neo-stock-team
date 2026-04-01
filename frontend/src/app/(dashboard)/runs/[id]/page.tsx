@@ -15,9 +15,10 @@ import { MarkdownRenderer } from "@/components/reports/markdown-renderer";
 import { DataAttachmentViewer } from "@/components/reports/data-attachment-viewer";
 import { useRun, useRunSteps, useRunDocs } from "@/hooks/use-runs";
 import { useWorkflow } from "@/hooks/use-workflows";
+import { runStatusLabel, runStatusVariant } from "@/lib/status";
 import type { WorkflowRunResponse } from "@/types/api";
 
-function statusVariant(status: WorkflowRunResponse["status"]) {
+function stepStatusVariant(status: string) {
   switch (status) {
     case "completed":
       return "default" as const;
@@ -26,6 +27,17 @@ function statusVariant(status: WorkflowRunResponse["status"]) {
     default:
       return "secondary" as const;
   }
+}
+
+function stepStatusLabel(status: string) {
+  const map: Record<string, string> = {
+    pending: "等待",
+    running: "运行中",
+    completed: "已完成",
+    failed: "失败",
+    skipped: "跳过",
+  };
+  return map[status] ?? status;
 }
 
 export default function RunDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -65,7 +77,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
         <div className="flex-1">
           <div className="flex items-center gap-3">
             <h1 className="font-mono text-xl font-bold">{run.id.slice(0, 12)}…</h1>
-            <Badge variant={statusVariant(run.status)}>{run.status}</Badge>
+            <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status)}</Badge>
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             创建于 {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
@@ -106,10 +118,10 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                   <div className="flex items-center gap-2">
                     {step.current_phase && <span className="text-xs text-muted-foreground">{step.current_phase}</span>}
                     <Badge
-                      variant={step.status === "completed" ? "default" : step.status === "failed" ? "destructive" : "secondary"}
+                      variant={stepStatusVariant(step.status)}
                       className="text-[10px]"
                     >
-                      {step.status}
+                      {stepStatusLabel(step.status)}
                     </Badge>
                   </div>
                 </div>
