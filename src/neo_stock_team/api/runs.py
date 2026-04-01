@@ -27,7 +27,13 @@ from neo_stock_team.repositories.run import (
     update_run_status,
 )
 from neo_stock_team.repositories.workflow import get_workflow
-from neo_stock_team.schemas.run import ResultDocResponse, StepRunResponse, WorkflowRunCreate, WorkflowRunDetail, WorkflowRunResponse
+from neo_stock_team.schemas.run import (
+    ResultDocResponse,
+    StepRunResponse,
+    WorkflowRunCreate,
+    WorkflowRunDetail,
+    WorkflowRunResponse,
+)
 
 router = APIRouter(prefix="/api/workflows", tags=["runs"])
 

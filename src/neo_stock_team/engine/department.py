@@ -297,12 +297,32 @@ async def _execute_standard(
         mcp_client=mcp_client,
     )
 
+    # §17.3：检查成员失败情况，注入失败通知给 manager
+    failed_members = [mo for mo in collab_result.member_outputs if mo.result.is_failed]
+    failure_notice: str | None = None
+    if failed_members:
+        notices = [
+            f"- 成员 {mo.agent_name}（{mo.agent_id}）执行失败: {mo.result.error_message or '未知错误'}"
+            for mo in failed_members
+        ]
+        failure_notice = "## 注意：以下成员执行失败\n\n" + "\n".join(notices) + "\n\n请基于其余成员结果尽力完成收口。"
+        logger.warning(
+            "standard department %s: %d/%d 成员失败，通知 manager",
+            department.id,
+            len(failed_members),
+            len(collab_result.member_outputs),
+        )
+
+    extra_ctx = collab_result.extra_context
+    if failure_notice:
+        extra_ctx = (extra_ctx + "\n\n" + failure_notice) if extra_ctx else failure_notice
+
     manager_messages = build_manager_messages(
         manager=manager,
         department=department,
         member_outputs=collab_result.member_outputs,
         upstream_results=upstream_results,
-        extra_context=collab_result.extra_context,
+        extra_context=extra_ctx,
     )
 
     manager_result = await run_agent(
@@ -311,8 +331,6 @@ async def _execute_standard(
         messages=manager_messages,
         event_emitter=event_emitter,
     )
-
-    # 3. 合并 data_attachments（成员 + manager）
     all_attachments = list(collab_result.data_attachments)
     if manager_result.data_attachments:
         all_attachments.extend(manager_result.data_attachments)

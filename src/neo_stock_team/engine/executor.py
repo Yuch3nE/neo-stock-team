@@ -249,6 +249,7 @@ async def execute_workflow(
             "status": "running",
             "user_input": user_input or "",
             "config_snapshot_hash": config_hash,
+            "failure_reason": None,
         }
 
         # 8. 执行 graph（使用独立 session）
@@ -262,13 +263,16 @@ async def execute_workflow(
 
         # 9. 根据 graph 最终状态更新 DB 状态
         graph_status = final_state.get("run", {}).get("status", "completed")
+        failure_reason: str | None = final_state.get("run", {}).get("failure_reason")
         ended_at = datetime.now(UTC)
 
         if graph_status == "failed":
             async with async_session_factory() as session:
                 run_rec = await get_workflow_run(session, workflow_run_id)
                 if run_rec is not None:
-                    await update_run_status(session, run_rec, status="failed", ended_at=ended_at)
+                    await update_run_status(
+                        session, run_rec, status="failed", ended_at=ended_at, failure_reason=failure_reason
+                    )
             await _publish_workflow_event(
                 workflow_run_id,
                 "workflow.failed",

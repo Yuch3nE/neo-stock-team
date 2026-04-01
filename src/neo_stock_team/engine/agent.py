@@ -5,6 +5,13 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
+from tenacity import (
+    AsyncRetrying,
+    RetryError,
+    stop_after_attempt,
+    wait_exponential,
+    wait_fixed,
+)
 
 from neo_stock_team.engine.context import compress_messages, count_message_tokens
 from neo_stock_team.engine.events import (
@@ -24,6 +31,46 @@ if TYPE_CHECKING:
     from langmem.short_term import RunningSummary
 
 logger = logging.getLogger(__name__)
+
+
+class AgentExecutionError(Exception):
+    """LLM 调用重试耗尽后抛出的异常（§17.1）。"""
+
+
+def _is_retryable_llm_error(exc: Exception) -> bool:
+    """判断 LLM 调用异常是否可重试（§17.1）。
+
+    可重试：timeout、rate_limit (HTTP 429)、server_error_5xx。
+    """
+    exc_type = type(exc).__name__
+    # asyncio / httpx timeout
+    if isinstance(exc, asyncio.TimeoutError):
+        return True
+    # httpx/requests 连接超时
+    if exc_type in {"ConnectTimeout", "ReadTimeout", "TimeoutException"}:
+        return True
+    # LangChain 包装的 API 错误：通过字符串检查 HTTP 状态码
+    msg = str(exc)
+    # rate limit (429) 或服务端错误 (5xx)
+    if any(code in msg for code in ("429", "500", "502", "503", "504")):
+        return True
+    # httpx.HTTPStatusError / openai RateLimitError / anthropic RateLimitError
+    if exc_type in {"RateLimitError", "APIStatusError", "HTTPStatusError", "InternalServerError"}:
+        return True
+    return False
+
+
+def _is_retryable_tool_error(exc: Exception) -> bool:
+    """判断工具调用异常是否可重试（§17.2）。
+
+    可重试：timeout、connection_error。
+    """
+    if isinstance(exc, asyncio.TimeoutError | ConnectionError | OSError):
+        return True
+    exc_type = type(exc).__name__
+    if exc_type in {"ConnectTimeout", "ReadTimeout", "ConnectError", "ReadError"}:
+        return True
+    return False
 
 
 async def run_agent(
@@ -58,15 +105,32 @@ async def run_agent(
     response: AIMessageChunk | AIMessage | None = None
 
     while rounds < max_tool_rounds:
-        # 1. LLM 流式调用
+        # 1. LLM 流式调用（§17.1：3 次指数退避重试）
         if event_emitter:
             event_emitter.emit(AGENT_LLM_START, {})
 
         response = None
-        async for chunk in bound_model.astream(messages):
-            response = chunk if response is None else cast(AIMessageChunk, response + chunk)
-            if event_emitter:
-                event_emitter.emit(AGENT_STREAMING_DELTA, {"chunk": chunk})
+        try:
+            async for attempt in AsyncRetrying(
+                stop=stop_after_attempt(3),
+                wait=wait_exponential(multiplier=1, min=1, max=10),
+                retry=lambda retry_state: _is_retryable_llm_error(retry_state.outcome.exception())
+                if retry_state.outcome and retry_state.outcome.exception()
+                else False,
+                reraise=False,
+            ):
+                with attempt:
+                    response = None
+                    async for chunk in bound_model.astream(messages):
+                        response = chunk if response is None else cast(AIMessageChunk, response + chunk)
+                        if event_emitter:
+                            event_emitter.emit(AGENT_STREAMING_DELTA, {"chunk": chunk})
+        except RetryError as exc:
+            raise AgentExecutionError(f"LLM 调用重试耗尽（3 次）: {exc.last_attempt.exception()}") from exc
+        except Exception as exc:
+            if _is_retryable_llm_error(exc):
+                raise AgentExecutionError(f"LLM 调用失败: {exc}") from exc
+            raise
 
         if response is None:
             response = AIMessageChunk(content="")
@@ -94,10 +158,31 @@ async def run_agent(
             if event_emitter:
                 event_emitter.emit(AGENT_TOOL_CALLING, {"tool_name": tool_name})
 
-            result = await asyncio.wait_for(
-                tool.ainvoke(tool_call["args"]),
-                timeout=tool_timeout_seconds,
-            )
+            # 工具调用（§17.2：2 次固定间隔 2s 重试）
+            tool_result_content: str
+            try:
+                raw_result: object | None = None
+                async for attempt in AsyncRetrying(
+                    stop=stop_after_attempt(2),
+                    wait=wait_fixed(2),
+                    retry=lambda retry_state: _is_retryable_tool_error(retry_state.outcome.exception())
+                    if retry_state.outcome and retry_state.outcome.exception()
+                    else False,
+                    reraise=False,
+                ):
+                    with attempt:
+                        raw_result = await asyncio.wait_for(
+                            tool.ainvoke(tool_call["args"]),
+                            timeout=tool_timeout_seconds,
+                        )
+                tool_result_content = str(raw_result)
+            except (TimeoutError, RetryError, ConnectionError, OSError) as exc:
+                logger.warning("工具 %s 重试耗尽: %s", tool_name, exc)
+                tool_result_content = f"工具 {tool_name} 暂时不可用（重试后仍失败），请换用其他工具或跳过该工具"
+                messages.append(ToolMessage(content=tool_result_content, tool_call_id=tool_call["id"]))
+                if event_emitter:
+                    event_emitter.emit(AGENT_TOOL_RESULT, {"tool_name": tool_name})
+                continue
 
             # data_attachments 自动收集
             if getattr(tool, "is_data_source", False):
@@ -106,11 +191,11 @@ async def run_agent(
                         id=tool_call["id"] or "",
                         type=getattr(tool, "data_type", "json"),
                         title=getattr(tool, "data_title", tool_name),
-                        content=str(result),
+                        content=tool_result_content,
                     )
                 )
 
-            messages.append(ToolMessage(content=str(result), tool_call_id=tool_call["id"]))
+            messages.append(ToolMessage(content=tool_result_content, tool_call_id=tool_call["id"]))
 
             if event_emitter:
                 event_emitter.emit(AGENT_TOOL_RESULT, {"tool_name": tool_name})

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
 from langchain_core.messages import AIMessageChunk, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
-from neo_stock_team.engine.agent import run_agent
+from neo_stock_team.engine.agent import AgentExecutionError, run_agent
 from neo_stock_team.engine.events import AGENT_COMPLETED, AGENT_TOOL_CALLING, AGENT_TOOL_RESULT, EventEmitter
 from neo_stock_team.engine.types import AgentResult
 from neo_stock_team.tools.base import data_source_tool
@@ -198,3 +199,125 @@ async def test_run_agent_event_emitter():
     assert "tool_calling" in emitted_events
     assert "tool_result" in emitted_events
     assert "completed" in emitted_events
+
+
+# --- M8 重试测试 ---
+
+
+def _make_failing_then_success_model(
+    fail_count: int,
+    error: Exception,
+    success_response: AIMessageChunk,
+) -> MagicMock:
+    """前 fail_count 次调用抛出 error，之后成功返回 success_response。"""
+    model = MagicMock()
+    call_count = 0
+
+    def bind_tools(tools):
+        return model
+
+    model.bind_tools = bind_tools
+
+    async def astream(messages):
+        nonlocal call_count
+        call_count += 1
+        if call_count <= fail_count:
+            raise error
+        yield success_response
+
+    model.astream = astream
+    return model
+
+
+async def test_run_agent_llm_retry_success():
+    """LLM 第 1 次 rate_limit 失败，第 2 次成功（§17.1：3 次指数退避）。"""
+    success = AIMessageChunk(content="分析完成")
+    model = _make_failing_then_success_model(
+        fail_count=1,
+        error=Exception("429 rate limit exceeded"),
+        success_response=success,
+    )
+
+    result = await run_agent(
+        model=model,
+        tools=[],
+        messages=[HumanMessage(content="分析")],
+    )
+
+    assert result.output == "分析完成"
+    assert not result.is_failed
+
+
+async def test_run_agent_llm_retry_exhausted():
+    """LLM 连续 3 次超时，耗尽后抛出 AgentExecutionError（§17.1）。"""
+    model = _make_failing_then_success_model(
+        fail_count=10,
+        error=TimeoutError(),
+        success_response=AIMessageChunk(content="never"),
+    )
+
+    with pytest.raises(AgentExecutionError, match="LLM 调用重试耗尽"):
+        await run_agent(
+            model=model,
+            tools=[],
+            messages=[HumanMessage(content="分析")],
+        )
+
+
+async def test_run_agent_tool_retry_success():
+    """工具第 1 次 timeout，第 2 次成功（§17.2：2 次固定间隔 0s 重试）。"""
+    call_count = 0
+
+    @tool
+    async def flaky_tool(x: str) -> str:
+        """不稳定工具"""
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            raise TimeoutError()
+        return "tool_ok"
+
+    tool_call_response = AIMessageChunk(
+        content="",
+        tool_calls=[{"name": "flaky_tool", "args": {"x": "test"}, "id": "call_r1"}],
+    )
+    final_response = AIMessageChunk(content="工具成功")
+    model = _make_mock_model([tool_call_response, final_response])
+
+    result = await run_agent(
+        model=model,
+        tools=[flaky_tool],
+        messages=[HumanMessage(content="test")],
+        tool_timeout_seconds=5.0,
+    )
+
+    assert "工具成功" in result.output
+    assert call_count == 2  # 确认重试了一次
+
+
+async def test_run_agent_tool_retry_exhausted():
+    """工具连续 2 次失败，LLM 收到"不可用"消息（§17.2）。"""
+
+    @tool
+    async def always_broken(x: str) -> str:
+        """永远连接失败的工具"""
+        raise ConnectionError("connection refused")
+
+    tool_call_response = AIMessageChunk(
+        content="",
+        tool_calls=[{"name": "always_broken", "args": {"x": "test"}, "id": "call_r2"}],
+    )
+    final_response = AIMessageChunk(content="工具不可用，跳过")
+    model = _make_mock_model([tool_call_response, final_response])
+
+    result = await run_agent(
+        model=model,
+        tools=[always_broken],
+        messages=[HumanMessage(content="test")],
+        tool_timeout_seconds=5.0,
+    )
+
+    # 工具应返回"不可用"消息，不抛异常
+    assert isinstance(result, AgentResult)
+    tool_msgs = [m for m in result.messages if isinstance(m, ToolMessage)]
+    assert any("不可用" in m.content for m in tool_msgs)

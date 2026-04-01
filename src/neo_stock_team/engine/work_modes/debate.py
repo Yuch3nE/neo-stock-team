@@ -20,6 +20,7 @@ from neo_stock_team.engine.prompts import (
     build_judge_verdict_messages,
     build_rebuttal_messages,
 )
+from neo_stock_team.engine.types import AgentResult
 from neo_stock_team.engine.work_modes.base import (
     AgentConfig,
     CollaborationResult,
@@ -36,7 +37,6 @@ if TYPE_CHECKING:
     from langchain_mcp_adapters.client import MultiServerMCPClient
 
     from neo_stock_team.engine.events import EventEmitter
-    from neo_stock_team.engine.types import AgentResult
 
 logger = logging.getLogger(__name__)
 
@@ -130,12 +130,20 @@ class DebateMode(WorkMode):
                     round_num=round_num,
                 )
 
-            bull_result = await run_agent(
-                model=bull_model,
-                tools=bull_tools,
-                messages=[bull_sys, *bull_context],
-                event_emitter=event_emitter,
-            )
+            try:
+                bull_result = await run_agent(
+                    model=bull_model,
+                    tools=bull_tools,
+                    messages=[bull_sys, *bull_context],
+                    event_emitter=event_emitter,
+                )
+            except Exception as exc:
+                logger.warning("debate: 正方 %s 执行失败: %s", bull_agent.name, exc)
+                bull_result = AgentResult(
+                    output=f"[正方 {bull_agent.name} 执行失败: {exc}]",
+                    is_failed=True,
+                    error_message=str(exc),
+                )
             latest_bull_arg = bull_result.output
             if bull_result.data_attachments:
                 all_data_attachments.extend(bull_result.data_attachments)
@@ -167,12 +175,20 @@ class DebateMode(WorkMode):
                     round_num=round_num,
                 )
 
-            bear_result = await run_agent(
-                model=bear_model,
-                tools=bear_tools,
-                messages=[bear_sys, *bear_context],
-                event_emitter=event_emitter,
-            )
+            try:
+                bear_result = await run_agent(
+                    model=bear_model,
+                    tools=bear_tools,
+                    messages=[bear_sys, *bear_context],
+                    event_emitter=event_emitter,
+                )
+            except Exception as exc:
+                logger.warning("debate: 反方 %s 执行失败: %s", bear_agent.name, exc)
+                bear_result = AgentResult(
+                    output=f"[反方 {bear_agent.name} 执行失败: {exc}]",
+                    is_failed=True,
+                    error_message=str(exc),
+                )
             latest_bear_arg = bear_result.output
             if bear_result.data_attachments:
                 all_data_attachments.extend(bear_result.data_attachments)
@@ -195,15 +211,19 @@ class DebateMode(WorkMode):
                 total_rounds=total_rounds,
             )
 
-            judge_eval_result = await run_agent(
-                model=judge_model,
-                tools=judge_tools,
-                messages=[judge_sys, *judge_eval_context],
-                event_emitter=event_emitter,
-            )
-            latest_judge_eval = judge_eval_result.output
-            if judge_eval_result.data_attachments:
-                all_data_attachments.extend(judge_eval_result.data_attachments)
+            try:
+                judge_eval_result = await run_agent(
+                    model=judge_model,
+                    tools=judge_tools,
+                    messages=[judge_sys, *judge_eval_context],
+                    event_emitter=event_emitter,
+                )
+                latest_judge_eval = judge_eval_result.output
+                if judge_eval_result.data_attachments:
+                    all_data_attachments.extend(judge_eval_result.data_attachments)
+            except Exception as exc:
+                logger.warning("debate: judge 轮间评判失败（第 %d 轮）: %s", round_num, exc)
+                latest_judge_eval = ""  # 跳过本轮评判，继续辩论
 
             debate_transcript_parts.append(
                 f"## 第 {round_num} 轮 - 裁判评判\n\n{latest_judge_eval}"
@@ -230,14 +250,22 @@ class DebateMode(WorkMode):
         full_transcript = "\n\n".join(debate_transcript_parts)
         verdict_context = build_judge_verdict_messages(full_transcript)
 
-        judge_verdict_result = await run_agent(
-            model=judge_model,
-            tools=judge_tools,
-            messages=[judge_sys, *verdict_context],
-            event_emitter=event_emitter,
-        )
-        if judge_verdict_result.data_attachments:
-            all_data_attachments.extend(judge_verdict_result.data_attachments)
+        try:
+            judge_verdict_result = await run_agent(
+                model=judge_model,
+                tools=judge_tools,
+                messages=[judge_sys, *verdict_context],
+                event_emitter=event_emitter,
+            )
+            if judge_verdict_result.data_attachments:
+                all_data_attachments.extend(judge_verdict_result.data_attachments)
+        except Exception as exc:
+            logger.warning("debate: judge 最终裁决失败: %s", exc)
+            judge_verdict_result = AgentResult(
+                output=f"[裁判 {judge_agent.name} 最终裁决失败: {exc}]",
+                is_failed=True,
+                error_message=str(exc),
+            )
 
         if event_emitter:
             event_emitter.emit(

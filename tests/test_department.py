@@ -540,3 +540,102 @@ async def test_debate_department_manager_receives_verdict(monkeypatch):
     assert len(captured_manager_messages) == 1
     manager_content = " ".join(str(m.content) for m in captured_manager_messages[0])
     assert "裁决" in manager_content or "裁判" in manager_content
+
+
+# ---------------------------------------------------------------------------
+# M8.3 Agent 失败传播测试
+# ---------------------------------------------------------------------------
+
+
+async def test_sequential_member_failure_continues(monkeypatch):
+    """Sequential 模式中一个成员 Agent 失败，其他成员继续，manager 正常收口（§17.3）。"""
+    from neo_stock_team.engine.agent import AgentExecutionError
+    from neo_stock_team.engine.types import AgentResult
+
+    call_idx = 0
+    # 成员1失败，成员2成功，manager收口成功
+    async def mock_run_agent(model, tools, messages, **kwargs):
+        nonlocal call_idx
+        call_idx += 1
+        if call_idx == 1:
+            raise AgentExecutionError("LLM 调用重试耗尽（3 次）: timeout")
+        return AgentResult(output=f"成员/经理输出{call_idx}", messages=messages)
+
+    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.run_agent", mock_run_agent)
+    monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_run_agent)
+    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.create_chat_model", lambda _: MagicMock())
+    monkeypatch.setattr("neo_stock_team.engine.department.create_chat_model", lambda _: MagicMock())
+
+    dept = DepartmentConfig(
+        id="dept_partial_fail",
+        name="部分失败部门",
+        work_mode="sequential",
+        objective="测试",
+        member_agent_ids=["a1", "a2"],
+        manager_agent_id="mgr",
+    )
+    agent_configs = {
+        "a1": _make_agent_config("a1", "成员1"),
+        "a2": _make_agent_config("a2", "成员2"),
+        "mgr": _make_agent_config("mgr", "经理"),
+    }
+
+    # 不应抛异常：一个成员失败，Department 仍然能完成
+    result = await execute_department(
+        department=dept,
+        step_id="step_partial",
+        agent_configs=agent_configs,
+    )
+
+    assert result["department_id"] == "dept_partial_fail"
+    assert result["final_result"]  # manager 仍然产出了结果
+
+
+async def test_sequential_member_failure_injects_notice_to_manager(monkeypatch):
+    """成员失败时，manager 的 prompt 中应包含失败通知（§17.3）。"""
+    from neo_stock_team.engine.agent import AgentExecutionError
+    from neo_stock_team.engine.types import AgentResult
+
+    captured_manager_messages: list[list] = []
+    call_idx = 0
+
+    async def mock_member_run_agent(model, tools, messages, **kwargs):
+        nonlocal call_idx
+        call_idx += 1
+        if call_idx == 1:
+            raise AgentExecutionError("rate_limit timeout")
+        return AgentResult(output=f"成员{call_idx}输出", messages=messages)
+
+    async def mock_manager_run_agent(model, tools, messages, **kwargs):
+        captured_manager_messages.append(list(messages))
+        return AgentResult(output="经理收口", messages=messages)
+
+    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.run_agent", mock_member_run_agent)
+    monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_manager_run_agent)
+    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.create_chat_model", lambda _: MagicMock())
+    monkeypatch.setattr("neo_stock_team.engine.department.create_chat_model", lambda _: MagicMock())
+
+    dept = DepartmentConfig(
+        id="dept_notice",
+        name="失败通知部门",
+        work_mode="sequential",
+        objective="测试通知",
+        member_agent_ids=["a1", "a2"],
+        manager_agent_id="mgr",
+    )
+    agent_configs = {
+        "a1": _make_agent_config("a1", "成员1"),
+        "a2": _make_agent_config("a2", "成员2"),
+        "mgr": _make_agent_config("mgr", "经理"),
+    }
+
+    await execute_department(
+        department=dept,
+        step_id="step_notice",
+        agent_configs=agent_configs,
+    )
+
+    # manager 的消息中应有失败通知
+    assert len(captured_manager_messages) == 1
+    content = " ".join(str(m.content) for m in captured_manager_messages[0])
+    assert "失败" in content or "执行失败" in content

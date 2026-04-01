@@ -16,7 +16,6 @@ from neo_stock_team.engine.topology import (
 )
 from neo_stock_team.schemas.workflow import StepConfig
 
-
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
 # ---------------------------------------------------------------------------

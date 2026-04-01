@@ -7,6 +7,7 @@ from neo_stock_team.engine.agent import run_agent
 from neo_stock_team.engine.events import DEPARTMENT_MEMBER_COMPLETED, DEPARTMENT_MEMBER_START
 from neo_stock_team.engine.llm import create_chat_model
 from neo_stock_team.engine.prompts import build_member_context_messages, build_member_system_message
+from neo_stock_team.engine.types import AgentResult
 from neo_stock_team.engine.work_modes.base import (
     AgentConfig,
     CollaborationResult,
@@ -85,13 +86,21 @@ class SequentialMode(WorkMode):
             )
             messages = [system_msg, *context_msgs]
 
-            # 执行 Agent
-            result = await run_agent(
-                model=model,
-                tools=tools,
-                messages=messages,
-                event_emitter=event_emitter,
-            )
+            # 执行 Agent（§17.3：捕获失败，不中断循环，交给 manager 决定）
+            try:
+                result = await run_agent(
+                    model=model,
+                    tools=tools,
+                    messages=messages,
+                    event_emitter=event_emitter,
+                )
+            except Exception as exc:
+                logger.warning("sequential: 成员 %s (%s) 执行失败: %s", agent.name, agent_id, exc)
+                result = AgentResult(
+                    output=f"[成员 {agent.name} 执行失败: {exc}]",
+                    is_failed=True,
+                    error_message=str(exc),
+                )
 
             member_output = MemberOutput(
                 agent_id=agent_id,

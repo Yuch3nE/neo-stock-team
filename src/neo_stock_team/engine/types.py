@@ -29,3 +29,5 @@ class AgentResult:
     data_attachments: list[DataAttachment] | None = None
     messages: list[BaseMessage] = field(default_factory=list)
     running_summary: RunningSummary | None = None
+    is_failed: bool = False
+    error_message: str | None = None

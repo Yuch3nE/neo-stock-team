@@ -17,10 +17,9 @@ from neo_stock_team.engine.graph import (
     run_workflow_graph,
     snapshot_workflow_config,
 )
-from neo_stock_team.engine.state import RunInfo, StepRuntimeInfo, WorkflowState
+from neo_stock_team.engine.state import RunInfo, WorkflowState
 from neo_stock_team.engine.types import DepartmentResultPackage
 from neo_stock_team.schemas.workflow import StepConfig
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -570,3 +569,36 @@ class TestSnapshotConfig:
         _, h1 = snapshot_workflow_config(FakeWorkflow(), [], [])
         _, h2 = snapshot_workflow_config(FakeWorkflow(), [], [])
         assert h1 == h2
+
+
+# ---------------------------------------------------------------------------
+# Test: M8.6 failure_reason 写入 state
+# ---------------------------------------------------------------------------
+
+
+class TestFailureReason:
+    @pytest.mark.asyncio
+    async def test_fail_workflow_writes_failure_reason(self) -> None:
+        """fail_workflow 时，final_state['run']['failure_reason'] 应包含异常信息。"""
+        steps = [
+            _make_step("a", on_failure="fail_workflow"),
+        ]
+        graph = build_workflow_graph(steps)
+
+        async def explode(**kwargs: Any) -> DepartmentResultPackage:
+            raise RuntimeError("模拟 LLM 失败: 429 rate limit")
+
+        with patch(
+            "neo_stock_team.engine.graph.run_department",
+            side_effect=explode,
+        ):
+            final_state = await run_workflow_graph(
+                graph,
+                run_info=_make_run_info(),
+                session=_MockSession(),  # type: ignore[arg-type]
+            )
+
+        assert final_state["run"]["status"] == "failed"
+        reason = final_state["run"].get("failure_reason")
+        assert reason is not None
+        assert "429" in reason or "模拟" in reason

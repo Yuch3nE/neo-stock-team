@@ -19,6 +19,7 @@ class RunInfo(TypedDict):
     status: Literal["pending", "running", "completed", "failed", "cancelled", "interrupted"]
     user_input: str
     config_snapshot_hash: str
+    failure_reason: str | None
 
 
 class TopologyInfo(TypedDict):

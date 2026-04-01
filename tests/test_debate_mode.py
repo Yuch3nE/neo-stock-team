@@ -413,7 +413,7 @@ async def test_debate_default_rounds(monkeypatch):
     }
 
     mode = DebateMode()
-    result = await mode.run_collaboration(
+    await mode.run_collaboration(
         department=dept,
         agent_configs=agent_configs,
         upstream_results=None,
