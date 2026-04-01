@@ -753,8 +753,8 @@ Workflow 最终输出 = DAG 终端节点的结果包。
 
 ```python
 class RunInfo(TypedDict):
-    workflow_run_id: str   # 本次运行唯一标识（对应 workflow_runs.id）
-    workflow_id: str        # 所属 Workflow 配置 id
+    workflow_run_id: str   # 本次运行唯一标识（一期直接对应 workflow_runs.id）
+    workflow_id: str       # 所属 Workflow 配置 id
     status: Literal["pending", "running", "completed", "failed", "cancelled", "interrupted"]
     # ↑ 完整状态机见 §14.4；从 step_runtime 状态集合推导
     user_input: str
@@ -789,6 +789,14 @@ class WorkflowState(TypedDict, total=False):
         merge_step_runtime,
     ]   # step_id → 运行状态（reducer 合并并行分支）
 ```
+
+**命名约定（一期）**：
+
+- `workflow_id` 只表示 Workflow 配置实体 ID
+- `workflow_run_id` 表示一次运行记录的主键（`workflow_runs.id`）
+- 当前实现不再单独引入运行时 `run_id` 字段；执行器入参、EventBus channel key、`observability_events.workflow_run_id`、`step_runs.workflow_run_id`、LangGraph `thread_id` 统一复用 `workflow_run_id`
+
+这样做的原因是一期只有"一次 Workflow 运行 = 一条持久化运行记录 = 一个实时事件通道 = 一个 checkpointer 线程"这一层语义，继续拆出独立 `run_id` 只会增加传参、对齐和排障成本。
 
 > `DataAttachment` 和 `DepartmentResultPackage` 的类型定义见第 5.2 节。
 
@@ -1250,20 +1258,33 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ### 14.1 启动模型：后台任务 + 事件总线
 
-`POST /api/workflows/{id}/run` 立即返回 `workflow_run_id`，执行在后台任务中异步进行：
+`POST /api/workflows/{workflow_id}/run` 立即返回 `workflow_run_id`，执行在后台任务中异步进行：
 
 ```python
 # api/runs.py（/api/workflows/{workflow_id}/run 路由由此文件负责）
 async def run_workflow(workflow_id: str, user_input: str, current_user: User):
-    run = await create_workflow_run(workflow_id, user_id=current_user.id, user_input=user_input)
-    asyncio.create_task(execute_workflow(run.id, workflow_id, user_input))
+    workflow_run_id = new_uuid()
+    run = await create_workflow_run(
+        id=workflow_run_id,
+        workflow_id=workflow_id,
+        user_id=current_user.id,
+        user_input=user_input,
+        thread_id=workflow_run_id,
+    )
+    asyncio.create_task(
+        execute_workflow(
+            workflow_run_id=workflow_run_id,
+            workflow_id=workflow_id,
+            user_input=user_input,
+        )
+    )
     return {"workflow_run_id": run.id}
 
 # engine/executor.py
-async def execute_workflow(run_id: str, workflow_id: str, user_input: str):
+async def execute_workflow(workflow_run_id: str, workflow_id: str, user_input: str):
     try:
         run_info = RunInfo(
-            workflow_run_id=run_id,
+            workflow_run_id=workflow_run_id,
             workflow_id=workflow_id,
             user_input=user_input,
             status="running",
@@ -1271,21 +1292,32 @@ async def execute_workflow(run_id: str, workflow_id: str, user_input: str):
         )
         async for event in graph.astream_events(
             {"run": run_info, "topology": load_topology(workflow_id)},
-            config={"configurable": {"thread_id": run_id}},
+            config={"configurable": {"thread_id": workflow_run_id}},
             version="v2",
         ):
             business_event = map_to_business_event(event)
             if business_event:
                 # 先落库获取 DB 生成的 seq，再 publish 携带 seq 的事件
                 # 保证实时流与历史回放使用同一 seq 序号，客户端可据此去重
-                seq = await insert_observability_event(run_id, business_event)
-                await event_bus.publish(run_id, {**business_event, "seq": seq})
-        await mark_run_completed(run_id)
+                seq = await insert_observability_event(workflow_run_id, business_event)
+                await event_bus.publish(
+                    workflow_run_id,
+                    {**business_event, "seq": seq},
+                )
+        await mark_run_completed(workflow_run_id)
     except Exception as e:
-        await mark_run_failed(run_id, str(e))
+        await mark_run_failed(workflow_run_id, str(e))
     finally:
-        await event_bus.close_channel(run_id)
+        await event_bus.close_channel(workflow_run_id)
 ```
+
+**为什么一期统一命名**：
+
+1. `workflow_runs.id` 已经是持久化主键，`observability_events` 和 `step_runs` 都天然依赖它做外键。
+2. 实时链路里，EventBus channel 和 SSE 订阅也需要一个全局唯一、稳定、可追溯的 key。
+3. LangGraph checkpointer 还需要 `thread_id` 做恢复锚点；一期直接令 `thread_id = workflow_run_id`，排查最直接。
+
+所以当前文档统一写成 `workflow_run_id`。如果后面继续写 `run_id`，只能表达一种"运行时别名"，而不是新的数据实体。
 
 ### 14.2 SSE 订阅：解耦于执行
 
@@ -1320,16 +1352,16 @@ class EventBus:
     """进程内广播，一期用 asyncio.Queue；二期替换为 Redis Pub/Sub。"""
     _channels: dict[str, list[asyncio.Queue]] = {}
 
-    async def publish(self, run_id: str, event: dict) -> None:
-        for q in self._channels.get(run_id, []):
+    async def publish(self, workflow_run_id: str, event: dict) -> None:
+        for q in self._channels.get(workflow_run_id, []):
             await q.put(event)
 
-    def register(self, run_id: str) -> asyncio.Queue:
+    def register(self, workflow_run_id: str) -> asyncio.Queue:
         """同步注册订阅队列（立即生效）。
         必须在 replay_history() 开始之前调用，确保回放期间产生的新事件也被缓冲。
         """
         q: asyncio.Queue = asyncio.Queue()
-        self._channels.setdefault(run_id, []).append(q)
+        self._channels.setdefault(workflow_run_id, []).append(q)
         return q
 
     async def consume(self, q: asyncio.Queue) -> AsyncIterator[dict]:
@@ -1340,12 +1372,12 @@ class EventBus:
                 break
             yield event
 
-    def unregister(self, run_id: str, q: asyncio.Queue) -> None:
+    def unregister(self, workflow_run_id: str, q: asyncio.Queue) -> None:
         """注销订阅队列（在 finally 块中调用）。"""
-        self._channels[run_id].remove(q)
+        self._channels[workflow_run_id].remove(q)
 
-    async def close_channel(self, run_id: str) -> None:
-        for q in self._channels.get(run_id, []):
+    async def close_channel(self, workflow_run_id: str) -> None:
+        for q in self._channels.get(workflow_run_id, []):
             await q.put(_CLOSE_SENTINEL)
 ```
 
@@ -1381,6 +1413,19 @@ class EventBus:
 | 单实例 SSE | 多实例 SSE 广播（通过 Redis） |
 
 接口层（`POST /run`、`GET /stream`、`POST /cancel`）不变，只替换底层实现。
+
+如果二期以后出现以下场景，再真正拆分运行时 `run_id`：
+
+- 一个 `workflow_run_id` 下派生多次子执行（如子图、补偿、局部重试）
+- 同一次持久化运行需要切换多个执行引擎 / worker
+- 需要区分"用户看到的运行记录"与"系统内部调度实例"
+
+推荐演进方式：
+
+1. 保留 `workflow_runs.id` 作为 API 与数据库主键，对外仍叫 `workflow_run_id`
+2. 新增独立运行时字段，如 `runtime_run_id` / `parent_runtime_run_id`
+3. EventBus、worker、调度链路内部使用 `runtime_run_id`
+4. `observability_events` 同时记录 `workflow_run_id` 和 `runtime_run_id`，保证既能按用户视角聚合，也能按内部执行实例排障
 
 ---
 
@@ -1470,7 +1515,7 @@ sse_events:
 
 | 字段 | 说明 |
 |------|------|
-| `id`, `thread_id`, `workflow_id` | 标识 |
+| `id`, `thread_id`, `workflow_id` | 标识：`id = workflow_run_id`；`workflow_id` = Workflow 配置 ID；一期 `thread_id` 与 `workflow_run_id` 同值 |
 | `user_id` | 发起运行的用户（FK → `users.id`） |
 | `user_input` | 用户本次运行的原始请求文本（TEXT）。重试时原样使用 |
 | `status`, `current_step_id` | 状态（完整状态机见 §14.4） |

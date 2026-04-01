@@ -337,8 +337,16 @@ DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/neo_stock
 # POST /run — 创建记录并启动后台任务
 @app.post("/api/workflows/{workflow_id}/run")
 async def run_workflow(workflow_id: str, body: RunRequest):
-    run = await create_workflow_run(workflow_id, user_input=body.user_input)
-    asyncio.create_task(execute_workflow(run.id, workflow_id, body.user_input))
+    workflow_run_id = new_uuid()
+    run = await create_workflow_run(
+        id=workflow_run_id,
+        workflow_id=workflow_id,
+        user_input=body.user_input,
+        thread_id=workflow_run_id,
+    )
+    asyncio.create_task(
+        execute_workflow(workflow_run_id, workflow_id, body.user_input)
+    )
     return {"workflow_run_id": run.id}
 
 # GET /stream — 订阅已有事件总线（不启动执行）
@@ -363,6 +371,8 @@ async def stream_workflow(workflow_run_id: str, last_seq: int = 0):
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
     )
 ```
+
+一期命名约定保持和实现一致：`workflow_id` 是 Workflow 配置实体 ID，`workflow_run_id` 是运行记录主键，同时也是 executor、SSE 和 `thread_id` 侧共用的运行标识。
 
 ### 7.3 前端消费
 
