@@ -30,7 +30,7 @@ async def test_register_and_consume():
 
 @pytest.mark.asyncio
 async def test_multiple_subscribers():
-    """同一 run_id 两个订阅者均能收到同一事件。"""
+    """同一 workflow_run_id 两个订阅者均能收到同一事件。"""
     bus = EventBus()
     q1 = bus.register("run-multi")
     q2 = bus.register("run-multi")

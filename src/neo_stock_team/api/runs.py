@@ -44,28 +44,28 @@ async def start_run(
     if wf is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workflow 不存在")
 
-    run_id = str(uuid.uuid4())
+    workflow_run_id = str(uuid.uuid4())
     await create_workflow_run(
         session,
-        id=run_id,
+        id=workflow_run_id,
         workflow_id=workflow_id,
         user_id=current_user.id,
         user_input=body.user_input,
         status="pending",
-        thread_id=run_id,
+        thread_id=workflow_run_id,
     )
 
     # 后台异步启动，不阻塞响应
     asyncio.create_task(
         execute_workflow(
-            workflow_run_id=run_id,
+            workflow_run_id=workflow_run_id,
             workflow_id=workflow_id,
             user_input=body.user_input,
             user_id=current_user.id,
         )
     )
 
-    return {"workflow_run_id": run_id}
+    return {"workflow_run_id": workflow_run_id}
 
 
 @router.get("/runs", response_model=list[WorkflowRunResponse])

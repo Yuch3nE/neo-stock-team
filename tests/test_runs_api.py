@@ -26,7 +26,7 @@ async def workflow_and_headers(client: AsyncClient, auth_headers: dict[str, str]
 
 
 @pytest.mark.asyncio
-async def test_start_run_returns_run_id(
+async def test_start_run_returns_workflow_run_id(
     client: AsyncClient, workflow_and_headers
 ):
     """POST /run 应立即返回 202 和 workflow_run_id。"""
@@ -52,7 +52,7 @@ async def test_start_run_returns_run_id(
 
 @pytest.mark.asyncio
 async def test_get_run_status(client: AsyncClient, workflow_and_headers):
-    """GET /runs/{run_id} 应返回运行状态。"""
+    """GET /runs/{workflow_run_id} 应返回运行状态。"""
     workflow_id, headers = workflow_and_headers
 
     with patch(
@@ -64,19 +64,19 @@ async def test_get_run_status(client: AsyncClient, workflow_and_headers):
             json={"user_input": ""},
             headers=headers,
         )
-    run_id = resp.json()["workflow_run_id"]
+    workflow_run_id = resp.json()["workflow_run_id"]
 
-    resp = await client.get(f"/api/workflows/runs/{run_id}", headers=headers)
+    resp = await client.get(f"/api/workflows/runs/{workflow_run_id}", headers=headers)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["id"] == run_id
+    assert data["id"] == workflow_run_id
     assert data["workflow_id"] == workflow_id
     assert data["status"] in ("pending", "running", "completed", "failed")
 
 
 @pytest.mark.asyncio
 async def test_get_run_not_found(client: AsyncClient, auth_headers: dict[str, str]):
-    """查询不存在的 run_id 应返回 404。"""
+    """查询不存在的 workflow_run_id 应返回 404。"""
     resp = await client.get(
         "/api/workflows/runs/nonexistent-id", headers=auth_headers
     )
@@ -97,16 +97,16 @@ async def test_cancel_run(client: AsyncClient, workflow_and_headers):
             json={"user_input": ""},
             headers=headers,
         )
-    run_id = resp.json()["workflow_run_id"]
+    workflow_run_id = resp.json()["workflow_run_id"]
 
     resp = await client.post(
-        f"/api/workflows/runs/{run_id}/cancel", headers=headers
+        f"/api/workflows/runs/{workflow_run_id}/cancel", headers=headers
     )
     assert resp.status_code == 200
     assert resp.json()["status"] == "cancelled"
 
     # 验证状态已持久化
-    resp = await client.get(f"/api/workflows/runs/{run_id}", headers=headers)
+    resp = await client.get(f"/api/workflows/runs/{workflow_run_id}", headers=headers)
     assert resp.json()["status"] == "cancelled"
 
 
@@ -124,10 +124,10 @@ async def test_cancel_already_cancelled(client: AsyncClient, workflow_and_header
             json={"user_input": ""},
             headers=headers,
         )
-    run_id = resp.json()["workflow_run_id"]
+    workflow_run_id = resp.json()["workflow_run_id"]
 
-    await client.post(f"/api/workflows/runs/{run_id}/cancel", headers=headers)
-    resp = await client.post(f"/api/workflows/runs/{run_id}/cancel", headers=headers)
+    await client.post(f"/api/workflows/runs/{workflow_run_id}/cancel", headers=headers)
+    resp = await client.post(f"/api/workflows/runs/{workflow_run_id}/cancel", headers=headers)
     assert resp.status_code == 409
 
 
