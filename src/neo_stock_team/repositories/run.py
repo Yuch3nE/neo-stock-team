@@ -12,8 +12,9 @@ async def create_workflow_run(session: AsyncSession, **kwargs) -> WorkflowRun:
     return run
 
 
-async def get_workflow_run(session: AsyncSession, run_id: str) -> WorkflowRun | None:
-    return await session.get(WorkflowRun, run_id)
+async def get_workflow_run(session: AsyncSession, workflow_run_id: str) -> WorkflowRun | None:
+    """按 workflow_run_id 查询单条运行记录。"""
+    return await session.get(WorkflowRun, workflow_run_id)
 
 
 async def list_workflow_runs(session: AsyncSession, user_id: str | None = None) -> list[WorkflowRun]:

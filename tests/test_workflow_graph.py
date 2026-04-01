@@ -410,7 +410,7 @@ class TestCheckpointerPersistence:
         from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
         steps = [_make_step("a")]
-        run_id = "test-run-persistence"
+        workflow_run_id = "test-run-persistence"
 
         async with AsyncSqliteSaver.from_conn_string(":memory:") as checkpointer:
             graph = build_workflow_graph(steps, checkpointer=checkpointer)
@@ -421,13 +421,13 @@ class TestCheckpointerPersistence:
             ):
                 await run_workflow_graph(
                     graph,
-                    run_info=_make_run_info(workflow_run_id=run_id),
+                    run_info=_make_run_info(workflow_run_id=workflow_run_id),
                     session=_MockSession(),  # type: ignore[arg-type]
                 )
 
             # get_state 应返回最新 checkpoint
             from langchain_core.runnables import RunnableConfig
-            config: RunnableConfig = {"configurable": {"thread_id": run_id}}
+            config: RunnableConfig = {"configurable": {"thread_id": workflow_run_id}}
             state_snapshot = await graph.aget_state(config)
             assert state_snapshot is not None
             saved_state = state_snapshot.values
