@@ -99,8 +99,11 @@ def cancel_run(run_id: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _build_event_emitter(run_id: str, workflow_run_id: str) -> EventEmitter:
-    """创建 EventEmitter，将所有已知事件桥接到 EventBus（+ 持久化事件写 DB）。"""
+def _build_event_emitter(run_id: str) -> EventEmitter:
+    """创建 EventEmitter，将所有已知事件桥接到 EventBus（+ 持久化事件写 DB）。
+
+    run_id 同时作为 EventBus channel key 和 observability_events.workflow_run_id 使用。
+    """
     emitter = EventEmitter()
     # 流式事件使用进程内单调递减的临时序号（负数），客户端断线重连后不重放
     _streaming_seq: list[int] = [0]
@@ -111,7 +114,7 @@ def _build_event_emitter(run_id: str, workflow_run_id: str) -> EventEmitter:
                 async with async_session_factory() as s:
                     evt = await insert_observability_event(
                         s,
-                        workflow_run_id=workflow_run_id,
+                        workflow_run_id=run_id,
                         event_type=et,
                         level="info",
                         message=data.get("message"),
@@ -229,7 +232,7 @@ async def execute_workflow(
         step_configs = [StepConfig.model_validate(s) for s in (workflow.steps or [])]
 
         # 5. 构建 EventEmitter（桥接 EventBus + DB）
-        event_emitter = _build_event_emitter(run_id, run_id)
+        event_emitter = _build_event_emitter(run_id)
 
         # 6. 构建 LangGraph
         compiled_graph = build_workflow_graph(step_configs)

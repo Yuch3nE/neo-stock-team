@@ -47,6 +47,10 @@ async def stream_run(
 
     每条 SSE 携带 id: <seq>，客户端重连时传入 last_seq 实现无丢失续传。
     高频流式事件（seq 为负数）断线重连后不重放（设计预期）。
+
+    NOTE: session 通过 Depends(get_session) 注入，其生命周期伴随整个 StreamingResponse，
+    一个长时间运行的 Workflow 会持有一个 DB 连接。M14 引入 Redis Pub/Sub 后可改为每次
+    DB 操作独立 session（届时 get_session 依赖可移除）。
     """
     run = await get_workflow_run(session, workflow_run_id)
     if run is None:

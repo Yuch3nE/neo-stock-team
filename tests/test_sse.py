@@ -52,10 +52,6 @@ async def test_sse_stream_history_replay(
         payload_json={"step_id": "step1"},
     )
 
-    # 关闭 SSE 频道让 stream 结束
-    from neo_stock_team.engine.events import event_bus
-    await event_bus.close_channel(run_id)
-
     body_chunks = []
     async with client.stream(
         "GET",
@@ -97,9 +93,6 @@ async def test_sse_stream_last_seq_filters_history(
         level="info",
         payload_json={},
     )
-
-    from neo_stock_team.engine.events import event_bus
-    await event_bus.close_channel(run_id)
 
     body_chunks = []
     async with client.stream(
