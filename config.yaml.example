@@ -83,7 +83,12 @@ models:
   litellm:
     api_key: ""
     base_url: ""
-
+    # LiteLLM 模型名带供应商前缀（如 anthropic/claude-sonnet-4-6），
+    # 推理参数会按前缀自动映射到对应供应商格式：
+    # reasoning:
+    #   enabled: true
+    #   effort: medium
+    #   budget_tokens: 8000
   openai_compatible:
     api_key: ""
     base_url: ""             # 必填，指向兼容 OpenAI 接口的自定义端点

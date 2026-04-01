@@ -144,7 +144,7 @@ def create_chat_model(model_config: ModelConfig) -> BaseChatModel:
         return _create_gemini(api_key, model_config, common_kwargs, reasoning)
 
     if provider == LLMProvider.LITELLM:
-        return _create_litellm(api_key, common_kwargs)
+        return _create_litellm(api_key, common_kwargs, reasoning)
 
     msg = f"Provider {provider} 已注册但未实现创建逻辑"
     raise NotImplementedError(msg)
@@ -254,15 +254,41 @@ def _create_gemini(
     return ChatGoogleGenerativeAI(**kwargs)
 
 
-def _create_litellm(api_key: str | None, common_kwargs: dict) -> BaseChatModel:
+def _create_litellm(
+    api_key: str | None,
+    common_kwargs: dict,
+    reasoning: ReasoningConfig | None = None,
+) -> BaseChatModel:
     try:
         from langchain_litellm import ChatLiteLLM
     except ImportError:
         msg = "langchain-litellm 包未安装，无法使用 litellm provider。请运行: uv add langchain-litellm"
         raise ImportError(msg)
 
-    kwargs = {**common_kwargs}
+    kwargs: dict[str, Any] = {**common_kwargs}
     if api_key:
         kwargs["api_key"] = api_key
+
+    if reasoning and reasoning.enabled:
+        model_name: str = common_kwargs.get("model", "")
+        # LiteLLM 模型名通常带供应商前缀，如 anthropic/claude-sonnet-4-6
+        # 根据前缀映射到对应推理参数
+        provider_prefix = model_name.split("/")[0] if "/" in model_name else ""
+        if provider_prefix == "anthropic" or "claude" in model_name:
+            if "opus-4" in model_name:
+                kwargs["effort"] = reasoning.effort
+            else:
+                budget = reasoning.budget_tokens
+                if kwargs.get("max_tokens", 0) <= budget:
+                    kwargs["max_tokens"] = budget + 1024
+                kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
+        elif "gemini" in model_name:
+            if "2.5" in model_name:
+                kwargs["thinking_budget"] = reasoning.budget_tokens
+            else:
+                kwargs["thinking_level"] = reasoning.effort
+        elif provider_prefix in ("openai", "") or "gpt" in model_name or model_name.startswith("o"):
+            # OpenAI o 系列通过 model_kwargs 传递
+            kwargs.setdefault("model_kwargs", {})["reasoning_effort"] = reasoning.effort
 
     return ChatLiteLLM(**kwargs)
