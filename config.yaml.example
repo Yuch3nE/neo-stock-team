@@ -83,12 +83,12 @@ models:
   litellm:
     api_key: ""
     base_url: ""
-    # LiteLLM 模型名带供应商前缀（如 anthropic/claude-sonnet-4-6），
-    # 推理参数会按前缀自动映射到对应供应商格式：
+    # LiteLLM 提供统一的 reasoning_effort 接口，内部自动翻译到各供应商格式
+    # 支持供应商：anthropic, deepseek, openai, bedrock, vertex_ai, openrouter 等
+    # 参考：https://docs.litellm.ai/docs/reasoning_content
     # reasoning:
     #   enabled: true
-    #   effort: medium
-    #   budget_tokens: 8000
+    #   effort: medium       # low | medium | high
 
   openai_compatible:
     api_key: ""

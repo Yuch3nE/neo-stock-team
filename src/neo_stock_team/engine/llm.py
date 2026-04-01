@@ -270,25 +270,8 @@ def _create_litellm(
         kwargs["api_key"] = api_key
 
     if reasoning and reasoning.enabled:
-        model_name: str = common_kwargs.get("model", "")
-        # LiteLLM 模型名通常带供应商前缀，如 anthropic/claude-sonnet-4-6
-        # 根据前缀映射到对应推理参数
-        provider_prefix = model_name.split("/")[0] if "/" in model_name else ""
-        if provider_prefix == "anthropic" or "claude" in model_name:
-            if "opus-4" in model_name:
-                kwargs["effort"] = reasoning.effort
-            else:
-                budget = reasoning.budget_tokens
-                if kwargs.get("max_tokens", 0) <= budget:
-                    kwargs["max_tokens"] = budget + 1024
-                kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
-        elif "gemini" in model_name:
-            if "2.5" in model_name:
-                kwargs["thinking_budget"] = reasoning.budget_tokens
-            else:
-                kwargs["thinking_level"] = reasoning.effort
-        elif provider_prefix in ("openai", "") or "gpt" in model_name or model_name.startswith("o"):
-            # OpenAI o 系列通过 model_kwargs 传递
-            kwargs.setdefault("model_kwargs", {})["reasoning_effort"] = reasoning.effort
+        # LiteLLM 提供统一的 reasoning_effort 接口，内部自动翻译到各供应商原生格式
+        # 参考：https://docs.litellm.ai/docs/reasoning_content
+        kwargs.setdefault("model_kwargs", {})["reasoning_effort"] = reasoning.effort
 
     return ChatLiteLLM(**kwargs)
