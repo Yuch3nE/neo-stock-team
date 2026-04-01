@@ -27,9 +27,7 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto">
         <h3 className="text-sm font-medium">输出流</h3>
         {departments.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-lg border text-sm text-muted-foreground">
-            运行后显示各 Department 输出
-          </div>
+          <div className="flex flex-1 items-center justify-center rounded-lg border text-sm text-muted-foreground">运行后显示各 Department 输出</div>
         ) : (
           departments.map((dept) => (
             <div key={dept.id} className="h-48">

@@ -24,11 +24,7 @@ export function DataAttachmentViewer({ doc }: DataAttachmentViewerProps) {
         } catch {
           parsed = content;
         }
-        return (
-          <pre className="overflow-auto rounded bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
-            {JSON.stringify(parsed, null, 2)}
-          </pre>
-        );
+        return <pre className="overflow-auto rounded bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{JSON.stringify(parsed, null, 2)}</pre>;
       }
       case "table":
         // 简单展示 CSV-like 表格

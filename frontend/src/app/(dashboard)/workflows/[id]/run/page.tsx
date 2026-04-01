@@ -92,9 +92,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
           {workflow?.description && <p className="mt-0.5 text-sm text-muted-foreground">{workflow.description}</p>}
         </div>
         {runStatus && (
-          <Badge variant={runStatus === "completed" ? "default" : runStatus === "failed" ? "destructive" : "secondary"}>
-            {runStatus}
-          </Badge>
+          <Badge variant={runStatus === "completed" ? "default" : runStatus === "failed" ? "destructive" : "secondary"}>{runStatus}</Badge>
         )}
       </div>
 

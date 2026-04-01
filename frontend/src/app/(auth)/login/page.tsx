@@ -47,14 +47,7 @@ export default function LoginPage() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="username">用户名</Label>
-              <Input
-                id="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                autoFocus
-                autoComplete="username"
-              />
+              <Input id="username" value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus autoComplete="username" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">密码</Label>

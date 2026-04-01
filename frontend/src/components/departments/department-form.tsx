@@ -91,13 +91,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
           )}
           <div className="space-y-1.5">
             <Label htmlFor="objective">目标描述</Label>
-            <Textarea
-              id="objective"
-              value={objective}
-              onChange={(e) => setObjective(e.target.value)}
-              rows={3}
-              placeholder="描述该部门的工作目标…"
-            />
+            <Textarea id="objective" value={objective} onChange={(e) => setObjective(e.target.value)} rows={3} placeholder="描述该部门的工作目标…" />
           </div>
         </CardContent>
       </Card>
@@ -115,9 +109,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
                 <label key={agent.id} className="flex cursor-pointer items-center gap-3 py-1">
                   <Checkbox checked={memberIds.includes(agent.id)} onCheckedChange={() => toggleMember(agent.id)} />
                   <span className="text-sm font-medium">{agent.name}</span>
-                  {agent.role_description && (
-                    <span className="truncate text-xs text-muted-foreground">{agent.role_description}</span>
-                  )}
+                  {agent.role_description && <span className="truncate text-xs text-muted-foreground">{agent.role_description}</span>}
                 </label>
               ))}
             </div>

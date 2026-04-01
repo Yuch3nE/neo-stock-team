@@ -55,9 +55,7 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
       system_prompt: systemPrompt,
       guidance_prompt: guidancePrompt || undefined,
       model_config_json: useModel ? modelConfig : undefined,
-      tool_sources_json: selectedTools.length
-        ? selectedTools.map((name) => ({ type: "local" as const, name }))
-        : undefined,
+      tool_sources_json: selectedTools.length ? selectedTools.map((name) => ({ type: "local" as const, name })) : undefined,
     });
   }
 
@@ -74,12 +72,7 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="role">角色描述</Label>
-            <Input
-              id="role"
-              value={roleDescription}
-              onChange={(e) => setRoleDescription(e.target.value)}
-              placeholder="如：资深量化分析师"
-            />
+            <Input id="role" value={roleDescription} onChange={(e) => setRoleDescription(e.target.value)} placeholder="如：资深量化分析师" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="system-prompt">System Prompt *</Label>
@@ -131,10 +124,7 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
             </div>
             <div className="space-y-1.5">
               <Label>Model</Label>
-              <Input
-                value={modelConfig.model}
-                onChange={(e) => setModelConfig((c) => ({ ...c, model: e.target.value }))}
-              />
+              <Input value={modelConfig.model} onChange={(e) => setModelConfig((c) => ({ ...c, model: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
               <Label>Temperature</Label>

@@ -25,9 +25,7 @@ function EventRow({ event }: { event: SSEEvent }) {
         {label}
       </Badge>
       <span className="text-xs break-all">
-        {isDelta
-          ? ((data.delta as string) ?? "")
-          : ((data.content as string) ?? (data.message as string) ?? JSON.stringify(data).slice(0, 100))}
+        {isDelta ? ((data.delta as string) ?? "") : ((data.content as string) ?? (data.message as string) ?? JSON.stringify(data).slice(0, 100))}
       </span>
     </div>
   );

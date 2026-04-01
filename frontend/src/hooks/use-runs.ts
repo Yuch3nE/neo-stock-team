@@ -1,12 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
-import type {
-  ResultDocResponse,
-  StepRunResponse,
-  WorkflowRunCreate,
-  WorkflowRunDetail,
-  WorkflowRunResponse,
-} from "@/types/api";
+import type { ResultDocResponse, StepRunResponse, WorkflowRunCreate, WorkflowRunDetail, WorkflowRunResponse } from "@/types/api";
 
 const RUNS_KEY = ["runs"] as const;
 
@@ -53,8 +47,7 @@ export function useResultDoc(docId: string) {
 export function useStartRun(workflowId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: WorkflowRunCreate) =>
-      apiClient.post<{ workflow_run_id: string }>(`/api/workflows/${workflowId}/run`, body),
+    mutationFn: (body: WorkflowRunCreate) => apiClient.post<{ workflow_run_id: string }>(`/api/workflows/${workflowId}/run`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: RUNS_KEY }),
   });
 }

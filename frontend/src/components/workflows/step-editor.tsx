@@ -63,8 +63,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
     setTargetTypes((prev) => ({ ...prev, [stepId]: type }));
     const idx = steps.findIndex((s) => s.id === stepId);
     if (idx < 0) return;
-    const patch: Partial<StepConfig> =
-      type === "agent" ? { agent: undefined, department: undefined } : { department: undefined, agent: undefined };
+    const patch: Partial<StepConfig> = type === "agent" ? { agent: undefined, department: undefined } : { department: undefined, agent: undefined };
     updateStep(idx, patch);
   }
 
@@ -78,13 +77,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
           <div key={step.id} className="space-y-3 rounded-lg border bg-background p-4">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-muted-foreground">Step {idx + 1}</span>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="h-7 w-7 text-destructive"
-                onClick={() => removeStep(step.id)}
-              >
+              <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => removeStep(step.id)}>
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -92,11 +85,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Step ID</Label>
-                <Input
-                  value={step.id}
-                  onChange={(e) => updateStep(idx, { id: e.target.value })}
-                  className="h-8 text-sm"
-                />
+                <Input value={step.id} onChange={(e) => updateStep(idx, { id: e.target.value })} className="h-8 text-sm" />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">目标类型</Label>
@@ -163,9 +152,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
                       type="checkbox"
                       checked={step.depends_on.includes(sid)}
                       onChange={(e) => {
-                        const deps = e.target.checked
-                          ? [...step.depends_on, sid]
-                          : step.depends_on.filter((d) => d !== sid);
+                        const deps = e.target.checked ? [...step.depends_on, sid] : step.depends_on.filter((d) => d !== sid);
                         updateStep(idx, { depends_on: deps });
                       }}
                       className="accent-primary"

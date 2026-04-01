@@ -106,9 +106,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                   <div className="flex items-center gap-2">
                     {step.current_phase && <span className="text-xs text-muted-foreground">{step.current_phase}</span>}
                     <Badge
-                      variant={
-                        step.status === "completed" ? "default" : step.status === "failed" ? "destructive" : "secondary"
-                      }
+                      variant={step.status === "completed" ? "default" : step.status === "failed" ? "destructive" : "secondary"}
                       className="text-[10px]"
                     >
                       {step.status}

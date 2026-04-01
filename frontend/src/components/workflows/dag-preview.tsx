@@ -2,16 +2,7 @@
 
 import { useCallback, useEffect } from "react";
 import dagre from "@dagrejs/dagre";
-import {
-  ReactFlow,
-  Background,
-  Controls,
-  MiniMap,
-  useNodesState,
-  useEdgesState,
-  type Node,
-  type Edge,
-} from "@xyflow/react";
+import { ReactFlow, Background, Controls, MiniMap, useNodesState, useEdgesState, type Node, type Edge } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { StepConfig } from "@/types/api";
 
@@ -110,11 +101,7 @@ export function DagPreview({ steps, stepStatuses }: DagPreviewProps) {
   }, [rebuild]);
 
   if (!steps.length) {
-    return (
-      <div className="flex h-48 items-center justify-center rounded-lg border text-sm text-muted-foreground">
-        添加 Step 后显示 DAG 预览
-      </div>
-    );
+    return <div className="flex h-48 items-center justify-center rounded-lg border text-sm text-muted-foreground">添加 Step 后显示 DAG 预览</div>;
   }
 
   return (

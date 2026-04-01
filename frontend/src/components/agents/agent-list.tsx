@@ -60,9 +60,7 @@ export function AgentList() {
           <TableRow key={agent.id}>
             <TableCell className="font-medium">{agent.name}</TableCell>
             <TableCell className="max-w-xs truncate text-muted-foreground">{agent.role_description ?? "—"}</TableCell>
-            <TableCell>
-              {agent.model_config_json ? <Badge variant="secondary">{agent.model_config_json.model}</Badge> : "—"}
-            </TableCell>
+            <TableCell>{agent.model_config_json ? <Badge variant="secondary">{agent.model_config_json.model}</Badge> : "—"}</TableCell>
             <TableCell>{agent.tool_sources_json?.length ?? 0}</TableCell>
             <TableCell className="space-x-1 text-right">
               <Link href={`/agents/${agent.id}/edit`}>
