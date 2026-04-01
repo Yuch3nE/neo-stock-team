@@ -57,12 +57,31 @@ class AuthConfig(BaseModel):
         return v
 
 
+class ReasoningConfig(BaseModel):
+    """推理/思维链模式配置。
+
+    各供应商参数映射：
+    - OpenAI o 系列:          reasoning_effort = effort（"low"|"medium"|"high"）
+    - Anthropic Opus 4.5+:   effort = effort（"low"|"medium"|"high"|"max"）
+    - Anthropic Sonnet/其他:  thinking.budget_tokens = budget_tokens
+    - Gemini 3+:              thinking_level = effort（"minimal"|"low"|"medium"|"high"）
+    - Gemini 2.5:             thinking_budget = budget_tokens
+    - DeepSeek reasoner:      使用 deepseek-reasoner 模型，无需额外参数
+    - Dashscope QwQ:          使用 qwq-32b 模型，无需额外参数
+    """
+
+    enabled: bool = True
+    effort: str = "medium"  # OpenAI/Gemini 3+ 强度；Anthropic Opus 同义
+    budget_tokens: int = 8000  # Anthropic Sonnet / Gemini 2.5 的 token 预算
+
+
 class ProviderSettings(BaseModel):
     """单个大模型供应商的连接参数。"""
 
     api_key: str = ""
     base_url: str = ""  # 留空则使用各供应商默认地址
     extra_body: dict[str, Any] = {}  # 透传给 LLM 请求体（如 reasoning_effort 等参数）
+    reasoning: ReasoningConfig | None = None  # 供应商级别推理模式默认配置
 
 
 class ModelsConfig(BaseModel):

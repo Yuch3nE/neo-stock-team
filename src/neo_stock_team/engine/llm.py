@@ -10,7 +10,7 @@ from langchain_core.language_models import BaseChatModel
 from neo_stock_team.schemas.common import ModelConfig
 
 if TYPE_CHECKING:
-    from neo_stock_team.config import ProviderSettings
+    from neo_stock_team.config import ProviderSettings, ReasoningConfig
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +93,18 @@ def _resolve_api_key(model_config: ModelConfig, provider_config: ProviderConfig)
     return None
 
 
+def _resolve_reasoning(
+    model_config: ModelConfig,
+    provider_settings: ProviderSettings | None,
+) -> ReasoningConfig | None:
+    """推理配置优先级：model_config.reasoning > provider_settings.reasoning。"""
+    if model_config.reasoning is not None:
+        return model_config.reasoning  # type: ignore[return-value]
+    if provider_settings is not None and provider_settings.reasoning is not None:
+        return provider_settings.reasoning
+    return None
+
+
 def create_chat_model(model_config: ModelConfig) -> BaseChatModel:
     """根据 ModelConfig 创建对应的 LangChain ChatModel 实例。
 
@@ -113,6 +125,9 @@ def create_chat_model(model_config: ModelConfig) -> BaseChatModel:
     if not api_key and provider_settings and provider_settings.api_key:
         api_key = provider_settings.api_key
 
+    # 推理配置：model_config 优先，回落到 provider_settings
+    reasoning = _resolve_reasoning(model_config, provider_settings)
+
     common_kwargs: dict = {
         "model": model_config.model,
         "temperature": model_config.temperature,
@@ -120,13 +135,13 @@ def create_chat_model(model_config: ModelConfig) -> BaseChatModel:
     }
 
     if provider in (LLMProvider.OPENAI, LLMProvider.DEEPSEEK, LLMProvider.DASHSCOPE, LLMProvider.OPENAI_COMPATIBLE):
-        return _create_openai_compatible(provider, provider_config, model_config, api_key, provider_settings, common_kwargs)
+        return _create_openai_compatible(provider, provider_config, model_config, api_key, provider_settings, common_kwargs, reasoning)
 
     if provider == LLMProvider.ANTHROPIC:
-        return _create_anthropic(api_key, common_kwargs)
+        return _create_anthropic(api_key, model_config, common_kwargs, reasoning)
 
     if provider == LLMProvider.GEMINI:
-        return _create_gemini(api_key, common_kwargs)
+        return _create_gemini(api_key, model_config, common_kwargs, reasoning)
 
     if provider == LLMProvider.LITELLM:
         return _create_litellm(api_key, common_kwargs)
@@ -142,6 +157,7 @@ def _create_openai_compatible(
     api_key: str | None,
     provider_settings: ProviderSettings | None,
     common_kwargs: dict,
+    reasoning: ReasoningConfig | None = None,
 ) -> BaseChatModel:
     from langchain_openai import ChatOpenAI
 
@@ -168,28 +184,72 @@ def _create_openai_compatible(
         merged_extra_body.update(provider_settings.extra_body)
     if model_config.extra_body:
         merged_extra_body.update(model_config.extra_body)
+
+    # OpenAI o 系列推理：reasoning_effort 通过 model_kwargs 传递
+    model_extra: dict[str, Any] = {}
+    if reasoning and reasoning.enabled and provider == LLMProvider.OPENAI:
+        model_extra["reasoning_effort"] = reasoning.effort
+
     if merged_extra_body:
-        kwargs["model_kwargs"] = {"extra_body": merged_extra_body}
+        model_extra["extra_body"] = merged_extra_body
+
+    if model_extra:
+        kwargs["model_kwargs"] = model_extra
 
     return ChatOpenAI(**kwargs)
 
 
-def _create_anthropic(api_key: str | None, common_kwargs: dict) -> BaseChatModel:
+def _create_anthropic(
+    api_key: str | None,
+    model_config: ModelConfig,
+    common_kwargs: dict,
+    reasoning: ReasoningConfig | None = None,
+) -> BaseChatModel:
     from langchain_anthropic import ChatAnthropic
 
-    kwargs = {**common_kwargs}
+    kwargs: dict[str, Any] = {**common_kwargs}
     if api_key:
         kwargs["api_key"] = api_key
+
+    if reasoning and reasoning.enabled:
+        model_name: str = model_config.model
+        # Opus 4.5+ 支持 effort 参数（native API feature）
+        # 以 "opus-4" 为标记区分（claude-opus-4-5, claude-opus-4-6 等）
+        if "opus-4" in model_name:
+            kwargs["effort"] = reasoning.effort
+        else:
+            # Sonnet 3.7 / Claude 4 系列使用 thinking + budget_tokens
+            # max_tokens 必须大于 budget_tokens，否则 API 报错
+            budget = reasoning.budget_tokens
+            if kwargs.get("max_tokens", 0) <= budget:
+                kwargs["max_tokens"] = budget + 1024
+            kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
 
     return ChatAnthropic(**kwargs)
 
 
-def _create_gemini(api_key: str | None, common_kwargs: dict) -> BaseChatModel:
+def _create_gemini(
+    api_key: str | None,
+    model_config: ModelConfig,
+    common_kwargs: dict,
+    reasoning: ReasoningConfig | None = None,
+) -> BaseChatModel:
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    kwargs = {**common_kwargs}
+    kwargs: dict[str, Any] = {**common_kwargs}
     if api_key:
         kwargs["google_api_key"] = api_key
+
+    if reasoning and reasoning.enabled:
+        model_name: str = model_config.model
+        # Gemini 2.5 系列使用 thinking_budget（整数 token 预算）
+        # Gemini 3+ 系列使用 thinking_level（字符串强度等级）
+        if "2.5" in model_name:
+            kwargs["thinking_budget"] = reasoning.budget_tokens
+        else:
+            # Gemini 3+ thinking_level: "minimal"|"low"|"medium"|"high"
+            # effort 值 "medium" 直接对应，其余亦兼容
+            kwargs["thinking_level"] = reasoning.effort
 
     return ChatGoogleGenerativeAI(**kwargs)
 

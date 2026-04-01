@@ -23,20 +23,42 @@ auth:
   cookie_secure: false       # 本地 HTTP 开发设为 false；生产环境改为 true
 
 # ── 大模型供应商（按需填写至少一个 api_key） ──────────────────────────────────
+# 推理模式（reasoning）说明：
+#   各供应商均支持可选的 reasoning 字段，开启后系统会映射为该供应商的原生推理参数：
+#   - openai o 系列:       reasoning_effort = effort
+#   - anthropic opus-4:   effort = effort（"low"|"medium"|"high"|"max"）
+#   - anthropic 其他:      thinking.budget_tokens = budget_tokens
+#   - gemini 3+:           thinking_level = effort（"minimal"|"low"|"medium"|"high"）
+#   - gemini 2.5:          thinking_budget = budget_tokens
+#   - deepseek reasoner:   仅需使用 deepseek-reasoner 模型，无需额外参数
+#   - dashscope qwq:       仅需使用 qwq-32b 模型，无需额外参数
 models:
   default: "openai/gpt-4o"   # 格式：<provider>/<model-id>
 
   openai:
     api_key: ""
     base_url: ""             # 留空使用官方地址；代理时填写如 https://api.example.com/v1
+    # o 系列推理模式示例：
+    # reasoning:
+    #   enabled: true
+    #   effort: medium       # low | medium | high
 
   anthropic:
     api_key: ""
+    # Claude Sonnet 4 / 3.7 extended thinking 示例：
+    # reasoning:
+    #   enabled: true
+    #   budget_tokens: 8000  # 推理 token 预算，max_tokens 会自动调整为 budget_tokens + 1024
+    # Claude Opus 4.5+ effort 示例：
+    # reasoning:
+    #   enabled: true
+    #   effort: medium       # low | medium | high | max
 
   deepseek:
     api_key: ""
     base_url: ""             # 留空使用 https://api.deepseek.com/v1
-    # DeepSeek-R1 推理模式示例：
+    # DeepSeek-R1 推理模式：直接使用 deepseek-reasoner 模型，API 自动返回思维链
+    # 若需透传扩展参数也可用 extra_body：
     # extra_body:
     #   thinking:
     #     type: enabled
@@ -45,9 +67,18 @@ models:
   dashscope:
     api_key: ""
     base_url: ""             # 留空使用阿里云百炼默认地址
+    # QwQ 推理模式：直接使用 qwq-32b 模型即可，无需额外参数
 
   gemini:
     api_key: ""
+    # Gemini 2.5 推理模式示例（thinking_budget）：
+    # reasoning:
+    #   enabled: true
+    #   budget_tokens: 1024  # 0=关闭, -1=动态, 正整数=token限制
+    # Gemini 3+ 推理模式示例（thinking_level）：
+    # reasoning:
+    #   enabled: true
+    #   effort: medium       # minimal | low | medium | high
 
   litellm:
     api_key: ""
