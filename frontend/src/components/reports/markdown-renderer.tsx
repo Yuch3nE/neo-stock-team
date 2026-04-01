@@ -18,7 +18,7 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
         rehypePlugins={[rehypeHighlight]}
         components={{
           // 禁用 raw HTML 渲染以防 XSS
-          html: ({ children }) => <span className="text-xs text-muted-foreground">[HTML removed]</span>,
+          html: () => <span className="text-xs text-muted-foreground">[HTML removed]</span>,
         }}
       >
         {content}

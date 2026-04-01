@@ -1,7 +1,6 @@
 "use client";
 
 import { use, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Play, Square, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,8 +20,6 @@ import { toast } from "sonner";
 
 export default function RunWorkflowPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const router = useRouter();
-
   const { data: workflow, isLoading } = useWorkflow(id);
   const { data: departments } = useDepartments();
   const startRun = useStartRun(id);
