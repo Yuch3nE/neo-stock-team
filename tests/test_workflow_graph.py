@@ -59,6 +59,7 @@ def _make_run_info(workflow_run_id: str = "run-1", user_input: str = "test input
         status="running",
         user_input=user_input,
         config_snapshot_hash="abc123",
+        failure_reason=None,
     )
 
 
@@ -475,6 +476,7 @@ class TestWorkflowOutput:
                 "status": "completed",
                 "user_input": "hello",
                 "config_snapshot_hash": "abc",
+                "failure_reason": None,
             },
             "topology": {
                 "steps": ["a", "b", "c"],
@@ -502,6 +504,7 @@ class TestWorkflowOutput:
                 "status": "completed",
                 "user_input": "hello",
                 "config_snapshot_hash": "abc",
+                "failure_reason": None,
             },
             "topology": {
                 "steps": ["a", "b", "c"],

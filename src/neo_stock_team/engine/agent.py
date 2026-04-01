@@ -37,11 +37,13 @@ class AgentExecutionError(Exception):
     """LLM 调用重试耗尽后抛出的异常（§17.1）。"""
 
 
-def _is_retryable_llm_error(exc: Exception) -> bool:
+def _is_retryable_llm_error(exc: BaseException | None) -> bool:
     """判断 LLM 调用异常是否可重试（§17.1）。
 
     可重试：timeout、rate_limit (HTTP 429)、server_error_5xx。
     """
+    if exc is None:
+        return False
     exc_type = type(exc).__name__
     # asyncio / httpx timeout
     if isinstance(exc, asyncio.TimeoutError):
@@ -60,11 +62,13 @@ def _is_retryable_llm_error(exc: Exception) -> bool:
     return False
 
 
-def _is_retryable_tool_error(exc: Exception) -> bool:
+def _is_retryable_tool_error(exc: BaseException | None) -> bool:
     """判断工具调用异常是否可重试（§17.2）。
 
     可重试：timeout、connection_error。
     """
+    if exc is None:
+        return False
     if isinstance(exc, asyncio.TimeoutError | ConnectionError | OSError):
         return True
     exc_type = type(exc).__name__
@@ -114,9 +118,9 @@ async def run_agent(
             async for attempt in AsyncRetrying(
                 stop=stop_after_attempt(3),
                 wait=wait_exponential(multiplier=1, min=1, max=10),
-                retry=lambda retry_state: _is_retryable_llm_error(retry_state.outcome.exception())
-                if retry_state.outcome and retry_state.outcome.exception()
-                else False,
+                retry=lambda retry_state: _is_retryable_llm_error(
+                    retry_state.outcome.exception() if retry_state.outcome else None
+                ),
                 reraise=False,
             ):
                 with attempt:
@@ -165,9 +169,9 @@ async def run_agent(
                 async for attempt in AsyncRetrying(
                     stop=stop_after_attempt(2),
                     wait=wait_fixed(2),
-                    retry=lambda retry_state: _is_retryable_tool_error(retry_state.outcome.exception())
-                    if retry_state.outcome and retry_state.outcome.exception()
-                    else False,
+                    retry=lambda retry_state: _is_retryable_tool_error(
+                        retry_state.outcome.exception() if retry_state.outcome else None
+                    ),
                     reraise=False,
                 ):
                     with attempt:

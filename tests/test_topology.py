@@ -306,6 +306,7 @@ class TestComputeLatestUpstreamResults:
                 "status": "running",
                 "user_input": "hello",
                 "config_snapshot_hash": "abc",
+                "failure_reason": None,
             },
             "topology": {
                 "steps": ["a", "b"],
@@ -325,6 +326,7 @@ class TestComputeLatestUpstreamResults:
                 "status": "running",
                 "user_input": "hello",
                 "config_snapshot_hash": "abc",
+                "failure_reason": None,
             },
             "topology": {
                 "steps": ["a"],
@@ -346,6 +348,7 @@ class TestComputeLatestUpstreamResults:
                 "status": "running",
                 "user_input": "hello",
                 "config_snapshot_hash": "abc",
+                "failure_reason": None,
             },
             "topology": {
                 "steps": ["b", "c", "d"],
@@ -366,6 +369,7 @@ class TestComputeLatestUpstreamResults:
                 "status": "running",
                 "user_input": "hello",
                 "config_snapshot_hash": "abc",
+                "failure_reason": None,
             },
             "topology": {
                 "steps": ["a", "b"],
