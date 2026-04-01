@@ -39,3 +39,18 @@ class StepRunResponse(BaseModel):
     ended_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+class ResultDocResponse(BaseModel):
+    id: str
+    workflow_run_id: str
+    step_run_id: str | None = None
+    source_type: str
+    source_id: str
+    doc_type: str
+    title: str | None = None
+    summary: str | None = None
+    content: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}

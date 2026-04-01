@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -91,6 +91,32 @@ async def _mock_run_department(
 # Mock session (does not need real DB for graph tests)
 class _MockSession:
     pass
+
+
+# ---------------------------------------------------------------------------
+# Autouse fixture: 隔离 M7 新增的 DB 调用，保证图测试不依赖真实 DB
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _mock_m7_repo_calls():
+    """Patch graph.py 中 M7 新增的 repository 调用，使图测试无需真实 DB。"""
+    mock_step_run = MagicMock()
+    mock_step_run.id = "mocked-step-run-id"
+
+    mock_run_rec = MagicMock()
+
+    mock_doc = MagicMock()
+    mock_doc.id = "mocked-doc-id"
+
+    with (
+        patch("neo_stock_team.engine.graph.create_step_run", new_callable=AsyncMock, return_value=mock_step_run),
+        patch("neo_stock_team.engine.graph.get_workflow_run", new_callable=AsyncMock, return_value=mock_run_rec),
+        patch("neo_stock_team.engine.graph.update_run_status", new_callable=AsyncMock, return_value=mock_run_rec),
+        patch("neo_stock_team.engine.graph.update_step_run", new_callable=AsyncMock, return_value=mock_step_run),
+        patch("neo_stock_team.engine.graph.create_result_doc", new_callable=AsyncMock, return_value=mock_doc),
+    ):
+        yield
 
 
 # ---------------------------------------------------------------------------

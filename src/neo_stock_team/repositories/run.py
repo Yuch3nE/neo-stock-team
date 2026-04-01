@@ -17,8 +17,10 @@ async def get_workflow_run(session: AsyncSession, workflow_run_id: str) -> Workf
     return await session.get(WorkflowRun, workflow_run_id)
 
 
-async def list_workflow_runs(session: AsyncSession, user_id: str | None = None) -> list[WorkflowRun]:
-    stmt = select(WorkflowRun).order_by(WorkflowRun.created_at.desc())
+async def list_workflow_runs(
+    session: AsyncSession, user_id: str | None = None, offset: int = 0, limit: int = 20
+) -> list[WorkflowRun]:
+    stmt = select(WorkflowRun).order_by(WorkflowRun.created_at.desc()).offset(offset).limit(limit)
     if user_id is not None:
         stmt = stmt.where(WorkflowRun.user_id == user_id)
     result = await session.execute(stmt)

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
-from neo_stock_team.engine.department import make_auto_department_id, run_department
+from neo_stock_team.engine.department import is_auto_department, make_auto_department_id, run_department
 from neo_stock_team.engine.state import RunInfo, StepRuntimeInfo, TopologyInfo, WorkflowState
 from neo_stock_team.engine.topology import (
     compute_latest_upstream_results,
@@ -20,6 +20,9 @@ from neo_stock_team.engine.topology import (
     validate_dag,
 )
 from neo_stock_team.engine.types import DepartmentResultPackage
+from neo_stock_team.repositories.department import get_department
+from neo_stock_team.repositories.result import create_result_doc
+from neo_stock_team.repositories.run import create_step_run, get_workflow_run, update_run_status, update_step_run
 
 if TYPE_CHECKING:
     from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -27,6 +30,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from neo_stock_team.engine.events import EventEmitter
+    from neo_stock_team.models.run import StepRun
     from neo_stock_team.schemas.workflow import StepConfig
 
 logger = logging.getLogger(__name__)
@@ -198,11 +202,38 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
             user_input = run_info.get("user_input")  # type: ignore[assignment]
 
         now = datetime.now(UTC).isoformat()
+        workflow_run_id: str = state["run"]["workflow_run_id"]
+        step_run: StepRun | None = None
 
         try:
             if session is None:
                 msg = f"execute_step({step_id!r}): session is required but not provided in configurable"
                 raise RuntimeError(msg)
+
+            # 确定 work_mode（从 Department 配置中读取；auto-dept 无对应记录）
+            work_mode: str | None = None
+            if not is_auto_department(department_id):
+                dept_rec = await get_department(session, department_id)
+                if dept_rec is not None:
+                    work_mode = dept_rec.work_mode
+
+            # 写入 step_runs（开始）
+            step_run = await create_step_run(
+                session,
+                workflow_run_id=workflow_run_id,
+                step_id=step_id,
+                department_id=department_id,
+                agent_id=step_config.agent,
+                work_mode=work_mode,
+                status="running",
+                current_phase="collaboration",
+                started_at=datetime.now(UTC),
+            )
+
+            # 更新 workflow_runs.current_step_id
+            run_rec = await get_workflow_run(session, workflow_run_id)
+            if run_rec is not None:
+                await update_run_status(session, run_rec, current_step_id=step_id)
 
             result_package = await run_department(
                 department_id=department_id,
@@ -214,11 +245,39 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                 mcp_client=mcp_client,
             )
 
+            # 写入 result_docs
+            await create_result_doc(
+                session,
+                workflow_run_id=workflow_run_id,
+                step_run_id=step_run.id,
+                source_type="department",
+                source_id=department_id,
+                doc_type="final_result",
+                content=result_package["final_result"],
+            )
+            if result_package["data_attachments"]:
+                for att in result_package["data_attachments"]:
+                    await create_result_doc(
+                        session,
+                        workflow_run_id=workflow_run_id,
+                        step_run_id=step_run.id,
+                        source_type="department",
+                        source_id=department_id,
+                        doc_type="data_attachment",
+                        title=att["title"],
+                        content=att["content"],
+                    )
+
+            # 更新 step_runs（完成）
+            await update_step_run(
+                session, step_run, status="completed", current_phase="completed", ended_at=datetime.now(UTC)
+            )
+
             completed_runtime: StepRuntimeInfo = {
                 "step_id": step_id,
                 "department_id": department_id,
                 "agent_id": step_config.agent,
-                "work_mode": None,
+                "work_mode": work_mode,
                 "on_failure": on_failure,
                 "status": "completed",
                 "started_at": None,
@@ -234,6 +293,13 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
 
         except Exception:
             logger.exception("execute_step %s failed", step_id)
+
+            if step_run is not None and session is not None:
+                try:
+                    failed_phase = "skipped" if on_failure == "skip_and_continue" else "failed"
+                    await update_step_run(session, step_run, status=failed_phase, ended_at=datetime.now(UTC))
+                except Exception:
+                    logger.exception("execute_step %s: failed to update step_run on error", step_id)
 
             if on_failure == "skip_and_continue":
                 # 注入失败占位包，下游继续
