@@ -58,7 +58,7 @@ async def start_run(
     # 后台异步启动，不阻塞响应
     asyncio.create_task(
         execute_workflow(
-            run_id=run_id,
+            workflow_run_id=run_id,
             workflow_id=workflow_id,
             user_input=body.user_input,
             user_id=current_user.id,

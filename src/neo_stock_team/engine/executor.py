@@ -80,14 +80,14 @@ _PERSISTENT_EVENTS: frozenset[str] = frozenset(
 _active_runs: dict[str, asyncio.Task[None]] = {}
 
 
-def get_active_run_task(run_id: str) -> asyncio.Task[None] | None:
-    """返回指定 run_id 的后台任务（如果仍在执行）。"""
-    return _active_runs.get(run_id)
+def get_active_run_task(workflow_run_id: str) -> asyncio.Task[None] | None:
+    """返回指定 workflow_run_id 的后台任务（如果仍在执行）。"""
+    return _active_runs.get(workflow_run_id)
 
 
-def cancel_run(run_id: str) -> bool:
-    """取消指定 run_id 的后台任务。返回 True 表示成功发送取消信号。"""
-    task = _active_runs.get(run_id)
+def cancel_run(workflow_run_id: str) -> bool:
+    """取消指定 workflow_run_id 的后台任务。返回 True 表示成功发送取消信号。"""
+    task = _active_runs.get(workflow_run_id)
     if task and not task.done():
         task.cancel()
         return True
@@ -99,10 +99,10 @@ def cancel_run(run_id: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _build_event_emitter(run_id: str) -> EventEmitter:
+def _build_event_emitter(workflow_run_id: str) -> EventEmitter:
     """创建 EventEmitter，将所有已知事件桥接到 EventBus（+ 持久化事件写 DB）。
 
-    run_id 同时作为 EventBus channel key 和 observability_events.workflow_run_id 使用。
+    workflow_run_id 同时作为 EventBus channel key 和 observability_events.workflow_run_id 使用。
     """
     emitter = EventEmitter()
     # 流式事件使用进程内单调递减的临时序号（负数），客户端断线重连后不重放
@@ -114,14 +114,14 @@ def _build_event_emitter(run_id: str) -> EventEmitter:
                 async with async_session_factory() as s:
                     evt = await insert_observability_event(
                         s,
-                        workflow_run_id=run_id,
+                        workflow_run_id=workflow_run_id,
                         event_type=et,
                         level="info",
                         message=data.get("message"),
                         payload_json=data,
                     )
                 await event_bus.publish(
-                    run_id, {"seq": evt.id, "event_type": et, "data": data}
+                    workflow_run_id, {"seq": evt.id, "event_type": et, "data": data}
                 )
             except Exception:
                 logger.exception("EventEmitter: error handling persistent event %s", et)
@@ -133,7 +133,7 @@ def _build_event_emitter(run_id: str) -> EventEmitter:
             try:
                 _streaming_seq[0] -= 1
                 await event_bus.publish(
-                    run_id, {"seq": _streaming_seq[0], "event_type": et, "data": data}
+                    workflow_run_id, {"seq": _streaming_seq[0], "event_type": et, "data": data}
                 )
             except Exception:
                 logger.exception("EventEmitter: error handling streaming event %s", et)
@@ -154,7 +154,7 @@ def _build_event_emitter(run_id: str) -> EventEmitter:
 
 
 async def _publish_workflow_event(
-    run_id: str,
+    workflow_run_id: str,
     event_type: str,
     payload: dict[str, Any],
 ) -> None:
@@ -163,18 +163,21 @@ async def _publish_workflow_event(
         async with async_session_factory() as s:
             evt = await insert_observability_event(
                 s,
-                workflow_run_id=run_id,
+                workflow_run_id=workflow_run_id,
                 event_type=event_type,
                 level="info",
                 payload_json=payload,
             )
-        await event_bus.publish(run_id, {"seq": evt.id, "event_type": event_type, "data": payload})
+        await event_bus.publish(
+            workflow_run_id,
+            {"seq": evt.id, "event_type": event_type, "data": payload},
+        )
     except Exception:
         logger.exception("_publish_workflow_event: failed to publish %s", event_type)
 
 
 async def execute_workflow(
-    run_id: str,
+    workflow_run_id: str,
     workflow_id: str,
     user_input: str,
     user_id: str,
@@ -187,7 +190,7 @@ async def execute_workflow(
     # 注册当前任务到活跃注册表
     current = asyncio.current_task()
     if current is not None:
-        _active_runs[run_id] = current  # type: ignore[assignment]
+        _active_runs[workflow_run_id] = current  # type: ignore[assignment]
 
     try:
         async with async_session_factory() as session:
@@ -198,9 +201,9 @@ async def execute_workflow(
                 return
 
             # 2. 加载 WorkflowRun 记录并更新为 running
-            run_rec = await get_workflow_run(session, run_id)
+            run_rec = await get_workflow_run(session, workflow_run_id)
             if run_rec is None:
-                logger.error("execute_workflow: workflow_run %s not found", run_id)
+                logger.error("execute_workflow: workflow_run %s not found", workflow_run_id)
                 return
 
             now = datetime.now(UTC)
@@ -208,7 +211,9 @@ async def execute_workflow(
 
         # 发布 workflow.started 事件
         await _publish_workflow_event(
-            run_id, "workflow.started", {"workflow_id": workflow_id, "run_id": run_id}
+            workflow_run_id,
+            "workflow.started",
+            {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id},
         )
 
         # 3. 加载关联资源并创建配置快照
@@ -224,7 +229,7 @@ async def execute_workflow(
 
         # 保存配置快照到 workflow_runs 记录
         async with async_session_factory() as session:
-            run_rec = await get_workflow_run(session, run_id)
+            run_rec = await get_workflow_run(session, workflow_run_id)
             if run_rec is not None:
                 await update_run_status(session, run_rec, config_snapshot_json=config_snapshot)
 
@@ -232,14 +237,14 @@ async def execute_workflow(
         step_configs = [StepConfig.model_validate(s) for s in (workflow.steps or [])]
 
         # 5. 构建 EventEmitter（桥接 EventBus + DB）
-        event_emitter = _build_event_emitter(run_id)
+        event_emitter = _build_event_emitter(workflow_run_id)
 
         # 6. 构建 LangGraph
         compiled_graph = build_workflow_graph(step_configs)
 
         # 7. 构建 RunInfo
         run_info: RunInfo = {
-            "workflow_run_id": run_id,
+            "workflow_run_id": workflow_run_id,
             "workflow_id": workflow_id,
             "status": "running",
             "user_input": user_input or "",
@@ -261,15 +266,17 @@ async def execute_workflow(
 
         if graph_status == "failed":
             async with async_session_factory() as session:
-                run_rec = await get_workflow_run(session, run_id)
+                run_rec = await get_workflow_run(session, workflow_run_id)
                 if run_rec is not None:
                     await update_run_status(session, run_rec, status="failed", ended_at=ended_at)
             await _publish_workflow_event(
-                run_id, "workflow.failed", {"workflow_id": workflow_id, "run_id": run_id}
+                workflow_run_id,
+                "workflow.failed",
+                {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id},
             )
         else:
             async with async_session_factory() as session:
-                run_rec = await get_workflow_run(session, run_id)
+                run_rec = await get_workflow_run(session, workflow_run_id)
                 if run_rec is not None:
                     # 若用户已 cancel，保留 cancelled 状态
                     if run_rec.status not in ("cancelled",):
@@ -278,17 +285,17 @@ async def execute_workflow(
                         )
             if graph_status != "cancelled":
                 await _publish_workflow_event(
-                    run_id,
+                    workflow_run_id,
                     "workflow.completed",
-                    {"workflow_id": workflow_id, "run_id": run_id},
+                    {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id},
                 )
 
     except asyncio.CancelledError:
         # 被取消 API 显式取消（task.cancel()）
-        logger.info("execute_workflow %s: cancelled", run_id)
+        logger.info("execute_workflow %s: cancelled", workflow_run_id)
         try:
             async with async_session_factory() as session:
-                run_rec = await get_workflow_run(session, run_id)
+                run_rec = await get_workflow_run(session, workflow_run_id)
                 if run_rec is not None and run_rec.status not in ("completed", "failed"):
                     await update_run_status(
                         session, run_rec, status="cancelled", ended_at=datetime.now(UTC)
@@ -298,20 +305,22 @@ async def execute_workflow(
         raise  # 让 asyncio.Task 正常标记为已取消
 
     except Exception:
-        logger.exception("execute_workflow %s: unexpected error", run_id)
+        logger.exception("execute_workflow %s: unexpected error", workflow_run_id)
         try:
             async with async_session_factory() as session:
-                run_rec = await get_workflow_run(session, run_id)
+                run_rec = await get_workflow_run(session, workflow_run_id)
                 if run_rec is not None and run_rec.status not in ("completed", "cancelled"):
                     await update_run_status(
                         session, run_rec, status="failed", ended_at=datetime.now(UTC)
                     )
             await _publish_workflow_event(
-                run_id, "workflow.failed", {"workflow_id": workflow_id, "run_id": run_id}
+                workflow_run_id,
+                "workflow.failed",
+                {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id},
             )
         except Exception:
             logger.exception("execute_workflow: error marking run failed")
 
     finally:
-        _active_runs.pop(run_id, None)
-        await event_bus.close_channel(run_id)
+        _active_runs.pop(workflow_run_id, None)
+        await event_bus.close_channel(workflow_run_id)
