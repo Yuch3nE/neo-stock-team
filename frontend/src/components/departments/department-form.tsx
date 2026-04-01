@@ -28,14 +28,10 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
   const [memberIds, setMemberIds] = useState<string[]>(initial?.member_agent_ids ?? []);
   const [managerId, setManagerId] = useState<string>(initial?.manager_agent_id ?? "");
   const [judgeId, setJudgeId] = useState<string>(initial?.judge_agent_id ?? "");
-  const [debateRounds, setDebateRounds] = useState<string>(
-    initial?.debate_rounds?.toString() ?? "3"
-  );
+  const [debateRounds, setDebateRounds] = useState<string>(initial?.debate_rounds?.toString() ?? "3");
 
   function toggleMember(id: string) {
-    setMemberIds((prev) =>
-      prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]
-    );
+    setMemberIds((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -52,7 +48,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
+    <form onSubmit={handleSubmit} className="max-w-2xl space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">基本信息</CardTitle>
@@ -66,7 +62,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
             <Label>工作模式</Label>
             <div className="flex gap-3">
               {WORK_MODES.map((mode) => (
-                <label key={mode} className="flex items-center gap-2 cursor-pointer">
+                <label key={mode} className="flex cursor-pointer items-center gap-2">
                   <input
                     type="radio"
                     value={mode}
@@ -114,16 +110,13 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
           {!allAgents?.length ? (
             <p className="text-sm text-muted-foreground">暂无可用 Agent</p>
           ) : (
-            <div className="space-y-2 max-h-48 overflow-y-auto">
+            <div className="max-h-48 space-y-2 overflow-y-auto">
               {allAgents.map((agent) => (
-                <label key={agent.id} className="flex items-center gap-3 cursor-pointer py-1">
-                  <Checkbox
-                    checked={memberIds.includes(agent.id)}
-                    onCheckedChange={() => toggleMember(agent.id)}
-                  />
+                <label key={agent.id} className="flex cursor-pointer items-center gap-3 py-1">
+                  <Checkbox checked={memberIds.includes(agent.id)} onCheckedChange={() => toggleMember(agent.id)} />
                   <span className="text-sm font-medium">{agent.name}</span>
                   {agent.role_description && (
-                    <span className="text-xs text-muted-foreground truncate">{agent.role_description}</span>
+                    <span className="truncate text-xs text-muted-foreground">{agent.role_description}</span>
                   )}
                 </label>
               ))}
@@ -146,7 +139,9 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
             >
               <option value="">— 不指定 —</option>
               {allAgents?.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
               ))}
             </select>
           </div>
@@ -160,7 +155,9 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
               >
                 <option value="">— 不指定 —</option>
                 {allAgents?.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
                 ))}
               </select>
             </div>

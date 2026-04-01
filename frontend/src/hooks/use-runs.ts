@@ -14,10 +14,7 @@ export function useRuns(options?: { limit?: number; offset?: number }) {
   const { limit = 20, offset = 0 } = options ?? {};
   return useQuery({
     queryKey: [...RUNS_KEY, { limit, offset }],
-    queryFn: () =>
-      apiClient.get<WorkflowRunResponse[]>(
-        `/api/workflows/runs?limit=${limit}&offset=${offset}`
-      ),
+    queryFn: () => apiClient.get<WorkflowRunResponse[]>(`/api/workflows/runs?limit=${limit}&offset=${offset}`),
   });
 }
 
@@ -65,8 +62,7 @@ export function useStartRun(workflowId: string) {
 export function useCancelRun() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (runId: string) =>
-      apiClient.post<{ status: string }>(`/api/workflows/runs/${runId}/cancel`),
+    mutationFn: (runId: string) => apiClient.post<{ status: string }>(`/api/workflows/runs/${runId}/cancel`),
     onSuccess: (_data, runId) => {
       qc.invalidateQueries({ queryKey: RUNS_KEY });
       qc.invalidateQueries({ queryKey: [...RUNS_KEY, runId] });

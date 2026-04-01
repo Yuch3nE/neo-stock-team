@@ -39,10 +39,13 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   // 已有 token 但没 user 信息时，加载 user
   useEffect(() => {
     if (!accessToken || user) return;
-    apiClient.get<UserResponse>("/api/auth/me").then(setUser).catch(() => {
-      logout();
-      router.replace("/login");
-    });
+    apiClient
+      .get<UserResponse>("/api/auth/me")
+      .then(setUser)
+      .catch(() => {
+        logout();
+        router.replace("/login");
+      });
   }, [accessToken, user, router, setUser, logout]);
 
   if (!accessToken) {

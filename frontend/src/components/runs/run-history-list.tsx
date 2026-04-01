@@ -3,14 +3,7 @@
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { zhCN } from "date-fns/locale";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,11 +39,7 @@ export function RunHistoryList() {
   }
 
   if (!runs?.length) {
-    return (
-      <div className="py-12 text-center text-muted-foreground">
-        暂无运行记录
-      </div>
-    );
+    return <div className="py-12 text-center text-muted-foreground">暂无运行记录</div>;
   }
 
   return (
@@ -71,9 +60,7 @@ export function RunHistoryList() {
             <TableCell>
               <Badge variant={statusVariant(run.status)}>{run.status}</Badge>
             </TableCell>
-            <TableCell className="text-muted-foreground text-sm">
-              {run.current_step_id ?? "—"}
-            </TableCell>
+            <TableCell className="text-sm text-muted-foreground">{run.current_step_id ?? "—"}</TableCell>
             <TableCell className="text-sm text-muted-foreground">
               {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
             </TableCell>

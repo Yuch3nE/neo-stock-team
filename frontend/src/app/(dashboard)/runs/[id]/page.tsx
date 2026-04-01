@@ -35,16 +35,14 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   const { data: docs } = useRunDocs(id);
   const { data: workflow } = useWorkflow(run?.workflow_id ?? "");
 
-  const stepStatuses = Object.fromEntries(
-    (steps ?? []).map((s) => [s.step_id, s.status])
-  );
+  const stepStatuses = Object.fromEntries((steps ?? []).map((s) => [s.step_id, s.status]));
 
   const finalDoc = docs?.find((d) => d.doc_type === "markdown" || d.source_type === "workflow");
   const attachments = docs?.filter((d) => d !== finalDoc) ?? [];
 
   if (runLoading) {
     return (
-      <div className="p-8 space-y-4">
+      <div className="space-y-4 p-8">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-48 w-full" />
       </div>
@@ -52,13 +50,11 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   }
 
   if (!run) {
-    return (
-      <div className="p-8 text-muted-foreground">运行记录不存在</div>
-    );
+    return <div className="p-8 text-muted-foreground">运行记录不存在</div>;
   }
 
   return (
-    <div className="p-8 max-w-4xl space-y-6">
+    <div className="max-w-4xl space-y-6 p-8">
       {/* 标题 */}
       <div className="flex items-center gap-3">
         <Link href="/runs">
@@ -68,10 +64,10 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
         </Link>
         <div className="flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold font-mono">{run.id.slice(0, 12)}…</h1>
+            <h1 className="font-mono text-xl font-bold">{run.id.slice(0, 12)}…</h1>
             <Badge variant={statusVariant(run.status)}>{run.status}</Badge>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             创建于 {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
           </p>
         </div>
@@ -98,18 +94,23 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           <CardContent>
             <div className="space-y-2">
               {steps.map((step) => (
-                <div key={step.id} className="flex items-center justify-between text-sm py-1.5 border-b last:border-0">
+                <div key={step.id} className="flex items-center justify-between border-b py-1.5 text-sm last:border-0">
                   <div className="flex items-center gap-3">
                     <span className="font-medium">{step.step_id}</span>
                     {step.work_mode && (
-                      <Badge variant="outline" className="text-[10px]">{step.work_mode}</Badge>
+                      <Badge variant="outline" className="text-[10px]">
+                        {step.work_mode}
+                      </Badge>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    {step.current_phase && (
-                      <span className="text-xs text-muted-foreground">{step.current_phase}</span>
-                    )}
-                    <Badge variant={step.status === "completed" ? "default" : step.status === "failed" ? "destructive" : "secondary"} className="text-[10px]">
+                    {step.current_phase && <span className="text-xs text-muted-foreground">{step.current_phase}</span>}
+                    <Badge
+                      variant={
+                        step.status === "completed" ? "default" : step.status === "failed" ? "destructive" : "secondary"
+                      }
+                      className="text-[10px]"
+                    >
                       {step.status}
                     </Badge>
                   </div>
@@ -127,7 +128,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
             <CardTitle className="text-base text-destructive">失败原因</CardTitle>
           </CardHeader>
           <CardContent>
-            <pre className="text-sm text-destructive whitespace-pre-wrap">{run.failure_reason}</pre>
+            <pre className="text-sm whitespace-pre-wrap text-destructive">{run.failure_reason}</pre>
           </CardContent>
         </Card>
       )}
@@ -138,18 +139,14 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
       {finalDoc ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">
-              {finalDoc.title ?? "最终报告"}
-            </CardTitle>
+            <CardTitle className="text-base">{finalDoc.title ?? "最终报告"}</CardTitle>
           </CardHeader>
           <CardContent>
             <MarkdownRenderer content={finalDoc.content} />
           </CardContent>
         </Card>
       ) : run.status === "completed" ? (
-        <div className="py-6 text-center text-sm text-muted-foreground border rounded-lg">
-          无报告文档
-        </div>
+        <div className="rounded-lg border py-6 text-center text-sm text-muted-foreground">无报告文档</div>
       ) : null}
 
       {/* 附件 */}

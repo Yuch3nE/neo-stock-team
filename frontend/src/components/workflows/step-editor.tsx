@@ -28,9 +28,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
   const { data: agents } = useAgents();
   const { data: departments } = useDepartments();
   const [targetTypes, setTargetTypes] = useState<Record<string, "agent" | "department">>(
-    Object.fromEntries(
-      steps.map((s) => [s.id, s.department ? "department" : "agent"])
-    )
+    Object.fromEntries(steps.map((s) => [s.id, s.department ? "department" : "agent"]))
   );
 
   function addStep() {
@@ -66,9 +64,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
     const idx = steps.findIndex((s) => s.id === stepId);
     if (idx < 0) return;
     const patch: Partial<StepConfig> =
-      type === "agent"
-        ? { agent: undefined, department: undefined }
-        : { department: undefined, agent: undefined };
+      type === "agent" ? { agent: undefined, department: undefined } : { department: undefined, agent: undefined };
     updateStep(idx, patch);
   }
 
@@ -79,7 +75,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
         const otherStepIds = steps.filter((s) => s.id !== step.id).map((s) => s.id);
 
         return (
-          <div key={step.id} className="border rounded-lg p-4 space-y-3 bg-background">
+          <div key={step.id} className="space-y-3 rounded-lg border bg-background p-4">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-muted-foreground">Step {idx + 1}</span>
               <Button
@@ -117,9 +113,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs">
-                  {tType === "agent" ? "Agent" : "Department"}
-                </Label>
+                <Label className="text-xs">{tType === "agent" ? "Agent" : "Department"}</Label>
                 <select
                   className="flex h-8 w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
                   value={tType === "agent" ? (step.agent ?? "") : (step.department ?? "")}
@@ -131,10 +125,14 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
                   <option value="">— 选择 —</option>
                   {tType === "agent"
                     ? agents?.map((a) => (
-                        <option key={a.id} value={a.id}>{a.name}</option>
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
                       ))
                     : departments?.map((d) => (
-                        <option key={d.id} value={d.id}>{d.name}</option>
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
                       ))}
                 </select>
               </div>
@@ -148,7 +146,9 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
                   <option value="">— 默认停止 —</option>
                   <option value="continue">continue</option>
                   {otherStepIds.map((sid) => (
-                    <option key={sid} value={sid}>{sid}</option>
+                    <option key={sid} value={sid}>
+                      {sid}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -158,7 +158,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
               <Label className="text-xs">依赖（depends_on）</Label>
               <div className="flex flex-wrap gap-1.5">
                 {otherStepIds.map((sid) => (
-                  <label key={sid} className="flex items-center gap-1 text-xs cursor-pointer">
+                  <label key={sid} className="flex cursor-pointer items-center gap-1 text-xs">
                     <input
                       type="checkbox"
                       checked={step.depends_on.includes(sid)}
@@ -173,9 +173,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
                     {sid}
                   </label>
                 ))}
-                {!otherStepIds.length && (
-                  <span className="text-xs text-muted-foreground">无其他 step</span>
-                )}
+                {!otherStepIds.length && <span className="text-xs text-muted-foreground">无其他 step</span>}
               </div>
             </div>
           </div>
@@ -183,7 +181,7 @@ export function StepEditor({ steps, onChange }: StepEditorProps) {
       })}
 
       <Button type="button" variant="outline" size="sm" onClick={addStep}>
-        <Plus className="h-3.5 w-3.5 mr-1" />
+        <Plus className="mr-1 h-3.5 w-3.5" />
         添加 Step
       </Button>
     </div>

@@ -11,19 +11,19 @@ interface StreamingPanelProps {
 
 export function StreamingPanel({ departmentId, title }: StreamingPanelProps) {
   const delta = useRunStore((s) => s.streamingDeltas[departmentId] ?? "");
-  const stepStatus = useRunStore((s) =>
-    Object.entries(s.stepStatuses).find(([, v]) => v)?.[1]
-  );
+  const stepStatus = useRunStore((s) => Object.entries(s.stepStatuses).find(([, v]) => v)?.[1]);
 
   return (
-    <div className="border rounded-lg flex flex-col h-full">
-      <div className="flex items-center justify-between px-3 py-2 border-b bg-muted/40">
-        <span className="text-sm font-medium truncate">{title ?? departmentId}</span>
-        <Badge variant="outline" className="text-[10px]">{stepStatus ?? "pending"}</Badge>
+    <div className="flex h-full flex-col rounded-lg border">
+      <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2">
+        <span className="truncate text-sm font-medium">{title ?? departmentId}</span>
+        <Badge variant="outline" className="text-[10px]">
+          {stepStatus ?? "pending"}
+        </Badge>
       </div>
       <ScrollArea className="flex-1 p-3">
         {delta ? (
-          <pre className="text-xs whitespace-pre-wrap font-mono leading-relaxed">{delta}</pre>
+          <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap">{delta}</pre>
         ) : (
           <p className="text-xs text-muted-foreground">等待输出…</p>
         )}

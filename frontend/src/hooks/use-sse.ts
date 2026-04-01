@@ -11,12 +11,7 @@ interface UseSSEOptions {
   onComplete?: () => void;
 }
 
-const TERMINAL_STATUSES: WorkflowRunResponse["status"][] = [
-  "completed",
-  "failed",
-  "cancelled",
-  "interrupted",
-];
+const TERMINAL_STATUSES: WorkflowRunResponse["status"][] = ["completed", "failed", "cancelled", "interrupted"];
 
 export function useSSE({ runId, enabled = true, onComplete }: UseSSEOptions) {
   const { appendEvent, setRunStatus } = useRunStore();

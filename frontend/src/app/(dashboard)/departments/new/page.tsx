@@ -22,7 +22,7 @@ export default function NewDepartmentPage() {
 
   return (
     <div className="p-8">
-      <h1 className="text-2xl font-bold mb-6">创建 Department</h1>
+      <h1 className="mb-6 text-2xl font-bold">创建 Department</h1>
       <DepartmentForm onSubmit={handleSubmit} loading={createDept.isPending} submitLabel="创建" />
     </div>
   );

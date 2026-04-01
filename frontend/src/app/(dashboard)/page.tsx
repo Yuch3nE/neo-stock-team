@@ -12,12 +12,12 @@ const quickLinks = [
 export default function HomePage() {
   return (
     <div className="p-8">
-      <h1 className="text-3xl font-bold mb-2">Neo Stock Team</h1>
-      <p className="text-muted-foreground mb-8">AI 多智能体协作平台</p>
-      <div className="grid grid-cols-2 gap-4 max-w-2xl">
+      <h1 className="mb-2 text-3xl font-bold">Neo Stock Team</h1>
+      <p className="mb-8 text-muted-foreground">AI 多智能体协作平台</p>
+      <div className="grid max-w-2xl grid-cols-2 gap-4">
         {quickLinks.map(({ href, label, desc, icon: Icon }) => (
           <Link key={href} href={href}>
-            <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full">
+            <Card className="h-full cursor-pointer transition-colors hover:border-primary/50">
               <CardHeader>
                 <div className="flex items-center gap-3">
                   <Icon className="h-6 w-6 text-primary" />

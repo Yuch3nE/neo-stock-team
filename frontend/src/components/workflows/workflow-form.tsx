@@ -32,7 +32,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl">
+    <form onSubmit={handleSubmit} className="max-w-3xl space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">基本信息</CardTitle>
@@ -40,12 +40,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="name">名称 *</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
+            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="desc">描述</Label>

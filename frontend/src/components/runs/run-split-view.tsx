@@ -14,20 +14,20 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
   const stepStatuses = useRunStore((s) => s.stepStatuses);
 
   return (
-    <div className="flex gap-4 h-[500px]">
+    <div className="flex h-[500px] gap-4">
       {/* 左：DAG 状态 */}
-      <div className="w-1/3 flex flex-col">
-        <h3 className="text-sm font-medium mb-2">DAG 状态</h3>
+      <div className="flex w-1/3 flex-col">
+        <h3 className="mb-2 text-sm font-medium">DAG 状态</h3>
         <div className="flex-1">
           <DagPreview steps={steps} stepStatuses={stepStatuses} />
         </div>
       </div>
 
       {/* 右：各 Department streaming */}
-      <div className="flex-1 flex flex-col gap-3 overflow-y-auto">
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto">
         <h3 className="text-sm font-medium">输出流</h3>
         {departments.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm border rounded-lg">
+          <div className="flex flex-1 items-center justify-center rounded-lg border text-sm text-muted-foreground">
             运行后显示各 Department 输出
           </div>
         ) : (

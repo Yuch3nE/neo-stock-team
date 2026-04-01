@@ -26,7 +26,7 @@ export default function EditWorkflowPage({ params }: { params: Promise<{ id: str
 
   if (isLoading) {
     return (
-      <div className="p-8 space-y-4">
+      <div className="space-y-4 p-8">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-96 w-full max-w-3xl" />
       </div>
@@ -35,13 +35,8 @@ export default function EditWorkflowPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="p-8">
-      <h1 className="text-2xl font-bold mb-6">编辑 Workflow</h1>
-      <WorkflowForm
-        initial={workflow}
-        onSubmit={handleSubmit}
-        loading={updateWorkflow.isPending}
-        submitLabel="更新"
-      />
+      <h1 className="mb-6 text-2xl font-bold">编辑 Workflow</h1>
+      <WorkflowForm initial={workflow} onSubmit={handleSubmit} loading={updateWorkflow.isPending} submitLabel="更新" />
     </div>
   );
 }

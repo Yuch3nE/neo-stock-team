@@ -74,7 +74,7 @@ export default function LoginPage() {
             </Button>
             <p className="text-sm text-muted-foreground">
               还没有账号？
-              <Link href="/register" className="text-primary hover:underline ml-1">
+              <Link href="/register" className="ml-1 text-primary hover:underline">
                 注册
               </Link>
             </p>

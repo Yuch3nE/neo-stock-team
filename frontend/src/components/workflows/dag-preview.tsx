@@ -47,10 +47,10 @@ function buildGraph(steps: StepConfig[], stepStatuses?: Record<string, string>) 
     position: { x: 0, y: 0 },
     data: {
       label: (
-        <div className="text-xs font-medium truncate px-1">
+        <div className="truncate px-1 text-xs font-medium">
           {step.id}
-          {step.agent && <div className="text-[10px] opacity-60 truncate">agent</div>}
-          {step.department && <div className="text-[10px] opacity-60 truncate">dept</div>}
+          {step.agent && <div className="truncate text-[10px] opacity-60">agent</div>}
+          {step.department && <div className="truncate text-[10px] opacity-60">dept</div>}
         </div>
       ),
     },
@@ -111,14 +111,14 @@ export function DagPreview({ steps, stepStatuses }: DagPreviewProps) {
 
   if (!steps.length) {
     return (
-      <div className="flex h-48 items-center justify-center border rounded-lg text-muted-foreground text-sm">
+      <div className="flex h-48 items-center justify-center rounded-lg border text-sm text-muted-foreground">
         添加 Step 后显示 DAG 预览
       </div>
     );
   }
 
   return (
-    <div className="h-64 border rounded-lg overflow-hidden">
+    <div className="h-64 overflow-hidden rounded-lg border">
       <ReactFlow
         nodes={nodes}
         edges={edges}

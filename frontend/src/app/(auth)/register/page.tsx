@@ -88,7 +88,7 @@ export default function RegisterPage() {
             </Button>
             <p className="text-sm text-muted-foreground">
               已有账号？
-              <Link href="/login" className="text-primary hover:underline ml-1">
+              <Link href="/login" className="ml-1 text-primary hover:underline">
                 登录
               </Link>
             </p>

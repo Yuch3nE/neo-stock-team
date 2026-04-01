@@ -30,8 +30,7 @@ export function useCreateDepartment() {
 export function useUpdateDepartment(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: DepartmentUpdate) =>
-      apiClient.put<DepartmentResponse>(`/api/departments/${id}`, body),
+    mutationFn: (body: DepartmentUpdate) => apiClient.put<DepartmentResponse>(`/api/departments/${id}`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: DEPTS_KEY });
       qc.invalidateQueries({ queryKey: [...DEPTS_KEY, id] });

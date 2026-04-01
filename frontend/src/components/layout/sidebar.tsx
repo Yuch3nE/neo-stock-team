@@ -32,7 +32,7 @@ export function Sidebar() {
   return (
     <aside className="flex h-screen w-56 flex-col border-r bg-card">
       {/* Logo */}
-      <div className="flex h-14 items-center px-4 border-b">
+      <div className="flex h-14 items-center border-b px-4">
         <Link href="/" className="flex items-center gap-2 font-bold text-primary">
           <GitFork className="h-5 w-5" />
           <span>Neo Stock Team</span>
@@ -59,9 +59,9 @@ export function Sidebar() {
       </nav>
 
       {/* User & actions */}
-      <div className="border-t p-3 space-y-2">
+      <div className="space-y-2 border-t p-3">
         {user && (
-          <div className="px-1 text-xs text-muted-foreground truncate">
+          <div className="truncate px-1 text-xs text-muted-foreground">
             {user.username}
             <span className="ml-1 text-[10px] uppercase opacity-60">{user.role}</span>
           </div>
@@ -74,8 +74,8 @@ export function Sidebar() {
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             title="切换主题"
           >
-            <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-            <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+            <Sun className="h-4 w-4 scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+            <Moon className="absolute h-4 w-4 scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
           </Button>
           <Button
             variant="ghost"

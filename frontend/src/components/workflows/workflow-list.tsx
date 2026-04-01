@@ -2,14 +2,7 @@
 
 import Link from "next/link";
 import { Pencil, Play, Trash2 } from "lucide-react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -65,13 +58,11 @@ export function WorkflowList() {
         {workflows.map((wf) => (
           <TableRow key={wf.id}>
             <TableCell className="font-medium">{wf.name}</TableCell>
-            <TableCell className="text-muted-foreground max-w-xs truncate">
-              {wf.description ?? "—"}
-            </TableCell>
+            <TableCell className="max-w-xs truncate text-muted-foreground">{wf.description ?? "—"}</TableCell>
             <TableCell>
               <Badge variant="outline">{wf.steps.length} steps</Badge>
             </TableCell>
-            <TableCell className="text-right space-x-1">
+            <TableCell className="space-x-1 text-right">
               <Link href={`/workflows/${wf.id}/run`}>
                 <Button size="icon" variant="ghost" className="h-8 w-8 text-green-600">
                   <Play className="h-3.5 w-3.5" />

@@ -38,10 +38,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
   });
 
   // 获取 Workflow 中引用到的 Department 信息
-  const usedDeptIds = workflow?.steps
-    .filter((s) => s.department)
-    .map((s) => s.department!)
-    ?? [];
+  const usedDeptIds = workflow?.steps.filter((s) => s.department).map((s) => s.department!) ?? [];
   const usedDepts = departments?.filter((d) => usedDeptIds.includes(d.id)) ?? [];
 
   async function handleStart() {
@@ -71,7 +68,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
 
   if (isLoading) {
     return (
-      <div className="p-8 space-y-4">
+      <div className="space-y-4 p-8">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-24 w-full" />
       </div>
@@ -82,9 +79,9 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
   const isDone = runStatus && ["completed", "failed", "cancelled", "interrupted"].includes(runStatus);
 
   return (
-    <div className="p-8 max-w-5xl">
+    <div className="max-w-5xl p-8">
       {/* 标题 */}
-      <div className="flex items-center gap-3 mb-6">
+      <div className="mb-6 flex items-center gap-3">
         <Link href="/workflows">
           <Button variant="ghost" size="icon" className="h-8 w-8">
             <ArrowLeft className="h-4 w-4" />
@@ -92,27 +89,17 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
         </Link>
         <div>
           <h1 className="text-2xl font-bold">{workflow?.name}</h1>
-          {workflow?.description && (
-            <p className="text-sm text-muted-foreground mt-0.5">{workflow.description}</p>
-          )}
+          {workflow?.description && <p className="mt-0.5 text-sm text-muted-foreground">{workflow.description}</p>}
         </div>
         {runStatus && (
-          <Badge
-            variant={
-              runStatus === "completed"
-                ? "default"
-                : runStatus === "failed"
-                ? "destructive"
-                : "secondary"
-            }
-          >
+          <Badge variant={runStatus === "completed" ? "default" : runStatus === "failed" ? "destructive" : "secondary"}>
             {runStatus}
           </Badge>
         )}
       </div>
 
       {/* 输入区 */}
-      <div className="space-y-3 mb-6">
+      <div className="mb-6 space-y-3">
         <Label htmlFor="user-input">用户输入（User Input）</Label>
         <Textarea
           id="user-input"
@@ -123,16 +110,13 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
           disabled={isRunning}
         />
         <div className="flex gap-2">
-          <Button
-            onClick={handleStart}
-            disabled={isRunning || startRun.isPending}
-          >
-            <Play className="h-4 w-4 mr-2" />
+          <Button onClick={handleStart} disabled={isRunning || startRun.isPending}>
+            <Play className="mr-2 h-4 w-4" />
             {isRunning ? "运行中…" : "启动运行"}
           </Button>
           {isRunning && (
             <Button variant="destructive" onClick={handleCancel} disabled={cancelRun.isPending}>
-              <Square className="h-4 w-4 mr-2" />
+              <Square className="mr-2 h-4 w-4" />
               取消
             </Button>
           )}

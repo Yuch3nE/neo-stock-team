@@ -49,8 +49,7 @@ export const useRunStore = create<RunStreamState>((set) => ({
       }
       if (event_type === "department.completed") {
         const stepId = data.step_id as string;
-        if (stepId)
-          newStepStatuses[stepId] = (data.failed as boolean) ? "failed" : "completed";
+        if (stepId) newStepStatuses[stepId] = (data.failed as boolean) ? "failed" : "completed";
       }
 
       return {

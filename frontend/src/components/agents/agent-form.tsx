@@ -38,18 +38,13 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
   const [systemPrompt, setSystemPrompt] = useState(initial?.system_prompt ?? "");
   const [guidancePrompt, setGuidancePrompt] = useState(initial?.guidance_prompt ?? "");
   const [useModel, setUseModel] = useState(!!initial?.model_config_json);
-  const [modelConfig, setModelConfig] = useState<ModelConfig>(
-    initial?.model_config_json ?? defaultModelConfig()
-  );
+  const [modelConfig, setModelConfig] = useState<ModelConfig>(initial?.model_config_json ?? defaultModelConfig());
   const [selectedTools, setSelectedTools] = useState<string[]>(
-    (initial?.tool_sources_json?.filter((t): t is LocalToolSource => t.type === "local")
-      .map((t) => t.name)) ?? []
+    initial?.tool_sources_json?.filter((t): t is LocalToolSource => t.type === "local").map((t) => t.name) ?? []
   );
 
   function toggleTool(tool: string) {
-    setSelectedTools((prev) =>
-      prev.includes(tool) ? prev.filter((t) => t !== tool) : [...prev, tool]
-    );
+    setSelectedTools((prev) => (prev.includes(tool) ? prev.filter((t) => t !== tool) : [...prev, tool]));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -67,7 +62,7 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
+    <form onSubmit={handleSubmit} className="max-w-2xl space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">基本信息</CardTitle>
@@ -113,12 +108,7 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">LLM 模型配置</CardTitle>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setUseModel((v) => !v)}
-            >
+            <Button type="button" variant="ghost" size="sm" onClick={() => setUseModel((v) => !v)}>
               {useModel ? "使用默认模型" : "自定义模型"}
             </Button>
           </div>
@@ -130,12 +120,12 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 value={modelConfig.provider}
-                onChange={(e) =>
-                  setModelConfig((c) => ({ ...c, provider: e.target.value }))
-                }
+                onChange={(e) => setModelConfig((c) => ({ ...c, provider: e.target.value }))}
               >
                 {PROVIDERS.map((p) => (
-                  <option key={p} value={p}>{p}</option>
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
                 ))}
               </select>
             </div>
@@ -154,9 +144,7 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
                 min="0"
                 max="2"
                 value={modelConfig.temperature}
-                onChange={(e) =>
-                  setModelConfig((c) => ({ ...c, temperature: parseFloat(e.target.value) }))
-                }
+                onChange={(e) => setModelConfig((c) => ({ ...c, temperature: parseFloat(e.target.value) }))}
               />
             </div>
             <div className="space-y-1.5">
@@ -164,18 +152,14 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
               <Input
                 type="number"
                 value={modelConfig.max_tokens}
-                onChange={(e) =>
-                  setModelConfig((c) => ({ ...c, max_tokens: parseInt(e.target.value) }))
-                }
+                onChange={(e) => setModelConfig((c) => ({ ...c, max_tokens: parseInt(e.target.value) }))}
               />
             </div>
             <div className="space-y-1.5">
               <Label>Base URL（可选）</Label>
               <Input
                 value={modelConfig.base_url ?? ""}
-                onChange={(e) =>
-                  setModelConfig((c) => ({ ...c, base_url: e.target.value || null }))
-                }
+                onChange={(e) => setModelConfig((c) => ({ ...c, base_url: e.target.value || null }))}
                 placeholder="https://api.example.com/v1"
               />
             </div>
@@ -183,9 +167,7 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
               <Label>API Key 环境变量</Label>
               <Input
                 value={modelConfig.api_key_env ?? ""}
-                onChange={(e) =>
-                  setModelConfig((c) => ({ ...c, api_key_env: e.target.value || null }))
-                }
+                onChange={(e) => setModelConfig((c) => ({ ...c, api_key_env: e.target.value || null }))}
                 placeholder="OPENAI_API_KEY"
               />
             </div>
@@ -206,11 +188,7 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
                 className="cursor-pointer select-none"
                 onClick={() => toggleTool(tool)}
               >
-                {selectedTools.includes(tool) ? (
-                  <X className="h-3 w-3 mr-1" />
-                ) : (
-                  <Plus className="h-3 w-3 mr-1" />
-                )}
+                {selectedTools.includes(tool) ? <X className="mr-1 h-3 w-3" /> : <Plus className="mr-1 h-3 w-3" />}
                 {tool}
               </Badge>
             ))}

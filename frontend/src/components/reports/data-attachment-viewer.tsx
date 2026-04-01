@@ -25,7 +25,7 @@ export function DataAttachmentViewer({ doc }: DataAttachmentViewerProps) {
           parsed = content;
         }
         return (
-          <pre className="text-xs font-mono whitespace-pre-wrap bg-muted rounded p-3 overflow-auto">
+          <pre className="overflow-auto rounded bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
             {JSON.stringify(parsed, null, 2)}
           </pre>
         );
@@ -34,13 +34,11 @@ export function DataAttachmentViewer({ doc }: DataAttachmentViewerProps) {
         // 简单展示 CSV-like 表格
         return (
           <ScrollArea className="max-h-80">
-            <pre className="text-xs font-mono whitespace-pre-wrap">{content}</pre>
+            <pre className="font-mono text-xs whitespace-pre-wrap">{content}</pre>
           </ScrollArea>
         );
       default:
-        return (
-          <pre className="text-xs whitespace-pre-wrap font-mono">{content}</pre>
-        );
+        return <pre className="font-mono text-xs whitespace-pre-wrap">{content}</pre>;
     }
   }
 
@@ -49,12 +47,14 @@ export function DataAttachmentViewer({ doc }: DataAttachmentViewerProps) {
       <CardHeader className="pb-2">
         <div className="flex items-center gap-2">
           <CardTitle className="text-sm">{doc.title ?? doc.source_id}</CardTitle>
-          <Badge variant="outline" className="text-[10px]">{doc.doc_type}</Badge>
-          <Badge variant="secondary" className="text-[10px]">{doc.source_type}</Badge>
+          <Badge variant="outline" className="text-[10px]">
+            {doc.doc_type}
+          </Badge>
+          <Badge variant="secondary" className="text-[10px]">
+            {doc.source_type}
+          </Badge>
         </div>
-        {doc.summary && (
-          <p className="text-xs text-muted-foreground">{doc.summary}</p>
-        )}
+        {doc.summary && <p className="text-xs text-muted-foreground">{doc.summary}</p>}
       </CardHeader>
       <CardContent>{renderContent()}</CardContent>
     </Card>

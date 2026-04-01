@@ -1,11 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
-import type {
-  WorkflowCreate,
-  WorkflowResponse,
-  WorkflowTopology,
-  WorkflowUpdate,
-} from "@/types/api";
+import type { WorkflowCreate, WorkflowResponse, WorkflowTopology, WorkflowUpdate } from "@/types/api";
 
 const WF_KEY = ["workflows"] as const;
 
@@ -43,8 +38,7 @@ export function useCreateWorkflow() {
 export function useUpdateWorkflow(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: WorkflowUpdate) =>
-      apiClient.put<WorkflowResponse>(`/api/workflows/${id}`, body),
+    mutationFn: (body: WorkflowUpdate) => apiClient.put<WorkflowResponse>(`/api/workflows/${id}`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: WF_KEY });
       qc.invalidateQueries({ queryKey: [...WF_KEY, id] });

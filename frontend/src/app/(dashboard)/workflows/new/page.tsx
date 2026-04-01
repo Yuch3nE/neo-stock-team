@@ -22,7 +22,7 @@ export default function NewWorkflowPage() {
 
   return (
     <div className="p-8">
-      <h1 className="text-2xl font-bold mb-6">创建 Workflow</h1>
+      <h1 className="mb-6 text-2xl font-bold">创建 Workflow</h1>
       <WorkflowForm onSubmit={handleSubmit} loading={createWorkflow.isPending} submitLabel="创建" />
     </div>
   );

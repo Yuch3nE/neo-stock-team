@@ -2,14 +2,7 @@
 
 import Link from "next/link";
 import { Pencil, Trash2 } from "lucide-react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -67,15 +60,11 @@ export function DepartmentList() {
           <TableRow key={dept.id}>
             <TableCell className="font-medium">{dept.name}</TableCell>
             <TableCell>
-              <Badge variant={dept.work_mode === "debate" ? "destructive" : "secondary"}>
-                {dept.work_mode}
-              </Badge>
+              <Badge variant={dept.work_mode === "debate" ? "destructive" : "secondary"}>{dept.work_mode}</Badge>
             </TableCell>
             <TableCell>{dept.member_agent_ids.length}</TableCell>
-            <TableCell className="text-muted-foreground max-w-xs truncate">
-              {dept.objective ?? "—"}
-            </TableCell>
-            <TableCell className="text-right space-x-1">
+            <TableCell className="max-w-xs truncate text-muted-foreground">{dept.objective ?? "—"}</TableCell>
+            <TableCell className="space-x-1 text-right">
               <Link href={`/departments/${dept.id}/edit`}>
                 <Button size="icon" variant="ghost" className="h-8 w-8">
                   <Pencil className="h-3.5 w-3.5" />

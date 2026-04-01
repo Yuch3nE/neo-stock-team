@@ -36,7 +36,7 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
   const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(init.headers as Record<string, string> ?? {}),
+    ...((init.headers as Record<string, string>) ?? {}),
   };
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;

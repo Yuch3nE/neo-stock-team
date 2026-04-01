@@ -26,7 +26,7 @@ export default function EditAgentPage({ params }: { params: Promise<{ id: string
 
   if (isLoading) {
     return (
-      <div className="p-8 space-y-4">
+      <div className="space-y-4 p-8">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-96 w-full max-w-2xl" />
       </div>
@@ -35,13 +35,8 @@ export default function EditAgentPage({ params }: { params: Promise<{ id: string
 
   return (
     <div className="p-8">
-      <h1 className="text-2xl font-bold mb-6">编辑 Agent</h1>
-      <AgentForm
-        initial={agent}
-        onSubmit={handleSubmit}
-        loading={updateAgent.isPending}
-        submitLabel="更新"
-      />
+      <h1 className="mb-6 text-2xl font-bold">编辑 Agent</h1>
+      <AgentForm initial={agent} onSubmit={handleSubmit} loading={updateAgent.isPending} submitLabel="更新" />
     </div>
   );
 }
