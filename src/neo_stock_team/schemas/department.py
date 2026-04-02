@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from neo_stock_team.schemas.base import TimezoneResponseModel
+
 
 class DepartmentCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
@@ -23,7 +25,7 @@ class DepartmentUpdate(BaseModel):
     debate_rounds: int | None = None
 
 
-class DepartmentResponse(BaseModel):
+class DepartmentResponse(TimezoneResponseModel):
     id: str
     name: str
     work_mode: str
@@ -35,5 +37,3 @@ class DepartmentResponse(BaseModel):
     owner_id: str
     created_at: datetime
     updated_at: datetime
-
-    model_config = {"from_attributes": True}

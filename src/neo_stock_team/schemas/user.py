@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from neo_stock_team.schemas.base import TimezoneResponseModel
+
 
 class UserCreate(BaseModel):
     username: str = Field(min_length=2, max_length=64)
@@ -14,7 +16,7 @@ class UserLogin(BaseModel):
     password: str
 
 
-class UserResponse(BaseModel):
+class UserResponse(TimezoneResponseModel):
     id: str
     username: str
     email: str | None = None
@@ -22,9 +24,6 @@ class UserResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
-
-    model_config = {"from_attributes": True}
-
 
 class TokenResponse(BaseModel):
     access_token: str

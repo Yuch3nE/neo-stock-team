@@ -3,6 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from neo_stock_team.schemas.base import TimezoneResponseModel
+
 
 class LLMConfigCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
@@ -32,7 +34,7 @@ class LLMConfigUpdate(BaseModel):
     is_active: bool | None = None
 
 
-class LLMConfigResponse(BaseModel):
+class LLMConfigResponse(TimezoneResponseModel):
     id: str
     name: str
     provider: str
@@ -47,9 +49,6 @@ class LLMConfigResponse(BaseModel):
     owner_id: str
     created_at: datetime
     updated_at: datetime
-
-    model_config = {"from_attributes": True}
-
 
 class LLMTestRequest(BaseModel):
     prompt: str = "hi"

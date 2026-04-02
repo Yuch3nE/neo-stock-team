@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from neo_stock_team.schemas.base import TimezoneResponseModel
 from neo_stock_team.schemas.common import ModelConfig, ToolSource
 
 
@@ -23,7 +24,7 @@ class AgentUpdate(BaseModel):
     tool_sources_json: list[ToolSource] | None = None
 
 
-class AgentResponse(BaseModel):
+class AgentResponse(TimezoneResponseModel):
     id: str
     name: str
     role_description: str | None = None
@@ -34,5 +35,3 @@ class AgentResponse(BaseModel):
     owner_id: str
     created_at: datetime
     updated_at: datetime
-
-    model_config = {"from_attributes": True}

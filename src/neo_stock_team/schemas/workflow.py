@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, model_validator
 
+from neo_stock_team.schemas.base import TimezoneResponseModel
+
 
 class StepConfig(BaseModel):
     id: str
@@ -34,7 +36,7 @@ class WorkflowUpdate(BaseModel):
     topology: dict | None = None
 
 
-class WorkflowResponse(BaseModel):
+class WorkflowResponse(TimezoneResponseModel):
     id: str
     name: str
     description: str | None = None
@@ -43,5 +45,3 @@ class WorkflowResponse(BaseModel):
     owner_id: str
     created_at: datetime
     updated_at: datetime
-
-    model_config = {"from_attributes": True}

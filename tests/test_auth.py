@@ -9,6 +9,8 @@ async def test_register_first_user_is_admin(client: AsyncClient):
     data = resp.json()
     assert data["role"] == "admin"
     assert data["username"] == "admin1"
+    assert data["created_at"].endswith("+08:00")
+    assert data["updated_at"].endswith("+08:00")
 
 
 @pytest.mark.asyncio
