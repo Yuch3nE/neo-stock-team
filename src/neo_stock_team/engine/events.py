@@ -78,13 +78,20 @@ class DepartmentEventEmitter:
         inner: EventEmitter,
         department_id: str,
         department_name: str = "",
+        step_id: str | None = None,
     ) -> None:
         self._inner = inner
         self._department_id = department_id
         self._department_name = department_name
+        self._step_id = step_id
 
     def _enrich(self, data: dict[str, Any]) -> dict[str, Any]:
-        enriched = {"department_id": self._department_id, "department_name": self._department_name, **data}
+        enriched = {
+            "department_id": self._department_id,
+            "department_name": self._department_name,
+            **({"step_id": self._step_id} if self._step_id else {}),
+            **data,
+        }
         return enriched
 
     def emit(self, event_type: str, data: dict[str, Any]) -> None:

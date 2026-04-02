@@ -169,7 +169,11 @@ async def execute_department(
         )
 
     # 创建带 department 上下文的 event emitter，传给 agent 执行器
-    dept_emitter = DepartmentEventEmitter(event_emitter, department.id, department.name) if event_emitter else None
+    dept_emitter = (
+        DepartmentEventEmitter(event_emitter, department.id, department.name, step_id=step_id)
+        if event_emitter
+        else None
+    )
 
     if _is_simplified_path(department):
         result_package = await _execute_simplified(
@@ -298,7 +302,12 @@ async def _execute_standard(
     if event_emitter:
         event_emitter.emit(
             DEPARTMENT_MANAGER_START,
-            {"department_id": department.id, "manager_id": manager_id, "manager_name": manager.name},
+            {
+                "department_id": department.id,
+                "step_id": step_id,
+                "manager_id": manager_id,
+                "manager_name": manager.name,
+            },
         )
 
     manager_model = await resolve_model_config(manager.model_config_dict, session)

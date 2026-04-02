@@ -80,3 +80,10 @@ def test_board_page_prefers_live_run_status_over_stale_run_detail() -> None:
 
     assert "const liveRunStatus = useRunStore((s) => s.runStatus);" in source
     assert "status={liveRunStatus ?? runDetail?.status ?? null}" in source
+
+
+def test_workflow_collaboration_model_maps_auto_departments_for_agent_steps() -> None:
+    model = Path("frontend/src/lib/workflow-collaboration.ts")
+    source = model.read_text(encoding="utf-8")
+
+    assert 'departmentToStepId.set(`__auto_dept_${step.agent}`, step.id)' in source

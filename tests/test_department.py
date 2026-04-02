@@ -14,6 +14,8 @@ from neo_stock_team.engine.department import (
     make_auto_department_id,
 )
 from neo_stock_team.engine.events import (
+    AGENT_COMPLETED,
+    AGENT_STREAMING_DELTA,
     DEPARTMENT_COMPLETED,
     DEPARTMENT_MANAGER_START,
     DEPARTMENT_MEMBER_COMPLETED,
@@ -436,6 +438,50 @@ async def test_department_events_emitted(monkeypatch):
     assert "member_completed" in events
     assert "manager_start" in events
     assert "completed" in events
+
+
+async def test_simplified_department_agent_events_include_step_id(monkeypatch):
+    """简化路径下的 agent 级事件也要带 step_id，前端才能映射到正确节点。"""
+    streaming_payloads: list[dict] = []
+    completed_payloads: list[dict] = []
+    emitter = EventEmitter()
+    emitter.subscribe(AGENT_STREAMING_DELTA, lambda d: streaming_payloads.append(d))
+    emitter.subscribe(AGENT_COMPLETED, lambda d: completed_payloads.append(d))
+
+    async def _astream(_messages):
+        yield AIMessageChunk(content="第一段")
+        yield AIMessageChunk(content="第二段")
+
+    mock_model = MagicMock()
+    mock_model.bind_tools = lambda _tools: mock_model
+    mock_model.astream = _astream
+
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(lambda _: mock_model),
+    )
+
+    dept = DepartmentConfig(
+        id="__auto_dept_agent1",
+        name="auto_分析师A",
+        work_mode="sequential",
+        objective="测试流式事件",
+        member_agent_ids=["agent1"],
+        manager_agent_id=None,
+    )
+    agent_configs = {"agent1": _make_agent_config("agent1", "分析师A")}
+
+    await execute_department(
+        department=dept,
+        step_id="step_auto",
+        agent_configs=agent_configs,
+        event_emitter=emitter,
+    )
+
+    assert streaming_payloads
+    assert completed_payloads
+    assert all(payload["step_id"] == "step_auto" for payload in streaming_payloads)
+    assert all(payload["step_id"] == "step_auto" for payload in completed_payloads)
 
 
 # --- 上下文注入验证 ---

@@ -548,6 +548,9 @@ export function buildWorkflowCollaborationModel({
     if (step.department) {
       departmentToStepId.set(step.department, step.id);
     }
+    if (step.agent) {
+      departmentToStepId.set(`__auto_dept_${step.agent}`, step.id);
+    }
   }
 
   applyEventsToSteps(stepModels, departmentToStepId, events);
