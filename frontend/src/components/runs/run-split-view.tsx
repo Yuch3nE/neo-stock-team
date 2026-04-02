@@ -4,14 +4,20 @@ import { useState } from "react";
 import { DagPreview } from "@/components/workflows/dag-preview";
 import { StreamingPanel } from "./streaming-panel";
 import { useRunStore } from "@/stores/run-store";
+import { cn } from "@/lib/utils";
 import type { StepConfig } from "@/types/api";
 
 interface RunSplitViewProps {
   steps: StepConfig[];
   departments: Array<{ id: string; name: string }>;
+  heightClassName?: string;
 }
 
-export function RunSplitView({ steps, departments }: RunSplitViewProps) {
+export function RunSplitView({
+  steps,
+  departments,
+  heightClassName = "h-[calc(100vh-220px)] min-h-[600px]",
+}: RunSplitViewProps) {
   const stepStatuses = useRunStore((s) => s.stepStatuses);
   const discoveredDepartments = useRunStore((s) => s.discoveredDepartments);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
@@ -35,7 +41,7 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
     : mergedDepartments;
 
   return (
-    <div className="flex h-[calc(100vh-220px)] min-h-[600px] gap-4">
+    <div className={cn("flex gap-4", heightClassName)}>
       {/* 左：DAG 状态 */}
       <div className="flex w-[35%] min-w-[350px] flex-col rounded-lg border bg-card p-4 shadow-sm overflow-hidden">
         <div className="mb-4 flex items-center justify-between">

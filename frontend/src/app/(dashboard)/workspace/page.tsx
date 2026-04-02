@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import { Play, Loader2, AlertCircle, CheckCircle2, Clock } from "lucide-react";
-import { useWorkflows, useWorkflowTopology } from "@/hooks/use-workflows";
-import { useStartRun, useRunSteps, useRun } from "@/hooks/use-runs";
+import { useWorkflows } from "@/hooks/use-workflows";
+import { useStartRun, useRun } from "@/hooks/use-runs";
 import { useDepartments } from "@/hooks/use-departments";
-import { useAgents } from "@/hooks/use-agents";
 import { DagPreview } from "@/components/workflows/dag-preview";
 import { StreamingPanel } from "@/components/runs/streaming-panel";
 import { useSSE } from "@/hooks/use-sse";
@@ -15,7 +14,6 @@ import { useRunStore } from "@/stores/run-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import type { WorkflowResponse } from "@/types/api";
@@ -23,26 +21,20 @@ import type { WorkflowResponse } from "@/types/api";
 export default function WorkspacePage() {
   const { data: workflows, isLoading: workflowsLoading } = useWorkflows();
   const { data: departments } = useDepartments();
-  const { data: agents } = useAgents();
-  
+
   const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowResponse | null>(null);
   const [userInput, setUserInput] = useState("");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  // 获取选中工作流的拓扑信息
-  const { data: topology } = useWorkflowTopology(selectedWorkflow?.id ?? "");
-  
-  // 获取当前运行的step数据
-  const { data: runSteps } = useRunSteps(activeRunId ?? "");
   const { data: runDetail } = useRun(activeRunId ?? "");
 
   // 启动运行的mutation
   const startRun = useStartRun(selectedWorkflow?.id ?? "");
 
   // SSE hook 用于实时更新
-  const { disconnect: disconnectSSE } = useSSE({
+  useSSE({
     runId: activeRunId ?? "",
     enabled: !!activeRunId,
     onComplete: () => {
@@ -95,9 +87,6 @@ export default function WorkspacePage() {
   // 部门映射
   const deptMap = Object.fromEntries(
     (departments ?? []).map((d) => [d.id, d.name])
-  );
-  const agentMap = Object.fromEntries(
-    (agents ?? []).map((a) => [a.id, a.name])
   );
 
   // 合并发现的部门

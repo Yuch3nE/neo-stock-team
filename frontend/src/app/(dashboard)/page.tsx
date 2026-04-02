@@ -1,6 +1,5 @@
 import { QuickStats } from "@/components/layout/quick-stats";
 import { RunHistoryList } from "@/components/runs/run-history-list";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function DashboardPage() {
   return (

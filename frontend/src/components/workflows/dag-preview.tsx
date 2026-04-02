@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useTheme } from "next-themes";
 import dagre from "@dagrejs/dagre";
-import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, MarkerType, addEdge, Connection, type Node, type Edge } from "@xyflow/react";
+import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, MarkerType, type Connection, type Node, type Edge } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { StepConfig } from "@/types/api";
 import { useDepartments } from "@/hooks/use-departments";
@@ -165,9 +165,6 @@ function buildGraph(
       });
     });
   });
-
-  // 找出入口节点（无需自动连接 Start/End，但保留为了将来可能需要高亮提示）
-  const allStepIds = new Set(steps.map((s) => s.id));
 
   // 添加 Start / End 节点
   const startNodeId = "__start__";

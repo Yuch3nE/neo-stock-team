@@ -3,7 +3,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { connectSSE } from "@/lib/sse-client";
 import { useRunStore } from "@/stores/run-store";
-import type { WorkflowRunResponse } from "@/types/api";
+import type { SSEEvent, WorkflowRunResponse } from "@/types/api";
 
 interface UseSSEOptions {
   runId: string;
@@ -23,7 +23,7 @@ export function useSSE({ runId, enabled = true, onComplete }: UseSSEOptions) {
 
   // 稳定的事件处理回调，不依赖外部变量
   const handleEvent = useCallback(
-    (event: import("@/types/api").SSEEvent) => {
+    (event: SSEEvent) => {
       appendEvent(event);
       if (event.seq > 0) {
         lastSeqRef.current = event.seq;
