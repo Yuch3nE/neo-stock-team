@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   Bot,
   Brain,
+  ChevronDown,
+  ChevronUp,
   CircleDashed,
   Loader2,
   Scale,
@@ -97,11 +99,18 @@ function getEmptyStateLabel(status: string) {
 }
 
 function StreamSection({ role }: { role: CollaborationRoleModel }) {
+  const [collapsed, setCollapsed] = useState(true);
   const { icon: Icon, chip } = getRoleVisual(role);
 
   return (
     <section className="rounded-2xl border border-border/60 bg-background/80">
-      <div className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? "展开输出" : "收起输出"}
+        onClick={() => setCollapsed((value) => !value)}
+        className="flex w-full items-center justify-between gap-3 border-b border-border/50 px-4 py-3 text-left transition-colors hover:bg-muted/10"
+      >
         <div className="flex min-w-0 items-center gap-3">
           <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border", chip)}>
             {role.isStreaming ? (
@@ -112,22 +121,34 @@ function StreamSection({ role }: { role: CollaborationRoleModel }) {
           </div>
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{role.title}</div>
-            <div className="truncate text-xs text-muted-foreground">{role.subtitle}</div>
+            <div className="truncate text-xs text-muted-foreground">
+              {role.subtitle}
+              <span className="ml-2 text-[11px]">
+                {collapsed ? "点击展开查看输出" : "点击收起输出"}
+              </span>
+            </div>
           </div>
         </div>
-        <Badge variant={getStatusBadgeVariant(role.status)} className="text-[10px]">
-          {getStatusLabel(role.status)}
-        </Badge>
-      </div>
-      <div className="px-4 py-4">
-        {role.content ? (
-          <MarkdownRenderer content={role.content} className="text-xs leading-6" />
-        ) : (
-          <div className="rounded-xl border border-dashed border-border/60 bg-muted/10 px-3 py-6 text-center text-xs text-muted-foreground">
-            {getEmptyStateLabel(role.status)}
+        <div className="flex shrink-0 items-center gap-2">
+          <Badge variant={getStatusBadgeVariant(role.status)} className="text-[10px]">
+            {getStatusLabel(role.status)}
+          </Badge>
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 bg-background/70 text-muted-foreground">
+            {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
           </div>
-        )}
-      </div>
+        </div>
+      </button>
+      {!collapsed && (
+        <div className="px-4 py-4">
+          {role.content ? (
+            <MarkdownRenderer content={role.content} className="text-xs leading-6" />
+          ) : (
+            <div className="rounded-xl border border-dashed border-border/60 bg-muted/10 px-3 py-6 text-center text-xs text-muted-foreground">
+              {getEmptyStateLabel(role.status)}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

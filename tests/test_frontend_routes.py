@@ -62,6 +62,15 @@ def test_workflow_collaboration_stream_uses_status_aware_empty_messages() -> Non
     assert "该角色执行失败，未生成可展示的文本输出" in source
 
 
+def test_workflow_collaboration_stream_collapses_role_sections_by_default() -> None:
+    stream = Path("frontend/src/components/board/workflow-collaboration-stream.tsx")
+    source = stream.read_text(encoding="utf-8")
+
+    assert 'const [collapsed, setCollapsed] = useState(true)' in source
+    assert 'aria-expanded={!collapsed}' in source
+    assert 'collapsed ? "展开输出" : "收起输出"' in source
+
+
 def test_use_sse_resets_last_seq_for_new_run_and_refreshes_terminal_queries() -> None:
     hook = Path("frontend/src/hooks/use-sse.ts")
     source = hook.read_text(encoding="utf-8")
