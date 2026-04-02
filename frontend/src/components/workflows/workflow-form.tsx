@@ -69,7 +69,9 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
           <CardTitle className="text-base">DAG 预览</CardTitle>
         </CardHeader>
         <CardContent>
-          <DagPreview steps={steps} />
+          <div className="h-[420px] rounded-md border bg-slate-50/50 dark:bg-slate-900/50">
+            <DagPreview steps={steps} />
+          </div>
         </CardContent>
       </Card>
 

@@ -145,7 +145,9 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                 <CardTitle className="text-base">执行 DAG — {workflow.name}</CardTitle>
               </CardHeader>
               <CardContent>
-                <DagPreview steps={workflow.steps} stepStatuses={mergedStepStatuses} />
+                <div className="h-[420px] rounded-md border bg-slate-50/50 dark:bg-slate-900/50">
+                  <DagPreview steps={workflow.steps} stepStatuses={mergedStepStatuses} />
+                </div>
               </CardContent>
             </Card>
           )}
