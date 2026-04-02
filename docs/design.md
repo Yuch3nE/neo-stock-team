@@ -33,6 +33,7 @@
 19. [设计优势与明确不做的事](#19-设计优势与明确不做的事)
 20. [结论](#20-结论)
 21. [认证授权与资源归属](#21-认证授权与资源归属)
+22. [资源管理体系](#22-资源管理体系)
 
 ---
 
@@ -1667,6 +1668,9 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 | `result_docs` | **一期** | 运行期产出物存储：`doc_type`（`final_result` / `data_attachment` / `agent_output`）× `source_type`（`department` / `agent`），通过 `workflow_run_id` + `step_run_id` + `source_id` 完整溯源 |
 | `observability_events` | **一期** | 旁路事件流：工具调用、阶段事件、SSE 推送原料；插入即可，不阻塞主流程 |
 | `agent_runs` | **二期** | Agent 级执行详情：token 用量、LLM 调用链、完整 ReAct 轨迹，供调试面板与成本分析使用 |
+| `llm_configs` | **二期** | LLM 模型配置：provider、model、API Key（加密）、参数；供 Agent 引用，支持连通性测试 |
+| `mcp_servers` | **二期** | MCP Server 注册信息：transport、地址、已发现工具快照；供 Agent 引用，支持测试与工具调试 |
+| `api_tools` | **二期** | API 工具定义：HTTP 模板、参数 Schema、认证配置；运行时包装为 BaseTool，支持测试调用 |
 
 ---
 
@@ -1764,6 +1768,9 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 22. **数据库 PG/SQLite 兼容**：自定义 JSONType 适配器，PG 用 JSONB + GIN 索引，SQLite 用 JSON（TEXT 底层）
 23. **多用户资源隔离**：账密登录 + JWT 认证，Admin/Member 双角色，所有资源表带 `owner_id` 外键
 24. **运行生命周期**：后台任务 + 进程内事件总线，执行与 SSE 订阅解耦，支持取消和重连补历史
+25. **Model 管理**：LLM 配置集中管理，支持加密存储 API Key、连通性测试，Agent 创建时从已配置列表选择
+26. **MCP 管理**：MCP Server 集中注册，支持测试连接、工具发现、单工具调试，Agent 按需选择工具
+27. **API 工具管理**：用户可通过 HTTP API 模板定义自定义工具，支持测试调用，运行时包装为 BaseTool
 
 > Workflow 外层按 LangGraph DAG 串联 step，统一落成 Department 执行节点；
 > Department 内部按 WorkMode 接口协作并输出结果包（`final_result` + 可选 `data_attachments`）；
@@ -1865,3 +1872,554 @@ class Workflow(Base):
 3. **密码依赖**：`passlib[bcrypt]`（密码哈希）+ `python-jose[cryptography]`（JWT 签发/验证）
 4. **配置项**：`SECRET_KEY`（JWT 签名密钥）、`ACCESS_TOKEN_EXPIRE_MINUTES`、`REFRESH_TOKEN_EXPIRE_DAYS`
 5. **YAML 导入归属**：导入的资源自动归属为操作者；Admin 可通过参数指定归属用户
+
+---
+
+## 22. 资源管理体系
+
+> **版本说明**：本章定义 Model 管理、MCP 管理、Tools（API 工具）管理三个模块的设计。三者均属于二期功能。
+
+一期中，Agent 的模型配置和工具来源均采用**内联声明方式**（创建 Agent 时手动填写 provider、model、base_url，或直接写 MCP URI）。随着使用规模扩大，需要集中管理这些可复用资源，提供测试、调试、按需引用的能力。
+
+### 22.1 设计目标
+
+1. **Model 管理**：用户可预配置多个 LLM 模型，创建 Agent 时从已配置模型列表中选择，支持连通性测试
+2. **MCP 管理**：用户可集中注册 MCP Server，测试连接并发现可用工具，创建 Agent 时按需选择 MCP Server 及其工具
+3. **Tools 管理**：用户可通过 API 定义（HTTP 请求模板）创建自定义工具，支持测试调用，Agent 可引用这些 API 工具
+
+三个模块的共同原则：
+
+- **集中配置，按需引用** — 资源在管理页面统一配置，Agent 创建时引用
+- **测试先行** — 每种资源都支持配置后立即测试，降低运行时才发现配置错误的概率
+- **向后兼容** — 一期的内联配置方式继续支持，管理模块为可选增强
+- **资源归属隔离** — 遵循 §21 的 owner_id 归属机制，每个用户管理自己的资源
+
+### 22.2 Model 管理
+
+#### 22.2.1 概述
+
+LLM 模型配置从 Agent 内联提升为独立管理实体。用户在 Model 管理页面添加模型配置（provider、model、API Key 等），测试连通性，然后在创建 Agent 时从已配置列表中选择。
+
+#### 22.2.2 数据模型
+
+```python
+class LLMConfig(Base):
+    __tablename__ = "llm_configs"
+
+    id: Mapped[str]                       # UUID
+    name: Mapped[str]                     # 用户自定义名称，如 "GPT-4o 主力" "千问-Flash"
+    provider: Mapped[str]                 # openai / anthropic / deepseek / dashscope / gemini / litellm / openai_compatible
+    model: Mapped[str]                    # 模型名称，如 gpt-4o、qwen3.5-flash
+    base_url: Mapped[str | None]          # API 地址（openai_compatible 必填，其他可选覆盖）
+    api_key_encrypted: Mapped[str | None] # 加密存储的 API Key（优先级高于环境变量）
+    api_key_env: Mapped[str | None]       # 环境变量名（如 DASHSCOPE_API_KEY），api_key_encrypted 为空时回退
+    temperature: Mapped[float]            # 默认 0.3
+    max_tokens: Mapped[int]              # 默认 4096
+    extra_params: Mapped[dict | None]     # JSONType，额外参数（如 top_p、frequency_penalty）
+    is_active: Mapped[bool]               # 是否可用
+    owner_id: Mapped[str]                 # FK → users.id
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+```
+
+**API Key 安全策略**：
+
+| 方式 | 说明 | 优先级 |
+|------|------|--------|
+| `api_key_encrypted` | 数据库加密存储，AES-256-GCM 加密，密钥来自 `SECRET_KEY` | 最高 |
+| `api_key_env` | 环境变量名，运行时从环境读取 | 次之 |
+| Provider 默认环境变量 | `PROVIDER_REGISTRY` 中的 `default_api_key_env` | 兜底 |
+
+> API Key 在数据库中加密存储，API 返回时脱敏显示（仅显示前 4 + 后 4 位）。加密密钥复用现有 `SECRET_KEY`。
+
+#### 22.2.3 API 端点
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `/api/llm-configs` | POST | 创建 LLM 配置 |
+| `/api/llm-configs` | GET | 列表（支持按 provider 过滤） |
+| `/api/llm-configs/{id}` | GET | 详情（API Key 脱敏） |
+| `/api/llm-configs/{id}` | PUT | 更新 |
+| `/api/llm-configs/{id}` | DELETE | 删除（被 Agent 引用时拒绝删除） |
+| `/api/llm-configs/{id}/test` | POST | 连通性测试 |
+
+#### 22.2.4 连通性测试
+
+测试端点发送一个最小化的 Chat Completion 请求验证配置有效性：
+
+```python
+async def test_llm_config(config: LLMConfig) -> TestResult:
+    """发送简单请求验证 LLM 配置连通性"""
+    model = create_chat_model_from_config(config)
+    try:
+        response = await model.ainvoke([HumanMessage(content="hi")])
+        return TestResult(
+            success=True,
+            latency_ms=elapsed,
+            model_response=response.content[:100],
+        )
+    except Exception as e:
+        return TestResult(
+            success=False,
+            error_type=type(e).__name__,
+            error_message=str(e),
+        )
+```
+
+测试结果包含：成功/失败、响应延迟、错误类型（认证失败 / 模型不存在 / 网络超时等）。
+
+#### 22.2.5 Agent 模型选择
+
+Agent 的 `model_config` 扩展为支持两种模式：
+
+```python
+class ModelConfig(TypedDict, total=False):
+    # 模式一：引用已配置 LLM（推荐）
+    llm_config_id: str             # 引用 llm_configs 表中的配置
+
+    # 模式二：内联配置（向后兼容）
+    provider: str
+    model: str
+    temperature: float
+    max_tokens: int
+    base_url: str | None
+    api_key_env: str | None
+```
+
+**解析优先级**：`llm_config_id` 存在时优先使用，忽略内联字段。运行时配置快照中保留完整解析后的模型参数（不含明文 API Key）。
+
+**前端交互**：Agent 创建/编辑表单中，LLM 选择改为下拉列表（从 `/api/llm-configs` 获取），同时保留"自定义配置"选项供高级用户使用。
+
+### 22.3 MCP 管理
+
+#### 22.3.1 概述
+
+MCP Server 从 Agent 内联声明提升为独立管理实体。用户在 MCP 管理页面注册 MCP Server，测试连接并发现可用工具，然后在创建 Agent 时选择 MCP Server 并按需挑选其中的工具。
+
+#### 22.3.2 数据模型
+
+```python
+class MCPServer(Base):
+    __tablename__ = "mcp_servers"
+
+    id: Mapped[str]                       # UUID
+    name: Mapped[str]                     # 用户自定义名称，如 "财报 MCP" "新闻聚合 MCP"
+    description: Mapped[str | None]       # 用途说明
+    transport_type: Mapped[str]           # "sse" | "streamable_http" | "stdio"
+    # 连接配置（按 transport_type 不同，使用不同字段）
+    uri: Mapped[str | None]               # SSE / Streamable HTTP 模式的服务地址
+    command: Mapped[str | None]           # stdio 模式的启动命令
+    args: Mapped[list | None]             # JSONType，stdio 模式的命令参数
+    env: Mapped[dict | None]              # JSONType，环境变量（stdio 模式传给子进程）
+    headers: Mapped[dict | None]          # JSONType，HTTP 请求头（SSE / Streamable HTTP 的认证头等）
+    discovered_tools: Mapped[list | None] # JSONType，上次发现的工具列表快照 [{ name, description, input_schema }]
+    last_tested_at: Mapped[datetime | None]
+    last_test_success: Mapped[bool | None]
+    is_active: Mapped[bool]
+    owner_id: Mapped[str]                 # FK → users.id
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+```
+
+#### 22.3.3 API 端点
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `/api/mcp-servers` | POST | 注册 MCP Server |
+| `/api/mcp-servers` | GET | 列表 |
+| `/api/mcp-servers/{id}` | GET | 详情（含已发现的工具列表） |
+| `/api/mcp-servers/{id}` | PUT | 更新配置 |
+| `/api/mcp-servers/{id}` | DELETE | 删除（被 Agent 引用时拒绝删除） |
+| `/api/mcp-servers/{id}/test` | POST | 测试连接 + 发现工具 |
+| `/api/mcp-servers/{id}/tools` | GET | 返回已发现的工具列表（从缓存读取） |
+
+#### 22.3.4 测试与工具发现
+
+测试端点连接 MCP Server，调用 `list_tools()` 发现可用工具，并将结果缓存到 `discovered_tools` 字段：
+
+```python
+async def test_mcp_server(server: MCPServer) -> MCPTestResult:
+    """连接 MCP Server，发现可用工具"""
+    try:
+        async with create_mcp_client(server) as client:
+            tools = await client.list_tools()
+            # 缓存发现的工具列表
+            server.discovered_tools = [
+                {"name": t.name, "description": t.description, "input_schema": t.inputSchema}
+                for t in tools
+            ]
+            server.last_tested_at = utcnow()
+            server.last_test_success = True
+            return MCPTestResult(
+                success=True,
+                tools_count=len(tools),
+                tools=[...],
+            )
+    except Exception as e:
+        server.last_test_success = False
+        return MCPTestResult(success=False, error_message=str(e))
+```
+
+#### 22.3.5 MCP 调试能力
+
+除了连接测试，MCP 管理还提供工具级调试：
+
+| 调试操作 | 说明 |
+|---------|------|
+| **连接测试** | 验证 MCP Server 可达、协议兼容 |
+| **工具发现** | 列出所有工具及其 schema |
+| **单工具调试** | 选择某个工具，输入参数，调用并查看返回结果 |
+
+单工具调试端点：
+
+```
+POST /api/mcp-servers/{id}/tools/{tool_name}/invoke
+Body: { "args": { ... } }
+```
+
+用户在 MCP 管理页面可以：选择一个已发现的工具 → 填写参数 → 点击"调试" → 查看返回结果和耗时。
+
+#### 22.3.6 Agent 工具选择
+
+Agent 的 `tool_sources` 中 MCP 类型扩展为支持引用已注册 MCP Server：
+
+```python
+class MCPServerRef(TypedDict):
+    type: Literal["mcp"]
+    mcp_server_id: str               # 引用 mcp_servers 表中的配置（二期推荐）
+    tools: list[str] | None          # None = 该 server 所有工具；指定则只加载选中的工具
+
+class MCPServerInline(TypedDict):
+    type: Literal["mcp"]
+    uri: str                         # 直接指定 URI（一期方式，向后兼容）
+    tools: list[str] | None
+```
+
+**前端交互**：Agent 创建/编辑表单中，MCP 工具选择流程：
+
+1. 从已注册 MCP Server 列表中选择一个或多个 Server
+2. 展开每个 Server 的已发现工具列表（从 `discovered_tools` 读取）
+3. 用户勾选需要的工具（或全选）
+4. 保存时写入 `tool_sources: [{ type: "mcp", mcp_server_id: "xxx", tools: ["tool_a", "tool_b"] }]`
+
+#### 22.3.7 MCP 连接生命周期（与一期保持一致）
+
+MCP Server 连接绑定到 Workflow 运行：启动时根据 Agent 配置建立连接，运行结束后断开。管理页面的测试/调试使用独立的短连接，不影响运行中的 Workflow。
+
+### 22.4 Tools 管理（API 工具）
+
+#### 22.4.1 概述
+
+系统支持用户以 HTTP API 形式接入自定义工具。用户在 Tools 管理页面定义 API 工具（URL、请求方式、参数模板等），测试调用结果，然后在创建 Agent 时引用。运行时系统将 API 工具包装为 LangChain `BaseTool`，Agent 透明调用。
+
+#### 22.4.2 数据模型
+
+```python
+class APITool(Base):
+    __tablename__ = "api_tools"
+
+    id: Mapped[str]                       # UUID
+    name: Mapped[str]                     # 工具名称（LLM 调用时使用），如 "get_stock_price"
+    description: Mapped[str]              # 工具描述（LLM 判断何时调用的依据）
+    method: Mapped[str]                   # HTTP 方法：GET / POST / PUT / DELETE
+    url: Mapped[str]                      # 请求 URL，支持路径参数模板如 https://api.example.com/stocks/{symbol}
+    headers: Mapped[dict | None]          # JSONType，请求头（如 Content-Type、自定义认证头）
+    query_params: Mapped[dict | None]     # JSONType，固定查询参数（如 api_key，与用户输入参数合并）
+    body_template: Mapped[str | None]     # 请求体模板（JSON 字符串，支持参数占位符 {param_name}）
+    params_schema: Mapped[dict]           # JSONType，工具输入参数 JSON Schema（LLM 传参依据）
+    response_extract: Mapped[str | None]  # 响应提取表达式（JSONPath 或 jq 语法），为空则返回完整响应体
+    auth_type: Mapped[str | None]         # 认证类型：none / bearer / api_key / basic
+    auth_config: Mapped[dict | None]      # JSONType，认证配置（如 { "token_env": "MY_API_KEY" } 或 { "header": "X-API-Key", "key_env": "MY_KEY" }）
+    timeout_seconds: Mapped[int]          # 请求超时，默认 30
+    is_data_source: Mapped[bool]          # 是否标记为数据源工具（返回值自动收集为 data_attachments）
+    data_type: Mapped[str | None]         # 数据类型（is_data_source=True 时有效）：table / text / list / json
+    is_active: Mapped[bool]
+    owner_id: Mapped[str]                 # FK → users.id
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+```
+
+#### 22.4.3 参数模板与占位符
+
+API 工具通过 `params_schema` 定义 LLM 可传入的参数，参数值通过占位符注入到 URL、请求体和查询参数中：
+
+```python
+# 示例：获取股票实时行情的 API 工具
+api_tool = {
+    "name": "get_realtime_quote",
+    "description": "获取指定股票的实时行情数据，包括当前价格、涨跌幅、成交量",
+    "method": "GET",
+    "url": "https://api.example.com/v1/stocks/{symbol}/quote",
+    "headers": {"Accept": "application/json"},
+    "query_params": {"fields": "price,change,volume"},
+    "params_schema": {
+        "type": "object",
+        "properties": {
+            "symbol": {"type": "string", "description": "股票代码，如 000001"}
+        },
+        "required": ["symbol"]
+    },
+    "response_extract": "$.data",
+    "auth_type": "api_key",
+    "auth_config": {"header": "X-API-Key", "key_env": "STOCK_API_KEY"},
+    "is_data_source": True,
+    "data_type": "json",
+}
+```
+
+**占位符解析规则**：
+
+1. URL 中的 `{param_name}` → 替换为参数值
+2. `body_template` 中的 `{param_name}` → 替换为参数值
+3. `query_params` 与 LLM 传入的参数合并（LLM 参数优先）
+
+#### 22.4.4 API 端点
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `/api/tools` | POST | 创建 API 工具 |
+| `/api/tools` | GET | 列表 |
+| `/api/tools/{id}` | GET | 详情 |
+| `/api/tools/{id}` | PUT | 更新 |
+| `/api/tools/{id}` | DELETE | 删除（被 Agent 引用时拒绝删除） |
+| `/api/tools/{id}/test` | POST | 测试调用 |
+
+#### 22.4.5 测试调用
+
+测试端点接收用户提供的参数，执行 HTTP 请求并返回完整调试信息：
+
+```python
+async def test_api_tool(tool: APITool, test_args: dict) -> APIToolTestResult:
+    """使用用户提供的参数测试 API 工具"""
+    resolved_url = resolve_template(tool.url, test_args)
+    resolved_body = resolve_template(tool.body_template, test_args) if tool.body_template else None
+
+    try:
+        async with httpx.AsyncClient(timeout=tool.timeout_seconds) as client:
+            response = await client.request(
+                method=tool.method,
+                url=resolved_url,
+                headers={**tool.headers, **resolve_auth_headers(tool)},
+                json=json.loads(resolved_body) if resolved_body else None,
+            )
+            extracted = extract_response(response.text, tool.response_extract)
+            return APIToolTestResult(
+                success=response.is_success,
+                status_code=response.status_code,
+                latency_ms=elapsed,
+                response_raw=response.text[:2000],
+                response_extracted=extracted[:2000] if extracted else None,
+            )
+    except Exception as e:
+        return APIToolTestResult(success=False, error_message=str(e))
+```
+
+测试结果包含：HTTP 状态码、响应延迟、原始响应体（截断）、提取后的结果。用户可据此调整 URL、参数、响应提取表达式。
+
+#### 22.4.6 运行时包装
+
+API 工具在运行时包装为 LangChain `BaseTool`，Agent 透明调用：
+
+```python
+class DynamicAPITool(BaseTool):
+    """将 api_tools 表中的配置包装为 LangChain BaseTool"""
+    name: str
+    description: str
+    args_schema: type[BaseModel]        # 从 params_schema 动态生成
+
+    api_tool_config: APIToolConfig       # 内部配置
+
+    async def _arun(self, **kwargs) -> str:
+        url = resolve_template(self.api_tool_config.url, kwargs)
+        # ... 执行 HTTP 请求，提取结果
+        return extracted_result
+```
+
+`is_data_source` 和 `data_type` 属性自动传递到包装后的 `BaseTool`，与本地 `@data_source_tool` 行为一致：
+
+- `is_data_source=True` → Agent 执行器在 ReAct 循环中自动收集返回值为 `DataAttachment`
+- 无需修改 Agent 执行器逻辑
+
+#### 22.4.7 Agent 工具选择
+
+Agent 的 `tool_sources` 新增 `api` 类型：
+
+```python
+class APIToolRef(TypedDict):
+    type: Literal["api"]
+    api_tool_id: str                  # 引用 api_tools 表中的工具
+```
+
+**运行时解析**：`resolve_tool_sources()` 函数扩展，`api` 类型从数据库查询配置后包装为 `DynamicAPITool`，与 `local` 和 `mcp` 统一返回 `list[BaseTool]`。
+
+### 22.5 更新后的工具来源体系
+
+整合三种来源后的完整 `tool_sources` 定义：
+
+```python
+ToolSource = LocalTool | MCPServerRef | MCPServerInline | APIToolRef | SkillPack
+
+class LocalTool(TypedDict):
+    type: Literal["local"]
+    name: str                          # 工具注册表中的名称
+
+class MCPServerRef(TypedDict):
+    type: Literal["mcp"]
+    mcp_server_id: str                 # 引用已注册 MCP Server（二期推荐）
+    tools: list[str] | None            # None = 该 server 所有工具
+
+class MCPServerInline(TypedDict):
+    type: Literal["mcp"]
+    uri: str                           # 直接指定 URI（一期方式，向后兼容）
+    tools: list[str] | None
+
+class APIToolRef(TypedDict):           # 二期
+    type: Literal["api"]
+    api_tool_id: str                   # 引用已注册 API 工具
+
+class SkillPack(TypedDict):            # 远期
+    type: Literal["skill"]
+    skill_id: str
+```
+
+**运行时统一解析**：所有 `tool_sources` 统一解析为 `list[BaseTool]`，Agent 执行器不感知来源差异：
+
+```python
+async def resolve_tool_sources(
+    tool_sources: list[ToolSource],
+    session: AsyncSession,
+) -> list[BaseTool]:
+    tools = []
+    for source in tool_sources:
+        match source["type"]:
+            case "local":
+                tools.append(tool_registry.get(source["name"]))
+            case "mcp":
+                if "mcp_server_id" in source:
+                    server = await get_mcp_server(session, source["mcp_server_id"])
+                    tools.extend(await load_mcp_tools(server, source.get("tools")))
+                else:
+                    tools.extend(await load_mcp_tools_by_uri(source["uri"], source.get("tools")))
+            case "api":
+                api_tool = await get_api_tool(session, source["api_tool_id"])
+                tools.append(wrap_as_langchain_tool(api_tool))
+            case "skill":
+                tools.extend(await load_skill_tools(source["skill_id"]))
+    return tools
+```
+
+### 22.6 前端页面
+
+#### 22.6.1 Model 管理页
+
+| 功能区 | 说明 |
+|--------|------|
+| **列表** | 展示已配置的 LLM，按 provider 分组或筛选，显示名称、provider、model、最近测试状态 |
+| **创建/编辑** | 表单：名称、provider（下拉选择）、model、base_url（按 provider 自动填充默认值）、API Key、temperature、max_tokens |
+| **测试** | 点击测试按钮，发送简单请求验证连通性，显示成功/失败/延迟 |
+| **删除** | 确认对话框；如被 Agent 引用则提示无法删除并列出关联 Agent |
+
+#### 22.6.2 MCP 管理页
+
+| 功能区 | 说明 |
+|--------|------|
+| **列表** | 展示已注册的 MCP Server，显示名称、transport 类型、工具数量、最近测试状态 |
+| **创建/编辑** | 表单：名称、transport 类型（下拉）、URI/command+args（按 transport 类型切换表单）、headers、env |
+| **测试与发现** | 点击测试按钮，连接 Server 并发现工具，展示工具列表（名称 + 描述 + 参数 schema） |
+| **工具调试** | 选择某工具 → 填参数 → 点击调试 → 查看返回结果 |
+| **删除** | 确认对话框；如被 Agent 引用则提示无法删除 |
+
+#### 22.6.3 Tools 管理页
+
+| 功能区 | 说明 |
+|--------|------|
+| **列表** | 展示已创建的 API 工具，显示名称、方法、URL、最近测试状态 |
+| **创建/编辑** | 表单：名称、描述、HTTP 方法、URL、请求头、请求体模板、参数 Schema（JSON 编辑器）、响应提取、认证配置、是否标记为数据源 |
+| **测试** | 填写测试参数 → 发送请求 → 展示 HTTP 状态码、原始响应、提取后结果、耗时 |
+| **删除** | 确认对话框；如被 Agent 引用则提示无法删除 |
+
+#### 22.6.4 Agent 创建/编辑表单更新
+
+| 现有 | 更新后 |
+|------|--------|
+| model 手动填写 provider/model/key | 下拉选择已配置 LLM（+ 高级选项：自定义配置） |
+| tool_sources 手动填写 MCP URI | 下拉选择已注册 MCP Server → 勾选工具 |
+| 仅支持 local + mcp 工具 | 新增 API 工具选择（从已创建 API 工具列表中勾选） |
+
+### 22.7 数据库表汇总
+
+| 表名 | 阶段 | 承担职责 |
+|------|------|----------|
+| `llm_configs` | **二期** | LLM 模型配置：provider、model、API Key（加密）、参数；供 Agent 引用 |
+| `mcp_servers` | **二期** | MCP Server 注册信息：transport、地址、已发现工具快照；供 Agent 引用 |
+| `api_tools` | **二期** | API 工具定义：HTTP 模板、参数 Schema、认证；运行时包装为 BaseTool |
+
+### 22.8 YAML 配置扩展
+
+管理实体支持 YAML import/export，与现有体系保持一致：
+
+```yaml
+version: "1"
+
+llm_configs:
+  - id: gpt4o_main
+    name: GPT-4o 主力
+    provider: openai
+    model: gpt-4o
+    temperature: 0.3
+    max_tokens: 4096
+    api_key_env: OPENAI_API_KEY
+
+  - id: qwen_flash
+    name: 千问 Flash
+    provider: dashscope
+    model: qwen3.5-flash
+    temperature: 0.3
+    api_key_env: DASHSCOPE_API_KEY
+
+mcp_servers:
+  - id: finance_mcp
+    name: 财报 MCP
+    transport_type: sse
+    uri: http://localhost:3001/sse
+
+api_tools:
+  - id: stock_realtime
+    name: get_realtime_quote
+    description: 获取股票实时行情
+    method: GET
+    url: https://api.example.com/v1/stocks/{symbol}/quote
+    params_schema:
+      type: object
+      properties:
+        symbol:
+          type: string
+          description: 股票代码
+      required: [symbol]
+    is_data_source: true
+    data_type: json
+
+agents:
+  - id: analyst
+    name: 分析师
+    model:
+      llm_config_id: gpt4o_main         # 引用已配置 LLM
+    tool_sources:
+      - type: mcp
+        mcp_server_id: finance_mcp       # 引用已注册 MCP Server
+        tools: [get_annual_report]
+      - type: api
+        api_tool_id: stock_realtime      # 引用已创建 API 工具
+      - type: local
+        name: search_stock_info
+```
+
+### 22.9 安全考虑
+
+| 风险 | 防护措施 |
+|------|---------|
+| API Key 泄露 | 数据库加密存储 + API 返回脱敏 + 不写入日志 |
+| SSRF（API 工具请求内部服务） | URL 白名单/黑名单校验，禁止访问内网地址（`127.0.0.1`、`10.*`、`172.16-31.*`、`192.168.*`） |
+| MCP Server 恶意返回 | 响应体大小限制（默认 1MB）+ 超时控制 |
+| API 工具注入 | 参数值 URL 编码 + body 模板使用安全序列化 |
+| 跨用户资源访问 | 遵循 owner_id 隔离机制，查询默认过滤 |

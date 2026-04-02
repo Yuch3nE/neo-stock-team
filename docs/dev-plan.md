@@ -90,6 +90,9 @@
 | **M14** | Redis 集成 | M10 |
 | **M15** | Agent 级可观测性 | M14 |
 | **M16** | 前端二期 | M15 |
+| **M17** | Model 管理 | M10 |
+| **M18** | MCP 管理 | M10 |
+| **M19** | Tools（API 工具）管理 | M10 |
 
 ---
 
@@ -421,6 +424,77 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 | M16.2 | Prompt 调试面板 | 查看上下文构建过程（调试模式） |
 | M16.3 | 运行对比 | 同一 Workflow 不同运行结果对比 |
 
+### M17 Model 管理
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M17.1 | LLMConfig 数据模型 | `models/llm_config.py`：LLMConfig SQLAlchemy 模型，字段含 provider、model、base_url、api_key_encrypted、api_key_env、temperature、max_tokens、extra_params（JSONType）、owner_id |
+| M17.2 | API Key 加密模块 | `utils/crypto.py`：AES-256-GCM 加密/解密 API Key，密钥来自 `SECRET_KEY`；API 返回时脱敏（前 4 + 后 4 位） |
+| M17.3 | Alembic 迁移 | 新增 `llm_configs` 表迁移脚本 |
+| M17.4 | Repository 层 | `repositories/llm_config.py`：CRUD + owner_id 过滤 + 引用检查（删除前校验是否被 Agent 引用） |
+| M17.5 | Pydantic Schema | `schemas/llm_config.py`：LLMConfigCreate / LLMConfigUpdate / LLMConfigResponse（api_key 脱敏）/ LLMTestResult |
+| M17.6 | LLM 连通性测试 | `engine/llm.py`：`test_llm_config(config)` 函数，发送最小化 Chat Completion 请求验证连通性，返回成功/失败/延迟/错误 |
+| M17.7 | CRUD API | `api/llm_configs.py`：POST / GET / GET{id} / PUT / DELETE + `POST /{id}/test` 测试端点 |
+| M17.8 | Agent ModelConfig 扩展 | Agent 的 `model_config` 支持 `llm_config_id` 字段引用已配置 LLM，运行时解析优先级：llm_config_id > 内联配置 |
+| M17.9 | 前端 Model 管理页 | 列表+创建/编辑表单+测试按钮+删除确认；Agent 创建表单 LLM 选择改为下拉列表 |
+| M17.10 | YAML 扩展 | YAML 配置支持 `llm_configs` 区段，import/export 支持 |
+
+**交付标准**：
+
+- LLM 配置 CRUD 全部可用，API Key 加密存储、API 返回脱敏
+- 连通性测试可验证模型配置有效性（至少支持 OpenAI 兼容 + 原生 provider）
+- Agent 创建可引用已配置 LLM，运行时从引用配置创建 ChatModel
+- 删除被引用的 LLM 配置时返回 409 + 关联 Agent 列表
+
+### M18 MCP 管理
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M18.1 | MCPServer 数据模型 | `models/mcp_server.py`：MCPServer SQLAlchemy 模型，字段含 transport_type、uri、command、args、env、headers（JSONType）、discovered_tools（JSONType）、last_tested_at、owner_id |
+| M18.2 | Alembic 迁移 | 新增 `mcp_servers` 表迁移脚本 |
+| M18.3 | Repository 层 | `repositories/mcp_server.py`：CRUD + owner_id 过滤 + 引用检查 |
+| M18.4 | Pydantic Schema | `schemas/mcp_server.py`：MCPServerCreate / MCPServerUpdate / MCPServerResponse / MCPTestResult / MCPToolInfo |
+| M18.5 | MCP 连接测试与工具发现 | `tools/mcp_manager.py`：连接 MCP Server → `list_tools()` → 缓存已发现工具到 `discovered_tools` 字段；支持 sse / streamable_http / stdio 三种 transport |
+| M18.6 | MCP 单工具调试 | `tools/mcp_manager.py`：`invoke_mcp_tool(server_id, tool_name, args)` 函数，建立短连接调用指定工具并返回结果 |
+| M18.7 | CRUD API | `api/mcp_servers.py`：POST / GET / GET{id} / PUT / DELETE + `POST /{id}/test` 测试端点 + `GET /{id}/tools` 工具列表 + `POST /{id}/tools/{tool_name}/invoke` 单工具调试 |
+| M18.8 | Agent tool_sources 扩展 | `tool_sources` 的 MCP 类型支持 `mcp_server_id` 字段引用已注册 MCP Server；`resolve_tool_sources()` 扩展支持从 DB 查询 MCP Server 配置 |
+| M18.9 | 前端 MCP 管理页 | 列表+创建/编辑表单（transport 类型切换 UI）+测试按钮+工具发现展示+单工具调试面板；Agent 创建表单 MCP 工具选择改为 Server 列表 + 工具勾选 |
+| M18.10 | YAML 扩展 | YAML 配置支持 `mcp_servers` 区段，import/export 支持 |
+
+**交付标准**：
+
+- MCP Server CRUD 全部可用，支持 sse / streamable_http / stdio 三种 transport 配置
+- 连接测试可验证 Server 可达，自动发现并缓存工具列表
+- 单工具调试可填参数、调用、查看返回结果
+- Agent 创建可引用已注册 MCP Server 并选择其中的工具
+- 删除被引用的 MCP Server 时返回 409 + 关联 Agent 列表
+
+### M19 Tools（API 工具）管理
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M19.1 | APITool 数据模型 | `models/api_tool.py`：APITool SQLAlchemy 模型，字段含 method、url、headers、body_template、params_schema（JSONType）、response_extract、auth_type、auth_config（JSONType）、is_data_source、data_type、owner_id |
+| M19.2 | Alembic 迁移 | 新增 `api_tools` 表迁移脚本 |
+| M19.3 | Repository 层 | `repositories/api_tool.py`：CRUD + owner_id 过滤 + 引用检查 |
+| M19.4 | Pydantic Schema | `schemas/api_tool.py`：APIToolCreate / APIToolUpdate / APIToolResponse / APIToolTestResult |
+| M19.5 | 参数模板引擎 | `tools/api_wrapper.py`：URL / body / query_params 占位符解析、参数值 URL 编码、安全序列化 |
+| M19.6 | API 工具运行时包装 | `tools/api_wrapper.py`：`DynamicAPITool(BaseTool)` — 从 `api_tools` 配置动态生成 LangChain BaseTool，支持 `is_data_source` 标记 |
+| M19.7 | SSRF 防护 | `tools/api_wrapper.py`：URL 目标地址校验，禁止访问内网地址（127.0.0.1、10.*、172.16-31.*、192.168.*、localhost） |
+| M19.8 | 测试调用 | `tools/api_wrapper.py`：`test_api_tool(tool, args)` 函数，执行 HTTP 请求并返回完整调试信息（状态码、延迟、原始/提取后响应） |
+| M19.9 | CRUD API | `api/api_tools.py`：POST / GET / GET{id} / PUT / DELETE + `POST /{id}/test` 测试端点 |
+| M19.10 | Agent tool_sources 扩展 | `tool_sources` 新增 `api` 类型，`resolve_tool_sources()` 扩展支持 `api` → 查 DB → 包装为 `DynamicAPITool` |
+| M19.11 | 前端 Tools 管理页 | 列表+创建/编辑表单（含 JSON Schema 编辑器）+测试面板（填参数、查看请求/响应）+删除确认；Agent 创建表单新增 API 工具选择 |
+| M19.12 | YAML 扩展 | YAML 配置支持 `api_tools` 区段，import/export 支持 |
+
+**交付标准**：
+
+- API 工具 CRUD 全部可用，支持 GET/POST/PUT/DELETE 四种 HTTP 方法
+- 参数模板占位符正确解析，URL / body / query 参数注入准确
+- 测试调用可填参数、发送请求、查看 HTTP 状态码与响应
+- SSRF 防护测试：内网地址请求被拒绝
+- Agent 创建可引用 API 工具，运行时自动包装为 BaseTool
+- `is_data_source=true` 的 API 工具返回值自动收集为 data_attachments
+
 ---
 
 ## 验收标准
@@ -450,3 +524,6 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 4. Redis 支持多实例部署
 5. Agent 级执行详情可在前端查看
 6. Skill Pack 支持（工具 + prompt 打包复用）
+7. Model 管理：LLM 配置集中管理（CRUD + 加密存储 API Key + 连通性测试），Agent 创建从配置列表选择
+8. MCP 管理：MCP Server 集中注册（CRUD + 连接测试 + 工具发现 + 单工具调试），Agent 按需选择工具
+9. API 工具管理：自定义 HTTP API 工具（CRUD + 参数模板 + 测试调用 + SSRF 防护），运行时包装为 BaseTool

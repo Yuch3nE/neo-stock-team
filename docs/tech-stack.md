@@ -270,6 +270,9 @@ class JSONType(sa.types.TypeDecorator):
 | `result_docs` | 一期 | 运行期产出物：`final_result` / `data_attachment` / `agent_output`，`source_type/source_id` 标识产出来源 |
 | `agent_runs` | 二期 | Agent 级执行详情 |
 | `observability_events` | 一期 | 结构化业务事件日志 |
+| `llm_configs` | 二期 | LLM 模型配置（provider、model、API Key 加密、参数），供 Agent 引用 |
+| `mcp_servers` | 二期 | MCP Server 注册信息（transport、地址、已发现工具快照），供 Agent 引用 |
+| `api_tools` | 二期 | API 工具定义（HTTP 模板、参数 Schema、认证），运行时包装为 BaseTool |
 
 ### 5.5 开发/生产切换
 
@@ -443,6 +446,9 @@ SSE 事件对应设计文档 **§16.2 管道 A** 定义的实时事件全集（�
 | Workflow 运行 | 流式输出 + 执行进度（SSE） | 一期 |
 | 报告查看 | final_result + data_attachments 展示 | 一期 |
 | Agent 执行详情 | 输入摘要、工具调用、输出 | 二期 |
+| Model 管理 | LLM 配置 CRUD + 连通性测试，Agent 创建时下拉选择 | 二期 |
+| MCP 管理 | MCP Server 注册 + 测试 + 工具发现 + 单工具调试 | 二期 |
+| Tools 管理 | API 工具 CRUD + 参数模板 + 测试调用 | 二期 |
 
 ---
 
@@ -538,7 +544,10 @@ neo_stock_team/
 │       │   ├── workflows.py
 │       │   ├── runs.py             # Workflow 运行端点（create run / get run / list runs）
 │       │   ├── config_io.py        # YAML import/export 端点
-│       │   └── streams.py          # SSE 流式端点
+│       │   ├── streams.py          # SSE 流式端点
+│       │   ├── llm_configs.py      # LLM 配置 CRUD + 连通性测试（二期）
+│       │   ├── mcp_servers.py      # MCP Server CRUD + 测试 + 工具调试（二期）
+│       │   └── api_tools.py        # API 工具 CRUD + 测试调用（二期）
 │       ├── models/                 # SQLAlchemy ORM 模型（每个领域实体一个文件）
 │       │   ├── user.py             # User（账号 + 角色）
 │       │   ├── agent.py            # Agent 定义
@@ -546,13 +555,19 @@ neo_stock_team/
 │       │   ├── workflow.py         # Workflow 定义
 │       │   ├── run.py              # WorkflowRun + StepRun（运行记录）
 │       │   ├── result.py           # ResultDoc（产出物）
-│       │   └── observability.py    # ObservabilityEvent（结构化事件日志）
+│       │   ├── observability.py    # ObservabilityEvent（结构化事件日志）
+│       │   ├── llm_config.py       # LLMConfig（LLM 模型配置，二期）
+│       │   ├── mcp_server.py       # MCPServer（MCP 注册信息，二期）
+│       │   └── api_tool.py         # APITool（API 工具定义，二期）
 │       ├── repositories/           # 数据访问层（封装 DB 查询 + 方言差异，不暴露到业务层）
 │       │   ├── agent.py
 │       │   ├── department.py
 │       │   ├── workflow.py
 │       │   ├── run.py
-│       │   └── result.py
+│       │   ├── result.py
+│       │   ├── llm_config.py       # LLM 配置 CRUD + 引用检查（二期）
+│       │   ├── mcp_server.py       # MCP Server CRUD + 引用检查（二期）
+│       │   └── api_tool.py         # API 工具 CRUD + 引用检查（二期）
 │       ├── schemas/                # Pydantic 请求/响应模型 + YAML schema
 │       ├── engine/                 # 核心执行引擎
 │       │   ├── graph.py            # LangGraph Workflow DAG 构建
@@ -567,8 +582,10 @@ neo_stock_team/
 │       │   ├── state.py            # WorkflowState 定义
 │       │   └── context.py          # 上下文构建辅助
 │       ├── tools/                  # Agent 可用工具
-│       │   ├── registry.py         # 工具注册表（本地 + MCP 统一解析）
-│       │   └── base.py             # @data_source_tool 装饰器
+│       │   ├── registry.py         # 工具注册表（本地 + MCP + API 统一解析）
+│       │   ├── base.py             # @data_source_tool 装饰器
+│       │   ├── mcp_manager.py      # MCP Server 连接/测试/工具发现/单工具调试（二期）
+│       │   └── api_wrapper.py      # API 工具运行时包装 DynamicAPITool + 参数模板 + SSRF 防护（二期）
 │       ├── memory/                 # langmem 集成
 │       │   └── store.py            # Store 工厂（InMemoryStore / AsyncPostgresStore）
 │       └── db/                     # 数据库连接 + session
@@ -580,6 +597,9 @@ neo_stock_team/
 │   ├── src/
 │   │   ├── app/                    # App Router 页面
 │   │   ├── components/             # UI 组件
+│   │   │   ├── models/             # Model 管理组件（二期）
+│   │   │   ├── mcp/                # MCP 管理组件（二期）
+│   │   │   └── tools/              # Tools 管理组件（二期）
 │   │   ├── hooks/                  # SSE（fetch-event-source）+ 数据 hooks
 │   │   └── stores/                 # Zustand 状态
 │   └── ...
@@ -636,6 +656,9 @@ dependencies = [
     # 认证授权
     "python-jose[cryptography]>=3.3",  # JWT 签发/验证
     "passlib[bcrypt]>=1.7",            # 密码哈希
+
+    # 加密（二期，API Key 加密存储）
+    "cryptography>=44.0",              # AES-256-GCM 加密 API Key（python-jose 已间接依赖）
 
     # 可选
     # "langsmith>=0.2",             # trace 观测
