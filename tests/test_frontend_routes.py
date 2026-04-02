@@ -16,12 +16,19 @@ def test_sidebar_contains_board_menu_entry() -> None:
     assert 'label: "看板"' in source
 
 
-def test_board_page_exists_and_uses_live_workspace_components() -> None:
+def test_board_page_exists_and_uses_collaboration_workbench() -> None:
     board_page = Path("frontend/src/app/(dashboard)/board/page.tsx")
+    graph_component = Path("frontend/src/components/board/workflow-collaboration-graph.tsx")
+    workbench_component = Path("frontend/src/components/board/workflow-collaboration-workbench.tsx")
+    stream_component = Path("frontend/src/components/board/workflow-collaboration-stream.tsx")
 
     assert board_page.exists()
+    assert graph_component.exists()
+    assert workbench_component.exists()
+    assert stream_component.exists()
 
     source = board_page.read_text(encoding="utf-8")
 
     assert "看板" in source
-    assert "RunSplitView" in source
+    assert "WorkflowCollaborationWorkbench" in source
+    assert "RunSplitView" not in source

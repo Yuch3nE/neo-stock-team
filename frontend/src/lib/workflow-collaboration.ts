@@ -1,0 +1,571 @@
+import type {
+  AgentResponse,
+  DepartmentResponse,
+  SSEEvent,
+  StepConfig,
+  StepRunResponse,
+} from "@/types/api";
+
+export type CollaborationRoleKind = "agent" | "member" | "manager" | "judge";
+export type CollaborationStatus = "pending" | "running" | "completed" | "failed";
+export type CollaborationTeam = "bull" | "bear" | null;
+
+export interface CollaborationRoleModel {
+  key: string;
+  kind: CollaborationRoleKind;
+  team: CollaborationTeam;
+  agentId: string | null;
+  agentName: string;
+  title: string;
+  subtitle: string;
+  status: CollaborationStatus;
+  isStreaming: boolean;
+  content: string;
+  order: number;
+}
+
+export interface WorkflowCollaborationStepModel {
+  stepId: string;
+  title: string;
+  subtitle: string;
+  status: string;
+  workMode: string;
+  currentPhase: string | null;
+  roles: CollaborationRoleModel[];
+  currentRoleKey: string | null;
+  outputUpdatedAtSeq: number;
+}
+
+export interface WorkflowCollaborationEdgeModel {
+  source: string;
+  target: string;
+}
+
+export interface WorkflowCollaborationModel {
+  steps: WorkflowCollaborationStepModel[];
+  edges: WorkflowCollaborationEdgeModel[];
+}
+
+interface RoleBlueprint {
+  key: string;
+  kind: CollaborationRoleKind;
+  team: CollaborationTeam;
+  agentId: string | null;
+  agentName: string;
+  title: string;
+  subtitle: string;
+  order: number;
+}
+
+interface BuildWorkflowCollaborationModelArgs {
+  steps: StepConfig[];
+  departments: DepartmentResponse[];
+  agents: AgentResponse[];
+  stepStatuses?: Record<string, string>;
+  stepRuns?: StepRunResponse[];
+  events?: SSEEvent[];
+}
+
+function toCollaborationStatus(status?: string): CollaborationStatus {
+  if (status === "running") {
+    return "running";
+  }
+  if (status === "completed") {
+    return "completed";
+  }
+  if (status === "failed") {
+    return "failed";
+  }
+  return "pending";
+}
+
+function buildRoleBlueprints(
+  step: StepConfig,
+  department: DepartmentResponse | undefined,
+  agentMap: Map<string, AgentResponse>,
+): RoleBlueprint[] {
+  if (step.agent) {
+    const agent = agentMap.get(step.agent);
+    return [
+      {
+        key: `agent:${step.agent}`,
+        kind: "agent",
+        team: null,
+        agentId: step.agent,
+        agentName: agent?.name ?? step.agent,
+        title: agent?.name ?? step.agent,
+        subtitle: "单 Agent 执行",
+        order: 0,
+      },
+    ];
+  }
+
+  if (!department) {
+    return [
+      {
+        key: `step:${step.id}:unassigned`,
+        kind: "agent",
+        team: null,
+        agentId: null,
+        agentName: "未配置",
+        title: "待配置",
+        subtitle: "尚未绑定 Department",
+        order: 0,
+      },
+    ];
+  }
+
+  const blueprints: RoleBlueprint[] = [];
+  const getAgentName = (agentId: string) => agentMap.get(agentId)?.name ?? agentId;
+
+  if (department.work_mode === "debate") {
+    const bullId = department.member_agent_ids[0];
+    const bearId = department.member_agent_ids[1];
+
+    if (bullId) {
+      blueprints.push({
+        key: `member:${bullId}`,
+        kind: "member",
+        team: "bull",
+        agentId: bullId,
+        agentName: getAgentName(bullId),
+        title: getAgentName(bullId),
+        subtitle: "正方观点",
+        order: 0,
+      });
+    }
+
+    if (bearId) {
+      blueprints.push({
+        key: `member:${bearId}`,
+        kind: "member",
+        team: "bear",
+        agentId: bearId,
+        agentName: getAgentName(bearId),
+        title: getAgentName(bearId),
+        subtitle: "反方观点",
+        order: 1,
+      });
+    }
+
+    if (department.judge_agent_id) {
+      blueprints.push({
+        key: `judge:${department.judge_agent_id}`,
+        kind: "judge",
+        team: null,
+        agentId: department.judge_agent_id,
+        agentName: getAgentName(department.judge_agent_id),
+        title: getAgentName(department.judge_agent_id),
+        subtitle: "裁判评估",
+        order: 2,
+      });
+    }
+
+    if (department.manager_agent_id) {
+      blueprints.push({
+        key: `manager:${department.manager_agent_id}`,
+        kind: "manager",
+        team: null,
+        agentId: department.manager_agent_id,
+        agentName: getAgentName(department.manager_agent_id),
+        title: getAgentName(department.manager_agent_id),
+        subtitle: "收口结论",
+        order: 3,
+      });
+    }
+
+    return blueprints;
+  }
+
+  for (const [index, memberId] of department.member_agent_ids.entries()) {
+    blueprints.push({
+      key: `member:${memberId}`,
+      kind: "member",
+      team: null,
+      agentId: memberId,
+      agentName: getAgentName(memberId),
+      title: getAgentName(memberId),
+      subtitle: `成员 ${index + 1}`,
+      order: index,
+    });
+  }
+
+  if (department.manager_agent_id) {
+    blueprints.push({
+      key: `manager:${department.manager_agent_id}`,
+      kind: "manager",
+      team: null,
+      agentId: department.manager_agent_id,
+      agentName: getAgentName(department.manager_agent_id),
+      title: getAgentName(department.manager_agent_id),
+      subtitle: "经理收口",
+      order: department.member_agent_ids.length,
+    });
+  }
+
+  if (department.judge_agent_id) {
+    blueprints.push({
+      key: `judge:${department.judge_agent_id}`,
+      kind: "judge",
+      team: null,
+      agentId: department.judge_agent_id,
+      agentName: getAgentName(department.judge_agent_id),
+      title: getAgentName(department.judge_agent_id),
+      subtitle: "裁判评估",
+      order: blueprints.length,
+    });
+  }
+
+  return blueprints;
+}
+
+function appendRoleContent(role: CollaborationRoleModel, nextText: string) {
+  if (!nextText) {
+    return;
+  }
+  role.content = `${role.content}${nextText}`;
+}
+
+function resolveFallbackRoleKey(step: WorkflowCollaborationStepModel) {
+  if (step.roles.length === 1) {
+    return step.roles[0].key;
+  }
+
+  if (step.workMode === "debate") {
+    return step.roles.find((role) => role.kind === "judge")?.key ?? step.roles[0]?.key ?? null;
+  }
+
+  return step.roles[0]?.key ?? null;
+}
+
+function ensureActiveRole(
+  step: WorkflowCollaborationStepModel | undefined,
+  activeRoleKeys: Map<string, string | null>,
+) {
+  if (!step) {
+    return null;
+  }
+
+  const current = activeRoleKeys.get(step.stepId);
+  if (current) {
+    return current;
+  }
+
+  const fallback = resolveFallbackRoleKey(step);
+  if (!fallback) {
+    return null;
+  }
+
+  activeRoleKeys.set(step.stepId, fallback);
+  step.currentRoleKey = fallback;
+  return fallback;
+}
+
+function markRoleStatus(step: WorkflowCollaborationStepModel, roleKey: string, status: CollaborationStatus) {
+  const role = step.roles.find((item) => item.key === roleKey);
+  if (!role) {
+    return;
+  }
+  role.status = status;
+  role.isStreaming = status === "running";
+}
+
+function createStepModel(
+  step: StepConfig,
+  department: DepartmentResponse | undefined,
+  stepRun: StepRunResponse | undefined,
+  status: string | undefined,
+  agentMap: Map<string, AgentResponse>,
+): WorkflowCollaborationStepModel {
+  const title =
+    department?.name ??
+    (step.agent ? agentMap.get(step.agent)?.name ?? step.agent : "未分配部门");
+  const subtitle =
+    department?.objective?.trim() ||
+    (department ? "多角色协作执行" : step.agent ? "单 Agent 直连执行" : "等待节点配置");
+  const workMode = department?.work_mode ?? (step.agent ? "single" : "unassigned");
+  const roleBlueprints = buildRoleBlueprints(step, department, agentMap);
+
+  return {
+    stepId: step.id,
+    title,
+    subtitle,
+    status: status ?? stepRun?.status ?? "pending",
+    workMode,
+    currentPhase: stepRun?.current_phase ?? null,
+    roles: roleBlueprints.map((role) => ({
+      ...role,
+      status: "pending",
+      isStreaming: false,
+      content: "",
+    })),
+    currentRoleKey: null,
+    outputUpdatedAtSeq: 0,
+  };
+}
+
+function applyEventsToSteps(
+  stepModels: Map<string, WorkflowCollaborationStepModel>,
+  departmentToStepId: Map<string, string>,
+  events: SSEEvent[],
+) {
+  const activeRoleKeys = new Map<string, string | null>();
+
+  for (const event of events) {
+    const { event_type, data } = event;
+    const stepId =
+      (typeof data.step_id === "string" ? data.step_id : null) ??
+      (typeof data.department_id === "string"
+        ? departmentToStepId.get(data.department_id) ?? null
+        : null);
+
+    if (!stepId) {
+      continue;
+    }
+
+    const step = stepModels.get(stepId);
+    if (!step) {
+      continue;
+    }
+
+    const markUpdated = () => {
+      step.outputUpdatedAtSeq = Math.max(step.outputUpdatedAtSeq, event.seq);
+    };
+
+    if (event_type === "department.start") {
+      step.currentRoleKey = null;
+      activeRoleKeys.set(step.stepId, null);
+      continue;
+    }
+
+    if (event_type === "debate.round_start") {
+      const judgeRole = step.roles.find((role) => role.kind === "judge");
+      if (judgeRole?.content) {
+        appendRoleContent(judgeRole, "\n\n");
+      }
+      continue;
+    }
+
+    if (event_type === "department.member_start") {
+      const agentId = typeof data.agent_id === "string" ? data.agent_id : null;
+      const role = step.roles.find((item) => item.agentId === agentId) ?? step.roles[0];
+      if (!role) {
+        continue;
+      }
+      role.status = "running";
+      role.isStreaming = false;
+      activeRoleKeys.set(step.stepId, role.key);
+      step.currentRoleKey = role.key;
+      if (role.content) {
+        appendRoleContent(role, "\n\n");
+      }
+      continue;
+    }
+
+    if (event_type === "department.member_completed") {
+      const agentId = typeof data.agent_id === "string" ? data.agent_id : null;
+      const role = step.roles.find((item) => item.agentId === agentId);
+      if (!role) {
+        continue;
+      }
+      role.status = "completed";
+      role.isStreaming = false;
+      if (!role.content && typeof data.output_preview === "string") {
+        role.content = data.output_preview;
+      }
+      activeRoleKeys.set(step.stepId, null);
+      if (step.currentRoleKey === role.key) {
+        step.currentRoleKey = null;
+      }
+      markUpdated();
+      continue;
+    }
+
+    if (event_type === "department.manager_start") {
+      const managerId =
+        (typeof data.manager_id === "string" ? data.manager_id : null) ??
+        (typeof data.agent_id === "string" ? data.agent_id : null);
+      const role =
+        step.roles.find((item) => item.kind === "manager" && item.agentId === managerId) ??
+        step.roles.find((item) => item.kind === "manager");
+      if (!role) {
+        continue;
+      }
+      role.status = "running";
+      role.isStreaming = false;
+      activeRoleKeys.set(step.stepId, role.key);
+      step.currentRoleKey = role.key;
+      if (role.content) {
+        appendRoleContent(role, "\n\n");
+      }
+      continue;
+    }
+
+    if (event_type === "agent.llm_start") {
+      const roleKey = ensureActiveRole(step, activeRoleKeys);
+      if (!roleKey) {
+        continue;
+      }
+      markRoleStatus(step, roleKey, "running");
+      step.currentRoleKey = roleKey;
+      continue;
+    }
+
+    if (event_type === "agent.streaming_delta") {
+      const roleKey = ensureActiveRole(step, activeRoleKeys);
+      if (!roleKey) {
+        continue;
+      }
+      const role = step.roles.find((item) => item.key === roleKey);
+      if (!role) {
+        continue;
+      }
+      role.status = "running";
+      role.isStreaming = true;
+      appendRoleContent(role, typeof data.delta === "string" ? data.delta : "");
+      step.currentRoleKey = roleKey;
+      markUpdated();
+      continue;
+    }
+
+    if (event_type === "agent.llm_end" || event_type === "agent.completed") {
+      const roleKey = activeRoleKeys.get(step.stepId);
+      if (!roleKey) {
+        continue;
+      }
+      const role = step.roles.find((item) => item.key === roleKey);
+      if (!role) {
+        continue;
+      }
+      role.isStreaming = false;
+      if (role.status === "pending") {
+        role.status = "running";
+      }
+      continue;
+    }
+
+    if (event_type === "debate.judge_evaluation") {
+      const role = step.roles.find((item) => item.kind === "judge");
+      if (!role) {
+        continue;
+      }
+      role.status = "running";
+      role.isStreaming = false;
+      if (!role.content && typeof data.evaluation_preview === "string") {
+        role.content = data.evaluation_preview;
+      }
+      activeRoleKeys.set(step.stepId, null);
+      step.currentRoleKey = role.key;
+      markUpdated();
+      continue;
+    }
+
+    if (event_type === "debate.judge_verdict") {
+      const role = step.roles.find((item) => item.kind === "judge");
+      if (!role) {
+        continue;
+      }
+      role.status = "completed";
+      role.isStreaming = false;
+      if (!role.content && typeof data.verdict_preview === "string") {
+        role.content = data.verdict_preview;
+      }
+      activeRoleKeys.set(step.stepId, null);
+      step.currentRoleKey = role.key;
+      markUpdated();
+      continue;
+    }
+
+    if (event_type === "department.completed") {
+      const finalStatus = step.status === "failed" ? "failed" : "completed";
+      const activeKey = activeRoleKeys.get(step.stepId);
+      const managerRole = step.roles.find((item) => item.kind === "manager");
+      const fallbackRole =
+        (activeKey ? step.roles.find((item) => item.key === activeKey) : null) ??
+        managerRole ??
+        step.roles[step.roles.length - 1];
+
+      if (fallbackRole) {
+        fallbackRole.status = finalStatus;
+        fallbackRole.isStreaming = false;
+      }
+
+      for (const role of step.roles) {
+        role.isStreaming = false;
+      }
+
+      activeRoleKeys.set(step.stepId, null);
+      if (fallbackRole) {
+        step.currentRoleKey = fallbackRole.key;
+      }
+      markUpdated();
+    }
+  }
+}
+
+export function buildWorkflowCollaborationModel({
+  steps,
+  departments,
+  agents,
+  stepStatuses,
+  stepRuns,
+  events = [],
+}: BuildWorkflowCollaborationModelArgs): WorkflowCollaborationModel {
+  const departmentMap = new Map(departments.map((department) => [department.id, department]));
+  const agentMap = new Map(agents.map((agent) => [agent.id, agent]));
+  const stepRunMap = new Map((stepRuns ?? []).map((stepRun) => [stepRun.step_id, stepRun]));
+
+  const stepModels = new Map<string, WorkflowCollaborationStepModel>();
+  const departmentToStepId = new Map<string, string>();
+
+  for (const step of steps) {
+    const department = step.department ? departmentMap.get(step.department) : undefined;
+    const stepModel = createStepModel(
+      step,
+      department,
+      stepRunMap.get(step.id),
+      stepStatuses?.[step.id],
+      agentMap,
+    );
+    stepModels.set(step.id, stepModel);
+    if (step.department) {
+      departmentToStepId.set(step.department, step.id);
+    }
+  }
+
+  applyEventsToSteps(stepModels, departmentToStepId, events);
+
+  const normalizedSteps = steps.map((step) => {
+    const stepModel = stepModels.get(step.id);
+    if (!stepModel) {
+      throw new Error(`Missing collaboration step model for ${step.id}`);
+    }
+
+    stepModel.status = stepStatuses?.[step.id] ?? stepModel.status;
+    const normalizedStatus = toCollaborationStatus(stepModel.status);
+    if (normalizedStatus === "failed") {
+      for (const role of stepModel.roles) {
+        if (role.status === "running") {
+          role.status = "failed";
+          role.isStreaming = false;
+        }
+      }
+    }
+
+    return stepModel;
+  });
+
+  const edges = steps.flatMap((step) =>
+    step.depends_on
+      .filter((dependency) => dependency !== "__start__" && dependency !== "__end__")
+      .map((dependency) => ({
+        source: dependency,
+        target: step.id,
+      })),
+  );
+
+  return {
+    steps: normalizedSteps,
+    edges,
+  };
+}

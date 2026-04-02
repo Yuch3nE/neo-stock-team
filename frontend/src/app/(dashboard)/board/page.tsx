@@ -17,7 +17,7 @@ import { useWorkflows } from "@/hooks/use-workflows";
 import { BoardRecentRuns } from "@/components/board/board-recent-runs";
 import { BoardSummaryCards } from "@/components/board/board-summary-cards";
 import { RunProgressBanner } from "@/components/board/run-progress-banner";
-import { RunSplitView } from "@/components/runs/run-split-view";
+import { WorkflowCollaborationWorkbench } from "@/components/board/workflow-collaboration-workbench";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -98,12 +98,6 @@ export default function BoardPage() {
     [selectedWorkflow],
   );
 
-  const selectedDepartments = useMemo(
-    () =>
-      (departments ?? []).filter((department) => selectedDepartmentIds.includes(department.id)),
-    [departments, selectedDepartmentIds],
-  );
-
   const mergedStepStatuses = useMemo(() => {
     const statusMap = Object.fromEntries(
       (selectedWorkflow?.steps ?? []).map((step) => [step.id, "pending"]),
@@ -150,7 +144,7 @@ export default function BoardPage() {
 
   const workflowDescription =
     selectedWorkflow?.description?.trim() ||
-    "围绕当前选中的 Workflow 发起一次运行，并在下方实时观察 DAG 与协作输出。";
+    "围绕当前选中的 Workflow 发起一次运行，并在下方实时观察协作舞台与角色输出。";
 
   const isRunExecuting =
     runDetail?.status === "pending" || runDetail?.status === "running";
@@ -191,7 +185,7 @@ export default function BoardPage() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight">看板</h1>
             <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-              选择 Workflow，直接从这里发起运行，实时查看阶段进度、DAG 状态和协作输出。
+              选择 Workflow，直接从这里发起运行，实时查看阶段进度、协作舞台和角色输出。
             </p>
           </div>
           {selectedWorkflow && (
@@ -381,19 +375,19 @@ export default function BoardPage() {
               <GitFork className="h-4 w-4" />
               <CardTitle className="text-base">实时协作工作台</CardTitle>
             </div>
-            <CardDescription>左侧查看 DAG 状态，右侧查看 Department 输出流。</CardDescription>
+            <CardDescription>左侧查看 Workflow 协作舞台，右侧查看按角色分段的输出流。</CardDescription>
           </CardHeader>
-          <CardContent className="px-0 pb-0 pt-4">
+          <CardContent className="pt-4">
             {selectedWorkflow ? (
-              <div className="px-4 pb-4">
-                <RunSplitView
+              <WorkflowCollaborationWorkbench
                   steps={selectedWorkflow.steps}
-                  departments={selectedDepartments}
-                  heightClassName="h-[760px] min-h-[760px]"
+                  departments={departments ?? []}
+                  agents={agents ?? []}
+                  stepStatuses={mergedStepStatuses}
+                  stepRuns={runSteps}
                 />
-              </div>
             ) : (
-              <div className="px-4 pb-4">
+              <div className="pb-4">
                 <div className="flex h-[360px] items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/20 text-sm text-muted-foreground">
                   等待加载 Workflow...
                 </div>
