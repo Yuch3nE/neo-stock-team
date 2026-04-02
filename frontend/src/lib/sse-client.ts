@@ -11,6 +11,7 @@ export type SSEErrorCallback = (err: unknown) => void;
 
 interface SSEOptions {
   lastSeq?: number;
+  getLastSeq?: () => number;
   onEvent: SSEEventCallback;
   onClose?: SSECloseCallback;
   onError?: SSEErrorCallback;
@@ -32,8 +33,10 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
       })()
     : new AbortController();
 
-  const lastSeq = options.lastSeq ?? 0;
-  const url = `${SSE_BASE_URL}/api/workflows/runs/${workflowRunId}/stream?last_seq=${lastSeq}`;
+  const buildUrl = () => {
+    const lastSeq = Math.max(options.getLastSeq?.() ?? options.lastSeq ?? 0, 0);
+    return `${SSE_BASE_URL}/api/workflows/runs/${workflowRunId}/stream?last_seq=${lastSeq}`;
+  };
 
   const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {};
@@ -41,11 +44,14 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  fetchEventSource(url, {
+  fetchEventSource(buildUrl(), {
     method: "GET",
     headers,
     // SSE 直连后端时不发送 cookie，使用 Bearer token 认证
     signal: controller.signal,
+    // 保持后台连接，避免 visibilitychange 触发的无意义重连。
+    openWhenHidden: true,
+    fetch: (_input, init) => window.fetch(buildUrl(), init),
     onmessage(msg) {
       if (!msg.event || !msg.data) return;
       const seq = msg.id ? parseInt(msg.id, 10) : 0;

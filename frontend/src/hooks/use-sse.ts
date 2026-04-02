@@ -53,6 +53,7 @@ export function useSSE({ runId, enabled = true, onComplete }: UseSSEOptions) {
 
     const controller = connectSSE(runId, {
       lastSeq: lastSeqRef.current,
+      getLastSeq: () => lastSeqRef.current,
       onEvent: handleEvent,
       onClose() {
         // SSE 正常关闭

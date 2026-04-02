@@ -30,7 +30,7 @@ export function WorkflowCollaborationWorkbench({
   stepRuns,
 }: WorkflowCollaborationWorkbenchProps) {
   const events = useRunStore((state) => state.events);
-  const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  const [pinnedStepId, setPinnedStepId] = useState<string | null>(null);
 
   const model = useMemo(
     () =>
@@ -45,15 +45,20 @@ export function WorkflowCollaborationWorkbench({
     [agents, departments, events, stepRuns, stepStatuses, steps],
   );
 
-  useEffect(() => {
-    if (selectedStepId && model.steps.some((step) => step.stepId === selectedStepId)) {
-      return;
-    }
+  const runningStepId = useMemo(
+    () => model.steps.find((step) => step.status === "running")?.stepId ?? null,
+    [model.steps],
+  );
 
-    const runningStep =
-      model.steps.find((step) => step.status === "running") ?? model.steps[0] ?? null;
-    setSelectedStepId(runningStep?.stepId ?? null);
-  }, [model.steps, selectedStepId]);
+  useEffect(() => {
+    if (pinnedStepId && !model.steps.some((step) => step.stepId === pinnedStepId)) {
+      setPinnedStepId(null);
+    }
+  }, [model.steps, pinnedStepId]);
+
+  const handleSelectStep = (stepId: string) => {
+    setPinnedStepId((previous) => (previous === stepId ? null : stepId));
+  };
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(420px,0.8fr)]">
@@ -70,8 +75,8 @@ export function WorkflowCollaborationWorkbench({
         <CardContent className="pt-4">
           <WorkflowCollaborationGraph
             model={model}
-            selectedStepId={selectedStepId}
-            onSelectStep={setSelectedStepId}
+            selectedStepId={pinnedStepId ?? runningStepId ?? null}
+            onSelectStep={handleSelectStep}
             height={820}
           />
         </CardContent>
@@ -91,8 +96,8 @@ export function WorkflowCollaborationWorkbench({
           <div className="h-[820px]">
             <WorkflowCollaborationStream
               steps={model.steps}
-              selectedStepId={selectedStepId}
-              onSelectStep={setSelectedStepId}
+              selectedStepId={pinnedStepId}
+              onSelectStep={handleSelectStep}
             />
           </div>
         </CardContent>

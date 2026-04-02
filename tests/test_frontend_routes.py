@@ -34,3 +34,12 @@ def test_board_page_exists_and_uses_collaboration_workbench() -> None:
     assert "RunSplitView" not in source
     assert "BoardSummaryCards" not in source
     assert "BoardRecentRuns" not in source
+
+
+def test_board_workbench_defaults_stream_to_all_steps_until_user_selects() -> None:
+    workbench = Path("frontend/src/components/board/workflow-collaboration-workbench.tsx")
+    source = workbench.read_text(encoding="utf-8")
+
+    assert "const [pinnedStepId, setPinnedStepId]" in source
+    assert "selectedStepId={pinnedStepId ?? runningStepId ?? null}" in source
+    assert "selectedStepId={pinnedStepId}" in source

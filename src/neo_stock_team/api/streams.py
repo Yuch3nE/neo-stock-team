@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +35,7 @@ def _format_sse(seq: int, event_type: str, data: dict) -> str:
 async def stream_run(
     workflow_run_id: str,
     last_seq: int = Query(default=0, ge=0, description="客户端已收到的最大 seq，用于断线重连"),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> StreamingResponse:
@@ -45,7 +46,7 @@ async def stream_run(
     2. 从 DB 回放 seq > last_seq 的历史事件
     3. drain 缓冲区 + 持续消费实时事件
 
-    每条 SSE 携带 id: <seq>，客户端重连时传入 last_seq 实现无丢失续传。
+    每条 SSE 携带 id: <seq>，客户端重连时传入 last_seq 或 Last-Event-ID 实现无丢失续传。
     高频流式事件（seq 为负数）断线重连后不重放（设计预期）。
 
     NOTE: session 通过 Depends(get_session) 注入，其生命周期伴随整个 StreamingResponse，
@@ -60,11 +61,14 @@ async def stream_run(
 
     # 步骤 1：注册队列，必须在回放历史之前完成，保证回放期间新事件不丢失
     queue = event_bus.register(workflow_run_id)
+    resume_seq = last_seq
+    if last_event_id and last_event_id.isdigit():
+        resume_seq = max(resume_seq, int(last_event_id))
 
     async def _event_generator():
         try:
             # 步骤 2：回放历史（seq > last_seq 的持久化事件）
-            history = await list_events_after_seq(session, workflow_run_id, last_seq)
+            history = await list_events_after_seq(session, workflow_run_id, resume_seq)
             for evt in history:
                 payload = evt.payload_json or {}
                 yield _format_sse(evt.id, evt.event_type, payload)

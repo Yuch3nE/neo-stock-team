@@ -111,6 +111,49 @@ async def test_sse_stream_last_seq_filters_history(
 
 
 @pytest.mark.asyncio
+async def test_sse_stream_last_event_id_header_filters_history(
+    client: AsyncClient,
+    run_record,
+    db_session: AsyncSession,
+):
+    """Last-Event-ID header 断线续传时，应与 last_seq 一样只回放后续事件。"""
+    workflow_run_id, headers = run_record
+
+    evt1 = await insert_observability_event(
+        db_session,
+        workflow_run_id=workflow_run_id,
+        event_type="workflow.started",
+        level="info",
+        payload_json={},
+    )
+    evt2 = await insert_observability_event(
+        db_session,
+        workflow_run_id=workflow_run_id,
+        event_type="department.start",
+        level="info",
+        payload_json={},
+    )
+
+    request_headers = {
+        **headers,
+        "Last-Event-ID": str(evt1.id),
+    }
+
+    body_chunks = []
+    async with client.stream(
+        "GET",
+        f"/api/workflows/runs/{workflow_run_id}/stream?last_seq=0",
+        headers=request_headers,
+    ) as resp:
+        async for chunk in resp.aiter_text():
+            body_chunks.append(chunk)
+
+    body = "".join(body_chunks)
+    assert f"id: {evt1.id}" not in body
+    assert f"id: {evt2.id}" in body
+
+
+@pytest.mark.asyncio
 async def test_sse_stream_run_not_found(client: AsyncClient, auth_headers: dict[str, str]):
     """对不存在的 workflow_run_id 发起 SSE 应返回 404。"""
     resp = await client.get(
