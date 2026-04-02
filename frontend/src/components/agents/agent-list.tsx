@@ -62,7 +62,7 @@ export function AgentList() {
 
   return (
     <>
-      <Table>
+      <div className="rounded-md border bg-card text-card-foreground shadow-sm"><Table>
       <TableHeader>
         <TableRow>
           <TableHead>名称</TableHead>
@@ -98,7 +98,7 @@ export function AgentList() {
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </Table></div>
 
     <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
       <AlertDialogContent>

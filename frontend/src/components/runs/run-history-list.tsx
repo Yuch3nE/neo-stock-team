@@ -33,7 +33,7 @@ export function RunHistoryList() {
   }
 
   return (
-    <Table>
+    <div className="rounded-md border bg-card text-card-foreground shadow-sm"><Table>
       <TableHeader>
         <TableRow>
           <TableHead>运行 ID</TableHead>
@@ -66,6 +66,6 @@ export function RunHistoryList() {
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </Table></div>
   );
 }
