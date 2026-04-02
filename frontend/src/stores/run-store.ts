@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import type { SSEEvent, WorkflowRunResponse } from "@/types/api";
 
+interface DepartmentInfo {
+  id: string;
+  name: string;
+}
+
 interface RunStreamState {
   activeRunId: string | null;
   runStatus: WorkflowRunResponse["status"] | null;
@@ -11,6 +16,8 @@ interface RunStreamState {
   streamingActive: Record<string, boolean>;
   /** step_id -> status */
   stepStatuses: Record<string, string>;
+  /** SSE 事件中发现的 department 信息 */
+  discoveredDepartments: DepartmentInfo[];
   /** 事件计数器（用于给无 seq 的事件编号） */
   _eventCounter: number;
 
@@ -20,6 +27,8 @@ interface RunStreamState {
   clearRun: () => void;
 }
 
+export type { DepartmentInfo };
+
 export const useRunStore = create<RunStreamState>((set) => ({
   activeRunId: null,
   runStatus: null,
@@ -27,6 +36,7 @@ export const useRunStore = create<RunStreamState>((set) => ({
   streamingDeltas: {},
   streamingActive: {},
   stepStatuses: {},
+  discoveredDepartments: [],
   _eventCounter: 0,
 
   startRun: (runId) =>
@@ -37,6 +47,7 @@ export const useRunStore = create<RunStreamState>((set) => ({
       streamingDeltas: {},
       streamingActive: {},
       stepStatuses: {},
+      discoveredDepartments: [],
       _eventCounter: 0,
     }),
 
@@ -45,6 +56,7 @@ export const useRunStore = create<RunStreamState>((set) => ({
       const newDeltas = { ...state.streamingDeltas };
       const newStepStatuses = { ...state.stepStatuses };
       const newStreamingActive = { ...state.streamingActive };
+      let discoveredDepartments = state.discoveredDepartments;
       const counter = state._eventCounter + 1;
 
       // 给事件分配显示序号
@@ -71,6 +83,12 @@ export const useRunStore = create<RunStreamState>((set) => ({
       if (event_type === "department.start") {
         const stepId = data.step_id as string;
         if (stepId) newStepStatuses[stepId] = "running";
+        // 从事件中发现 department 信息
+        const deptId = data.department_id as string;
+        const deptName = (data.department_name as string) || deptId;
+        if (deptId && !discoveredDepartments.some((d) => d.id === deptId)) {
+          discoveredDepartments = [...discoveredDepartments, { id: deptId, name: deptName }];
+        }
       }
       if (event_type === "department.completed") {
         const stepId = data.step_id as string;
@@ -84,6 +102,7 @@ export const useRunStore = create<RunStreamState>((set) => ({
         streamingDeltas: newDeltas,
         streamingActive: newStreamingActive,
         stepStatuses: newStepStatuses,
+        discoveredDepartments,
         _eventCounter: counter,
       };
     }),
@@ -98,6 +117,7 @@ export const useRunStore = create<RunStreamState>((set) => ({
       streamingDeltas: {},
       streamingActive: {},
       stepStatuses: {},
+      discoveredDepartments: [],
       _eventCounter: 0,
     }),
 }));

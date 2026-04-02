@@ -12,6 +12,14 @@ interface RunSplitViewProps {
 
 export function RunSplitView({ steps, departments }: RunSplitViewProps) {
   const stepStatuses = useRunStore((s) => s.stepStatuses);
+  const discoveredDepartments = useRunStore((s) => s.discoveredDepartments);
+
+  // 合并 prop 传入的 departments 和 SSE 事件中发现的 departments（去重）
+  const allDeptIds = new Set(departments.map((d) => d.id));
+  const mergedDepartments = [
+    ...departments,
+    ...discoveredDepartments.filter((d) => !allDeptIds.has(d.id)),
+  ];
 
   return (
     <div className="flex h-[520px] gap-4">
@@ -26,10 +34,10 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
       {/* 右：各 Department streaming */}
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto">
         <h3 className="text-sm font-medium">输出流</h3>
-        {departments.length === 0 ? (
+        {mergedDepartments.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-lg border text-sm text-muted-foreground">运行后显示各 Department 输出</div>
         ) : (
-          departments.map((dept) => {
+          mergedDepartments.map((dept) => {
             const step = steps.find((s) => s.department === dept.id);
             return (
               <div key={dept.id} className="min-h-[200px]">
