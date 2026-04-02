@@ -249,16 +249,22 @@ export interface APIError {
 
 // ---------------------- LLM Config ----------------------
 
+export interface ReasoningConfig {
+  enabled: boolean;
+  effort?: "low" | "medium" | "high";        // OpenAI / LiteLLM
+  budget_tokens?: number;                     // Anthropic / Gemini
+}
+
 export interface LLMConfigCreate {
   name: string;
   provider: string;
   model: string;
   base_url?: string | null;
   api_key?: string | null;
-  api_key_env?: string | null;
   temperature?: number;
   max_tokens?: number;
-  extra_params?: Record<string, unknown> | null;
+  extra_params?: Record<string, unknown> | null;  // 对应 extra_body，透传给 LLM 请求
+  reasoning?: ReasoningConfig | null;
   is_active?: boolean;
 }
 
@@ -268,10 +274,10 @@ export interface LLMConfigUpdate {
   model?: string;
   base_url?: string | null;
   api_key?: string | null;
-  api_key_env?: string | null;
   temperature?: number;
   max_tokens?: number;
   extra_params?: Record<string, unknown> | null;
+  reasoning?: ReasoningConfig | null;
   is_active?: boolean;
 }
 
@@ -282,10 +288,10 @@ export interface LLMConfigResponse {
   model: string;
   base_url: string | null;
   api_key_masked: string | null;
-  api_key_env: string | null;
   temperature: number;
   max_tokens: number;
   extra_params: Record<string, unknown> | null;
+  reasoning: ReasoningConfig | null;
   is_active: boolean;
   owner_id: string;
   created_at: string;

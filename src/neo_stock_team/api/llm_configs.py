@@ -40,6 +40,7 @@ def _to_response(config) -> LLMConfigResponse:
         temperature=config.temperature,
         max_tokens=config.max_tokens,
         extra_params=config.extra_params,
+        reasoning=config.reasoning,
         is_active=config.is_active,
         owner_id=config.owner_id,
         created_at=config.created_at,

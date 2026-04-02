@@ -302,6 +302,7 @@ def create_chat_model_from_llm_config(
     temperature: float = 0.3,
     max_tokens: int = 4096,
     extra_params: dict | None = None,
+    reasoning: dict | None = None,
 ) -> BaseChatModel:
     """从 LLMConfig 字段直接创建 ChatModel（不依赖 ModelConfig schema）。"""
     mc = ModelConfig(
@@ -311,6 +312,9 @@ def create_chat_model_from_llm_config(
         max_tokens=max_tokens,
         base_url=base_url,
         api_key_env=api_key_env,
+        # extra_params 对应 extra_body，透传给 LLM 请求体
+        extra_body=extra_params or {},
+        reasoning=reasoning,
     )
 
     # 如果有明文 api_key，临时注入环境变量让 _resolve_api_key 取到
@@ -415,6 +419,7 @@ async def resolve_model_config(
             temperature=config.temperature,
             max_tokens=config.max_tokens,
             extra_params=config.extra_params,
+            reasoning=config.reasoning,
         )
 
     # 内联模式（向后兼容）

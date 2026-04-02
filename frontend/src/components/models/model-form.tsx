@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import type { LLMConfigCreate, LLMConfigResponse } from "@/types/api";
+import type { LLMConfigCreate, LLMConfigResponse, ReasoningConfig } from "@/types/api";
 
 interface ModelFormProps {
   initial?: Partial<LLMConfigResponse>;
@@ -16,6 +16,7 @@ interface ModelFormProps {
 }
 
 const PROVIDERS = ["openai", "anthropic", "deepseek", "dashscope", "gemini", "litellm", "openai_compatible"];
+const EFFORT_OPTIONS = ["low", "medium", "high"] as const;
 
 export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }: ModelFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
@@ -23,13 +24,21 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
   const [model, setModel] = useState(initial?.model ?? "gpt-4o");
   const [baseUrl, setBaseUrl] = useState(initial?.base_url ?? "");
   const [apiKey, setApiKey] = useState("");
-  const [apiKeyEnv, setApiKeyEnv] = useState(initial?.api_key_env ?? "");
   const [temperature, setTemperature] = useState(initial?.temperature?.toString() ?? "0.3");
   const [maxTokens, setMaxTokens] = useState(initial?.max_tokens?.toString() ?? "4096");
   const [extraParamsStr, setExtraParamsStr] = useState(
     initial?.extra_params ? JSON.stringify(initial.extra_params, null, 2) : ""
   );
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
+
+  // Reasoning 配置
+  const [reasoningEnabled, setReasoningEnabled] = useState(initial?.reasoning?.enabled ?? false);
+  const [reasoningEffort, setReasoningEffort] = useState<"low" | "medium" | "high">(
+    initial?.reasoning?.effort ?? "medium"
+  );
+  const [reasoningBudget, setReasoningBudget] = useState(
+    initial?.reasoning?.budget_tokens?.toString() ?? "8000"
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,6 +53,14 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
       }
     }
 
+    const reasoning: ReasoningConfig | null = reasoningEnabled
+      ? {
+          enabled: true,
+          effort: reasoningEffort,
+          budget_tokens: parseInt(reasoningBudget, 10) || 8000,
+        }
+      : null;
+
     const payload: LLMConfigCreate = {
       name,
       provider,
@@ -54,10 +71,9 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
     };
 
     if (baseUrl.trim()) payload.base_url = baseUrl.trim();
-    // 只有非空时才更新 API Key
     if (apiKey.trim()) payload.api_key = apiKey.trim();
-    if (apiKeyEnv.trim()) payload.api_key_env = apiKeyEnv.trim();
     if (extraParams) payload.extra_params = extraParams;
+    if (reasoning) payload.reasoning = reasoning;
 
     await onSubmit(payload);
   };
@@ -107,21 +123,16 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
             <Label htmlFor="baseUrl">Base URL</Label>
             <Input id="baseUrl" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="（非必填）通常配合 openai_compatible 使用，例如 https://api.deepseek.com/v1" />
           </div>
-          
-          <div className="space-y-2">
-            <Label htmlFor="apiKey">API Key（明文会被加密存储）</Label>
-            <Input 
-              id="apiKey" 
-              type="password" 
-              value={apiKey} 
-              onChange={(e) => setApiKey(e.target.value)} 
-              placeholder={initial?.api_key_masked ? `已有配置：${initial.api_key_masked}。填写将覆盖原值` : "sk-..."} 
-            />
-          </div>
 
           <div className="space-y-2">
-            <Label htmlFor="apiKeyEnv">API Key 环境变量名</Label>
-            <Input id="apiKeyEnv" value={apiKeyEnv} onChange={(e) => setApiKeyEnv(e.target.value)} placeholder="（非必填）API Key未提供时自动回退。例如 OPENAI_API_KEY" />
+            <Label htmlFor="apiKey">API Key（加密存储）</Label>
+            <Input
+              id="apiKey"
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={initial?.api_key_masked ? `已有配置：${initial.api_key_masked}。填写将覆盖原值` : "sk-..."}
+            />
           </div>
         </CardContent>
       </Card>
@@ -142,28 +153,77 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
               <Input id="maxTokens" type="number" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} />
             </div>
           </div>
-          
+
           <div className="space-y-2">
-            <Label htmlFor="extraParams">额外参数 (JSON)</Label>
-            <Textarea 
-              id="extraParams" 
-              className="font-mono text-sm leading-normal h-24" 
-              value={extraParamsStr} 
-              onChange={(e) => setExtraParamsStr(e.target.value)} 
+            <Label htmlFor="extraParams">
+              额外参数 / extra_body（JSON）
+              <span className="ml-2 text-xs text-muted-foreground">透传给 LLM API 请求体，如 <code>{"{ \"stream_options\": { \"include_usage\": true } }"}</code></span>
+            </Label>
+            <Textarea
+              id="extraParams"
+              className="font-mono text-sm leading-normal h-24"
+              value={extraParamsStr}
+              onChange={(e) => setExtraParamsStr(e.target.value)}
               placeholder='{"stream_options": {"include_usage": true}}'
             />
           </div>
-          
+
           <div className="flex items-center gap-2 pt-2">
-            <input 
-              type="checkbox" 
-              id="isActive" 
+            <input
+              type="checkbox"
+              id="isActive"
               className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-              checked={isActive} 
-              onChange={(e) => setIsActive(e.target.checked)} 
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
             />
             <Label htmlFor="isActive" className="cursor-pointer font-normal">启用此模型配置</Label>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Reasoning 配置</CardTitle>
+          <CardDescription>为支持推理的模型（如 o1/o3、claude-3.7、gemini-2.5）启用思考链。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="reasoningEnabled"
+              className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+              checked={reasoningEnabled}
+              onChange={(e) => setReasoningEnabled(e.target.checked)}
+            />
+            <Label htmlFor="reasoningEnabled" className="cursor-pointer font-normal">启用 Reasoning</Label>
+          </div>
+
+          {reasoningEnabled && (
+            <div className="grid grid-cols-2 gap-4 pt-2">
+              <div className="space-y-2">
+                <Label>Effort（OpenAI / LiteLLM）</Label>
+                <select
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+                  value={reasoningEffort}
+                  onChange={(e) => setReasoningEffort(e.target.value as "low" | "medium" | "high")}
+                >
+                  {EFFORT_OPTIONS.map((o) => (
+                    <option key={o} value={o}>{o}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="reasoningBudget">Budget Tokens（Anthropic / Gemini）</Label>
+                <Input
+                  id="reasoningBudget"
+                  type="number"
+                  value={reasoningBudget}
+                  onChange={(e) => setReasoningBudget(e.target.value)}
+                  placeholder="8000"
+                />
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

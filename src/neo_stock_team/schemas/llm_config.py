@@ -18,6 +18,7 @@ class LLMConfigCreate(BaseModel):
     temperature: float = 0.3
     max_tokens: int = 4096
     extra_params: dict[str, Any] | None = None
+    reasoning: dict[str, Any] | None = None
     is_active: bool = True
 
 
@@ -31,6 +32,7 @@ class LLMConfigUpdate(BaseModel):
     temperature: float | None = None
     max_tokens: int | None = None
     extra_params: dict[str, Any] | None = None
+    reasoning: dict[str, Any] | None = None
     is_active: bool | None = None
 
 
@@ -45,6 +47,7 @@ class LLMConfigResponse(TimezoneResponseModel):
     temperature: float
     max_tokens: int
     extra_params: dict[str, Any] | None = None
+    reasoning: dict[str, Any] | None = None
     is_active: bool
     owner_id: str
     created_at: datetime
