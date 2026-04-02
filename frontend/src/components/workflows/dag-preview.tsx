@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useTheme } from "next-themes";
 import dagre from "@dagrejs/dagre";
-import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, MarkerType, type Node, type Edge } from "@xyflow/react";
+import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, MarkerType, addEdge, Connection, type Node, type Edge } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { StepConfig } from "@/types/api";
 import { useDepartments } from "@/hooks/use-departments";
@@ -13,6 +13,7 @@ interface DagPreviewProps {
   steps: StepConfig[];
   stepStatuses?: Record<string, string>;
   onNodeClick?: (stepId: string) => void;
+  onEdgeCreate?: (source: string, target: string) => void;
   selectedStepId?: string | null;
   height?: number | string;
 }
@@ -231,7 +232,7 @@ function buildGraph(
   return { nodes: layoutedNodes, edges };
 }
 
-export function DagPreview({ steps, stepStatuses, onNodeClick, selectedStepId, height = "100%" }: DagPreviewProps) {
+export function DagPreview({ steps, stepStatuses, onNodeClick, onEdgeCreate, selectedStepId, height = "100%" }: DagPreviewProps) {
   const { resolvedTheme } = useTheme();
   const { data: departments } = useDepartments();
   const { data: agents } = useAgents();
@@ -267,6 +268,11 @@ export function DagPreview({ steps, stepStatuses, onNodeClick, selectedStepId, h
     }
   }, [onNodeClick]);
 
+  const handleConnect = useCallback((params: Connection) => {
+    if (!onEdgeCreate || !params.source || !params.target) return;
+    onEdgeCreate(params.source, params.target);
+  }, [onEdgeCreate]);
+
   if (!steps.length) {
     return <div className="flex h-48 items-center justify-center rounded-lg border text-sm text-muted-foreground">添加 Step 后显示 DAG 预览</div>;
   }
@@ -279,11 +285,12 @@ export function DagPreview({ steps, stepStatuses, onNodeClick, selectedStepId, h
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onConnect={handleConnect}
         onNodeClick={onNodeClick ? handleNodeClick : undefined}
         fitView
         fitViewOptions={{ padding: 0.2 }}
         nodesDraggable={false}
-        nodesConnectable={false}
+        nodesConnectable={!!onEdgeCreate}
         elementsSelectable={!!onNodeClick}
         zoomOnDoubleClick={false}
         proOptions={{ hideAttribution: true }}

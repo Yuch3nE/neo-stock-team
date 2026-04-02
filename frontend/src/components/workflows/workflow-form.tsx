@@ -6,10 +6,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { StepEditorPanel } from "./step-editor-panel"; // we will create this
 import { DagPreview } from "./dag-preview";
-import { Plus } from "lucide-react";
+import { Plus, Settings2 } from "lucide-react";
 import type { StepConfig, WorkflowCreate, WorkflowResponse } from "@/types/api";
+import { useDepartments } from "@/hooks/use-departments";
 
 interface WorkflowFormProps {
   initial?: Partial<WorkflowResponse>;
@@ -26,6 +33,8 @@ function createNewStep(): StepConfig {
 }
 
 export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存" }: WorkflowFormProps) {
+  const { data: departments } = useDepartments();
+
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
 
@@ -66,6 +75,18 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
     setSelectedStepId(newStep.id);
   }
 
+  function handlePresetAddStep(deptId: string, deptName: string) {
+    // 根据部门自动生成一个模板名称
+    const count = steps.filter(s => s.department === deptId).length + 1;
+    const newStep = {
+      ...createNewStep(),
+      name: `${deptName}环节 ${count}`,
+      department: deptId,
+    };
+    setSteps([...steps, newStep]);
+    setSelectedStepId(newStep.id);
+  }
+
   function handleUpdateStep(idx: number, patch: Partial<StepConfig>) {
     const newSteps = [...steps];
     newSteps[idx] = { ...newSteps[idx], ...patch };
@@ -83,6 +104,35 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
     if (selectedStepId === stepId) {
       setSelectedStepId(null);
     }
+  }
+
+  function handleEdgeCreate(source: string, target: string) {
+    if (target === "__start__" || source === "__end__") return;
+    if (source === target) return;
+
+    setSteps((prev) => {
+      return prev.map((s) => {
+        // source -> target means target depends on source
+        if (s.id === target) {
+          if (!s.depends_on.includes(source)) {
+            return { ...s, depends_on: [...s.depends_on, source] };
+          }
+        }
+        // if target is __end__, the source should have __end__ in its depends_on
+        if (target === "__end__" && s.id === source) {
+          if (!s.depends_on.includes("__end__")) {
+            return { ...s, depends_on: [...s.depends_on, "__end__"] };
+          }
+        }
+        // __start__ -> target means target depends on __start__
+        if (source === "__start__" && s.id === target) {
+          if (!s.depends_on.includes("__start__")) {
+            return { ...s, depends_on: [...s.depends_on, "__start__"] };
+          }
+        }
+        return s;
+      });
+    });
   }
 
   const selectedStepIdx = steps.findIndex((s) => s.id === selectedStepId);
@@ -117,16 +167,43 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <CardTitle className="text-base">编排预览 (DAG)</CardTitle>
-            <Button type="button" size="sm" onClick={handleAddStep}>
-              <Plus className="h-4 w-4 mr-1" />
-              添加 Step
-            </Button>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground mr-2 hidden sm:inline-block">
+                ✨ Tip: 可在画布中长按小圆点拖拽连线
+              </span>
+              <DropdownMenu>
+                <DropdownMenuTrigger className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-secondary text-secondary-foreground hover:bg-secondary/80 h-8 px-3">
+                  <Settings2 className="h-4 w-4 mr-1" />
+                  根据部门预设
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-[180px]">
+                  {departments?.length ? (
+                    departments.map((dept) => (
+                      <DropdownMenuItem
+                        key={dept.id}
+                        onClick={() => handlePresetAddStep(dept.id, dept.name)}
+                        disabled={steps.some(s => s.department === dept.id)}
+                      >
+                        {dept.name}
+                      </DropdownMenuItem>
+                    ))
+                  ) : (
+                    <DropdownMenuItem disabled>加载中或无部门…</DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button type="button" size="sm" onClick={handleAddStep}>
+                <Plus className="h-4 w-4 mr-1" />
+                空节点
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <div className="h-[500px] rounded-md border bg-slate-50/50 dark:bg-slate-900/50 overflow-hidden">
               <DagPreview 
                  steps={steps} 
                  onNodeClick={(id) => setSelectedStepId(id === selectedStepId ? null : id)} 
+                 onEdgeCreate={handleEdgeCreate}
                  selectedStepId={selectedStepId} />
             </div>
           </CardContent>
