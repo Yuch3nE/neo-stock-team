@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo } from "react";
 import dagre from "@dagrejs/dagre";
-import { ReactFlow, Background, Controls, useNodesState, useEdgesState, type Node, type Edge } from "@xyflow/react";
+import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, type Node, type Edge } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { StepConfig } from "@/types/api";
 import { useDepartments } from "@/hooks/use-departments";
@@ -56,6 +56,8 @@ function buildGraph(
       id: step.id,
       type: "default",
       position: { x: 0, y: 0 },
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
       data: {
         label: (
           <div className="flex flex-col flex-1 h-full w-full bg-white dark:bg-slate-900 rounded-[12px] text-slate-800 dark:text-slate-100 overflow-hidden relative shadow-sm transition-all">
@@ -137,19 +139,21 @@ function buildGraph(
   // 添加 Start / End 节点
   const startNodeId = "__start__";
   const endNodeId = "__end__";
-  const terminalNodeStyle = (label: string, color: string): Node => ({
-    id: label === "开始" ? startNodeId : endNodeId,
+
+  const startNode: Node = {
+    id: startNodeId,
     type: "default",
     position: { x: 0, y: 0 },
+    sourcePosition: Position.Right,
     data: {
       label: (
         <div className="flex items-center justify-center h-full w-full text-white text-sm font-bold tracking-widest">
-          {label}
+          开始
         </div>
       ),
     },
     style: {
-      background: color,
+      background: "#0ea5e9",
       color: "white",
       border: "none",
       borderRadius: "999px",
@@ -162,10 +166,34 @@ function buildGraph(
       boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
       cursor: "default",
     },
-  });
-
-  const startNode = terminalNodeStyle("开始", "#0ea5e9");
-  const endNode = terminalNodeStyle("结束", "#8b5cf6");
+  };
+  const endNode: Node = {
+    id: endNodeId,
+    type: "default",
+    position: { x: 0, y: 0 },
+    targetPosition: Position.Left,
+    data: {
+      label: (
+        <div className="flex items-center justify-center h-full w-full text-white text-sm font-bold tracking-widest">
+          结束
+        </div>
+      ),
+    },
+    style: {
+      background: "#8b5cf6",
+      color: "white",
+      border: "none",
+      borderRadius: "999px",
+      width: 72,
+      height: 36,
+      padding: 0,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
+      cursor: "default",
+    },
+  };
   nodes.unshift(startNode);
   nodes.push(endNode);
 
