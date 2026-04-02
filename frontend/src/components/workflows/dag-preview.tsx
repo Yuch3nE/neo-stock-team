@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useTheme } from "next-themes";
 import dagre from "@dagrejs/dagre";
-import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, type Node, type Edge } from "@xyflow/react";
+import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, MarkerType, type Node, type Edge } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { StepConfig } from "@/types/api";
 import { useDepartments } from "@/hooks/use-departments";
@@ -119,20 +119,33 @@ function buildGraph(
   const edges: Edge[] = [];
   steps.forEach((step) => {
     step.depends_on.forEach((dep) => {
+      // 允许 __end__ 被选作依赖，但在视图上展示为 step.id -> __end__
+      const isEnd = dep === "__end__";
+      const source = isEnd ? step.id : dep;
+      const target = isEnd ? "__end__" : step.id;
+
+      const isRunning = stepStatuses?.[step.id] === "running";
       edges.push({
-        id: `${dep}->${step.id}`,
-        source: dep,
-        target: step.id,
-        animated: stepStatuses?.[step.id] === "running",
+        id: `${source}->${target}`,
+        source,
+        target,
+        type: "smoothstep",
+        animated: isRunning,
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 15,
+          height: 15,
+          color: isRunning ? "#3b82f6" : "#cbd5e1"
+        },
         style: {
-          stroke: stepStatuses?.[step.id] === "running" ? "#3b82f6" : "#cbd5e1",
-          strokeWidth: stepStatuses?.[step.id] === "running" ? 2.5 : 1.5,
+          stroke: isRunning ? "#3b82f6" : "#cbd5e1",
+          strokeWidth: isRunning ? 2.5 : 2,
         },
       });
     });
   });
 
-  // 找出入口节点（没有被任何步骤 depends_on 的节点中，自身 depends_on 为空的）
+  // 找出入口节点（无需自动连接 Start/End，但保留为了将来可能需要高亮提示）
   const allStepIds = new Set(steps.map((s) => s.id));
   const rootSteps = steps.filter((s) => s.depends_on.length === 0);
   const leafSteps = steps.filter((s) => !steps.some((o) => o.depends_on.includes(s.id)));
@@ -190,25 +203,8 @@ function buildGraph(
   nodes.unshift(startNode);
   nodes.push(endNode);
 
-  // Start → 根节点
-  rootSteps.forEach((s) => {
-    edges.push({
-      id: `${startNodeId}->${s.id}`,
-      source: startNodeId,
-      target: s.id,
-      style: { stroke: "#94a3b8", strokeWidth: 1.5 },
-    });
-  });
-
-  // 叶节点 → End
-  leafSteps.forEach((s) => {
-    edges.push({
-      id: `${s.id}->${endNodeId}`,
-      source: s.id,
-      target: endNodeId,
-      style: { stroke: "#94a3b8", strokeWidth: 1.5 },
-    });
-  });
+  // 注意：不再隐式自动连接 root 到 Start 或 leaf 到 End。
+  // 通过 depends_on 显式连接已在上方的 edges 收集逻辑中完成。
 
   // 布局计算（start/end 节点尺寸不同，单独设定）
   nodes.forEach((n) => {

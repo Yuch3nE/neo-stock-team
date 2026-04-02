@@ -28,15 +28,35 @@ function createNewStep(): StepConfig {
 export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存" }: WorkflowFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
-  const [steps, setSteps] = useState<StepConfig[]>(initial?.steps ?? []);
+
+  // 如果是从服务端加载的老步骤，我们为了视觉连贯性自动为根和叶子重新绑定 __start__ / __end__
+  // 这样保证了保存后的结构在读取时视觉不丢失，同时满足新添加步骤默认独立的诉求。
+  const [steps, setSteps] = useState<StepConfig[]>(() => {
+    if (!initial?.steps) return [];
+    return initial.steps.map((s) => {
+      const depends_on = [...s.depends_on];
+      const isRoot = s.depends_on.length === 0;
+      const isLeaf = !initial.steps!.some((o) => o.depends_on.includes(s.id));
+      if (isRoot && !depends_on.includes("__start__")) depends_on.push("__start__");
+      if (isLeaf && !depends_on.includes("__end__")) depends_on.push("__end__");
+      return { ...s, depends_on };
+    });
+  });
+  
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // 提交前清理特殊的保留依赖项 __start__ 和 __end__
+    const cleanSteps = steps.map((s) => ({
+      ...s,
+      depends_on: s.depends_on.filter((d) => d !== "__start__" && d !== "__end__"),
+    }));
+
     await onSubmit({
       name,
       description: description || undefined,
-      steps,
+      steps: cleanSteps,
     });
   }
 
