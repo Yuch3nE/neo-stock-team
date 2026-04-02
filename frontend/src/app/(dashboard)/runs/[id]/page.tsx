@@ -102,7 +102,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   }
 
   return (
-    <div className="max-w-5xl space-y-6 p-8">
+    <div className="w-full space-y-6 p-8">
       {/* 标题 */}
       <div className="flex items-center gap-3">
         <Link href="/runs">

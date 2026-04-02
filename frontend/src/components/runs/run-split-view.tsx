@@ -35,15 +35,15 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
     : mergedDepartments;
 
   return (
-    <div className="flex h-[600px] gap-4">
+    <div className="flex h-[calc(100vh-220px)] min-h-[600px] gap-4">
       {/* 左：DAG 状态 */}
-      <div className="flex w-[40%] flex-col rounded-lg border bg-card p-4 shadow-sm overflow-hidden">
+      <div className="flex w-[35%] min-w-[350px] flex-col rounded-lg border bg-card p-4 shadow-sm overflow-hidden">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-semibold">DAG 状态</h3>
           <span className="text-xs text-muted-foreground">点击节点查看对应输出</span>
         </div>
         <div className="flex-1 w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-lg overflow-hidden" style={{ minHeight: 0 }}>
-          <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} height={510} />
+          <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} height="100%" />
         </div>
       </div>
 
@@ -59,7 +59,7 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
             displayDepartments.map((dept) => {
               const step = steps.find((s) => s.department === dept.id);
               return (
-                <div key={dept.id} className="min-h-[250px] border border-border/60 rounded-md overflow-hidden bg-background">
+                <div key={dept.id} className="min-h-[250px] flex-1 border border-border/60 rounded-md overflow-hidden bg-background">
                   <StreamingPanel departmentId={dept.id} stepId={step?.id} title={dept.name} />
                 </div>
               );

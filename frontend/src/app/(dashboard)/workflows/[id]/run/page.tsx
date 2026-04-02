@@ -86,7 +86,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
   const isDone = runStatus && ["completed", "failed", "cancelled", "interrupted"].includes(runStatus);
 
   return (
-    <div className="max-w-5xl p-8">
+    <div className="w-full p-8">
       {/* 标题 */}
       <div className="mb-6 flex items-center gap-3">
         <Link href="/workflows">
