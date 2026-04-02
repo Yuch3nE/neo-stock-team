@@ -71,6 +71,15 @@ def test_workflow_collaboration_stream_collapses_role_sections_by_default() -> N
     assert 'collapsed ? "展开输出" : "收起输出"' in source
 
 
+def test_workflow_collaboration_stream_highlights_streaming_roles_and_shows_collapsed_preview() -> None:
+    stream = Path("frontend/src/components/board/workflow-collaboration-stream.tsx")
+    source = stream.read_text(encoding="utf-8")
+
+    assert "function getCollapsedPreview" in source
+    assert 'role.isStreaming && "border-primary/50 bg-primary/5 shadow-[0_0_0_1px_rgba(59,130,246,0.25)]"' in source
+    assert "{getCollapsedPreview(role)}" in source
+
+
 def test_use_sse_resets_last_seq_for_new_run_and_refreshes_terminal_queries() -> None:
     hook = Path("frontend/src/hooks/use-sse.ts")
     source = hook.read_text(encoding="utf-8")

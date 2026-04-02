@@ -98,12 +98,34 @@ function getEmptyStateLabel(status: string) {
   }
 }
 
+function getCollapsedPreview(role: CollaborationRoleModel) {
+  if (!role.content) {
+    return getEmptyStateLabel(role.status);
+  }
+
+  const normalized = role.content.replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return getEmptyStateLabel(role.status);
+  }
+
+  if (normalized.length <= 84) {
+    return normalized;
+  }
+
+  return `${normalized.slice(0, 84)}...`;
+}
+
 function StreamSection({ role }: { role: CollaborationRoleModel }) {
   const [collapsed, setCollapsed] = useState(true);
   const { icon: Icon, chip } = getRoleVisual(role);
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-background/80">
+    <section
+      className={cn(
+        "rounded-2xl border border-border/60 bg-background/80 transition-all",
+        role.isStreaming && "border-primary/50 bg-primary/5 shadow-[0_0_0_1px_rgba(59,130,246,0.25)]",
+      )}
+    >
       <button
         type="button"
         aria-expanded={!collapsed}
@@ -127,6 +149,11 @@ function StreamSection({ role }: { role: CollaborationRoleModel }) {
                 {collapsed ? "点击展开查看输出" : "点击收起输出"}
               </span>
             </div>
+            {collapsed && (
+              <div className="mt-1 truncate text-xs text-muted-foreground/90">
+                {getCollapsedPreview(role)}
+              </div>
+            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
