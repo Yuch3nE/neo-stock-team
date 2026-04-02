@@ -2,7 +2,8 @@ import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { useAuthStore } from "@/stores/auth-store";
 import type { SSEEvent } from "@/types/api";
 
-const BASE_URL = "";
+// SSE 直连后端，绕过 Next.js 代理（rewrites 会缓冲 SSE 流）
+const SSE_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type SSEEventCallback = (event: SSEEvent) => void;
 export type SSECloseCallback = () => void;
@@ -32,7 +33,7 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
     : new AbortController();
 
   const lastSeq = options.lastSeq ?? 0;
-  const url = `${BASE_URL}/api/workflows/runs/${workflowRunId}/stream?last_seq=${lastSeq}`;
+  const url = `${SSE_BASE_URL}/api/workflows/runs/${workflowRunId}/stream?last_seq=${lastSeq}`;
 
   const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {};
