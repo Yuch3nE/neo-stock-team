@@ -4,6 +4,7 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from neo_stock_team.config import get_settings
+from neo_stock_team.db.types import json_serializer
 
 settings = get_settings()
 
@@ -11,6 +12,7 @@ engine = create_async_engine(
     settings.database.url,
     echo=settings.app.debug,
     future=True,
+    json_serializer=json_serializer,
 )
 
 # SQLite：开启 WAL 模式和外键约束

@@ -46,3 +46,29 @@ async def test_json_type_null(db_session: AsyncSession):
     assert loaded is not None
     assert loaded.model_config_json is None
     assert loaded.tool_sources_json is None
+
+
+@pytest.mark.asyncio
+async def test_json_type_preserves_chinese_in_sqlite_storage(db_session: AsyncSession):
+    """SQLite 底层 JSON 文本应保留中文，不写成 \\uXXXX。"""
+    agent = Agent(
+        name="cn_json_agent",
+        system_prompt="test",
+        owner_id="fake-owner-id",
+        model_config_json={"provider": "openai", "note": "中文测试"},
+        tool_sources_json=[{"type": "local", "name": "价格分析"}],
+    )
+    db_session.add(agent)
+    await db_session.flush()
+
+    conn = await db_session.connection()
+    result = await conn.exec_driver_sql(
+        "SELECT model_config_json, tool_sources_json FROM agents WHERE id = ?",
+        (agent.id,),
+    )
+    row = result.one()
+    raw_model_config, raw_tool_sources = row
+
+    assert "中文测试" in raw_model_config
+    assert "\\u4e2d\\u6587" not in raw_model_config
+    assert "价格分析" in raw_tool_sources
