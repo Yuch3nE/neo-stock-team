@@ -118,8 +118,19 @@ function buildGraph(
   });
 
   const edges: Edge[] = [];
+  
+  // 为了确保全局视图统一（如运行历史由于服务端剔除了 __start__ 导致断线），
+  // 我们在此进行一次防御性的渲染前补全：找出真正的 root 和 leaf
+  const rootSteps = steps.filter((s) => s.depends_on.length === 0 || (s.depends_on.length === 1 && s.depends_on[0] === "__start__"));
+  const leafSteps = steps.filter((s) => !steps.some((o) => o.depends_on.includes(s.id)) || (s.depends_on.length === 1 && s.depends_on[0] === "__end__"));
+
   steps.forEach((step) => {
-    step.depends_on.forEach((dep) => {
+    // 补全缺失的首尾依赖用于视觉呈现
+    const displayDepends = [...step.depends_on];
+    if (rootSteps.some(r => r.id === step.id) && !displayDepends.includes("__start__")) displayDepends.push("__start__");
+    if (leafSteps.some(l => l.id === step.id) && !displayDepends.includes("__end__")) displayDepends.push("__end__");
+
+    displayDepends.forEach((dep) => {
       // 允许 __end__ 被选作依赖，但在视图上展示为 step.id -> __end__
       const isEnd = dep === "__end__";
       const isStart = dep === "__start__";
@@ -130,6 +141,9 @@ function buildGraph(
 
       let color = isRunning ? "#3b82f6" : "#cbd5e1";
       if (!isRunning && (isEnd || isStart)) color = "#94a3b8";
+
+      // 避免重复画线
+      if (edges.some((e) => e.source === source && e.target === target)) return;
 
       edges.push({
         id: `${source}->${target}`,
