@@ -44,7 +44,7 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
   fetchEventSource(url, {
     method: "GET",
     headers,
-    credentials: "include",
+    // SSE 直连后端时不发送 cookie，使用 Bearer token 认证
     signal: controller.signal,
     onmessage(msg) {
       if (!msg.event || !msg.data) return;
