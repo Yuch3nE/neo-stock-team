@@ -71,18 +71,27 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
 
   function handleAddStep() {
     const newStep = createNewStep();
+    if (selectedStepId && (selectedStepId === "__start__" || steps.some(s => s.id === selectedStepId))) {
+      if (selectedStepId !== "__end__") { // __end__ 不能作为新节点的基础依赖
+        newStep.depends_on.push(selectedStepId);
+      }
+    }
     setSteps([...steps, newStep]);
     setSelectedStepId(newStep.id);
   }
 
   function handlePresetAddStep(deptId: string, deptName: string) {
-    // 根据部门自动生成一个模板名称
     const count = steps.filter(s => s.department === deptId).length + 1;
     const newStep = {
       ...createNewStep(),
       name: `${deptName}环节 ${count}`,
       department: deptId,
     };
+    if (selectedStepId && (selectedStepId === "__start__" || steps.some(s => s.id === selectedStepId))) {
+      if (selectedStepId !== "__end__") {
+        newStep.depends_on.push(selectedStepId);
+      }
+    }
     setSteps([...steps, newStep]);
     setSelectedStepId(newStep.id);
   }
