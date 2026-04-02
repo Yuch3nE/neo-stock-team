@@ -60,3 +60,23 @@ def test_workflow_collaboration_stream_uses_status_aware_empty_messages() -> Non
 
     assert "该角色已完成，但未产生可展示的文本输出" in source
     assert "该角色执行失败，未生成可展示的文本输出" in source
+
+
+def test_use_sse_resets_last_seq_for_new_run_and_refreshes_terminal_queries() -> None:
+    hook = Path("frontend/src/hooks/use-sse.ts")
+    source = hook.read_text(encoding="utf-8")
+
+    assert "const previousRunIdRef = useRef<string | null>(null)" in source
+    assert "if (previousRunIdRef.current !== runId)" in source
+    assert "lastSeqRef.current = 0" in source
+    assert 'qc.invalidateQueries({ queryKey: ["runs", runId] })' in source
+    assert 'qc.invalidateQueries({ queryKey: ["runs", runId, "steps"] })' in source
+    assert 'qc.invalidateQueries({ queryKey: ["runs", runId, "docs"] })' in source
+
+
+def test_board_page_prefers_live_run_status_over_stale_run_detail() -> None:
+    board_page = Path("frontend/src/app/(dashboard)/board/page.tsx")
+    source = board_page.read_text(encoding="utf-8")
+
+    assert "const liveRunStatus = useRunStore((s) => s.runStatus);" in source
+    assert "status={liveRunStatus ?? runDetail?.status ?? null}" in source

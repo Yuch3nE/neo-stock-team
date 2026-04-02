@@ -43,6 +43,7 @@ export default function BoardPage() {
 
   const storeStartRun = useRunStore((s) => s.startRun);
   const clearRun = useRunStore((s) => s.clearRun);
+  const liveRunStatus = useRunStore((s) => s.runStatus);
   const liveStepStatuses = useRunStore((s) => s.stepStatuses);
 
   useEffect(() => {
@@ -336,7 +337,7 @@ export default function BoardPage() {
         <RunProgressBanner
           runId={activeRunId}
           workflowName={selectedWorkflow?.name}
-          status={runDetail?.status ?? null}
+          status={liveRunStatus ?? runDetail?.status ?? null}
           currentStepId={runDetail?.current_step_id}
           startedAt={runDetail?.started_at}
           totalSteps={stepStatusSummary.total}
