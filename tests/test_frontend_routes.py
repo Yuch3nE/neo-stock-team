@@ -41,7 +41,8 @@ def test_board_workbench_defaults_stream_to_all_steps_until_user_selects() -> No
     source = workbench.read_text(encoding="utf-8")
 
     assert "const [pinnedStepId, setPinnedStepId]" in source
-    assert "selectedStepId={pinnedStepId ?? runningStepId ?? null}" in source
+    assert "const [selectedStageId, setSelectedStageId]" in source
+    assert "selectedStepId={activeStepId ?? runningStepId ?? null}" in source
     assert "selectedStepId={pinnedStepId}" in source
 
 
@@ -105,3 +106,29 @@ def test_workflow_collaboration_model_maps_auto_departments_for_agent_steps() ->
     source = model.read_text(encoding="utf-8")
 
     assert 'departmentToStepId.set(`__auto_dept_${step.agent}`, step.id)' in source
+
+
+def test_board_workbench_uses_stage_model_and_stage_components() -> None:
+    workbench = Path("frontend/src/components/board/workflow-collaboration-workbench.tsx")
+    stage_model = Path("frontend/src/lib/workflow-stage-model.ts")
+    stage_overview = Path("frontend/src/components/board/workflow-stage-overview.tsx")
+    stage_canvas = Path("frontend/src/components/board/workflow-stage-canvas.tsx")
+
+    assert stage_model.exists()
+    assert stage_overview.exists()
+    assert stage_canvas.exists()
+
+    source = workbench.read_text(encoding="utf-8")
+
+    assert "buildWorkflowStageModel" in source
+    assert "WorkflowStageOverview" in source
+    assert "WorkflowStageCanvas" in source
+
+
+def test_board_workbench_filters_graph_and_stream_by_active_stage() -> None:
+    workbench = Path("frontend/src/components/board/workflow-collaboration-workbench.tsx")
+    source = workbench.read_text(encoding="utf-8")
+
+    assert "const activeStage =" in source
+    assert "const activeStageModel =" in source
+    assert "visibleStepIds={activeStage?.stepIds ?? null}" in source

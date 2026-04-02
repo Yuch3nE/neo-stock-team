@@ -235,12 +235,14 @@ function StepStreamCard({
 interface WorkflowCollaborationStreamProps {
   steps: WorkflowCollaborationStepModel[];
   selectedStepId?: string | null;
+  visibleStepIds?: string[] | null;
   onSelectStep?: (stepId: string) => void;
 }
 
 export function WorkflowCollaborationStream({
   steps,
   selectedStepId,
+  visibleStepIds,
   onSelectStep,
 }: WorkflowCollaborationStreamProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -249,8 +251,14 @@ export function WorkflowCollaborationStream({
     if (selectedStepId) {
       return steps.filter((step) => step.stepId === selectedStepId);
     }
+    if (visibleStepIds?.length) {
+      const visibleSet = new Set(visibleStepIds);
+      return steps
+        .filter((step) => visibleSet.has(step.stepId))
+        .sort((left, right) => right.outputUpdatedAtSeq - left.outputUpdatedAtSeq);
+    }
     return [...steps].sort((left, right) => right.outputUpdatedAtSeq - left.outputUpdatedAtSeq);
-  }, [selectedStepId, steps]);
+  }, [selectedStepId, steps, visibleStepIds]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
