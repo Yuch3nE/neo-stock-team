@@ -127,9 +127,6 @@ function buildGraph(
       const target = isEnd ? "__end__" : step.id;
 
       const isRunning = stepStatuses?.[step.id] === "running";
-      
-      let dashArray = "none";
-      if (isEnd || isStart) dashArray = "5, 5";
 
       let color = isRunning ? "#3b82f6" : "#cbd5e1";
       if (!isRunning && (isEnd || isStart)) color = "#94a3b8";
@@ -138,7 +135,7 @@ function buildGraph(
         id: `${source}->${target}`,
         source,
         target,
-        type: (isEnd || isStart) ? "default" : "smoothstep",
+        type: "default", // 全局使用实线贝塞尔曲线
         animated: isRunning,
         markerEnd: {
           type: MarkerType.ArrowClosed,
@@ -149,7 +146,7 @@ function buildGraph(
         style: {
           stroke: color,
           strokeWidth: isRunning ? 2.5 : 2,
-          strokeDasharray: dashArray,
+          strokeDasharray: "none",
         },
       });
     });
