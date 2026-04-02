@@ -168,8 +168,6 @@ function buildGraph(
 
   // 找出入口节点（无需自动连接 Start/End，但保留为了将来可能需要高亮提示）
   const allStepIds = new Set(steps.map((s) => s.id));
-  const rootSteps = steps.filter((s) => s.depends_on.length === 0);
-  const leafSteps = steps.filter((s) => !steps.some((o) => o.depends_on.includes(s.id)));
 
   // 添加 Start / End 节点
   const startNodeId = "__start__";
