@@ -195,10 +195,22 @@ def _create_openai_compatible(
     if model_config.extra_body:
         merged_extra_body.update(model_config.extra_body)
 
-    # OpenAI o 系列推理：reasoning_effort 通过 model_kwargs 传递
     model_extra: dict[str, Any] = {}
-    if reasoning and reasoning.enabled and provider == LLMProvider.OPENAI:
-        model_extra["reasoning_effort"] = reasoning.effort
+    if reasoning and reasoning.enabled:
+        if provider == LLMProvider.OPENAI:
+            # OpenAI o 系列推理：reasoning_effort 通过 model_kwargs 传递
+            model_extra["reasoning_effort"] = reasoning.effort
+        elif provider == LLMProvider.DEEPSEEK:
+            # DeepSeek R1 / reasoner：通过 extra_body 的 thinking 字段启用
+            thinking_cfg: dict[str, Any] = {"type": "enabled"}
+            if reasoning.budget_tokens:
+                thinking_cfg["budget_tokens"] = reasoning.budget_tokens
+            merged_extra_body["thinking"] = thinking_cfg
+        elif provider == LLMProvider.DASHSCOPE:
+            # Dashscope Qwen3-thinking / QwQ：通过 extra_body 的 enable_thinking 字段
+            merged_extra_body["enable_thinking"] = True
+            if reasoning.budget_tokens:
+                merged_extra_body["thinking_budget"] = reasoning.budget_tokens
 
     if merged_extra_body:
         model_extra["extra_body"] = merged_extra_body

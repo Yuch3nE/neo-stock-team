@@ -67,10 +67,11 @@ export function ModelList() {
           <TableHeader>
             <TableRow>
               <TableHead>名称</TableHead>
-              <TableHead>Provider</TableHead>
-              <TableHead>Model ID</TableHead>
-              <TableHead>Base URL</TableHead>
+              <TableHead>供应商</TableHead>
+              <TableHead>模型 ID</TableHead>
+              <TableHead>接口地址</TableHead>
               <TableHead>状态</TableHead>
+              <TableHead>推理</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -92,6 +93,15 @@ export function ModelList() {
                     </Badge>
                   ) : (
                     <Badge variant="secondary">禁用</Badge>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {m.reasoning?.enabled ? (
+                    <Badge variant="secondary" className="bg-purple-100 text-purple-700 hover:bg-purple-100/80 dark:bg-purple-900 dark:text-purple-300">
+                      {m.reasoning.effort ?? "启用"}
+                    </Badge>
+                  ) : (
+                    <span className="text-muted-foreground text-sm">—</span>
                   )}
                 </TableCell>
                 <TableCell className="text-right space-x-1">
