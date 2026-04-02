@@ -11,71 +11,66 @@ interface DagPreviewProps {
   stepStatuses?: Record<string, string>;
 }
 
-const NODE_WIDTH = 180;
-const NODE_HEIGHT = 50;
+const NODE_WIDTH = 220;
+const NODE_HEIGHT = 85;
 
 function getStatusStyle(status?: string) {
   switch (status) {
     case "running":
-      return { background: "#3b82f6", border: "2px solid #60a5fa", shadow: "0 0 12px rgba(59,130,246,0.4)" };
+      return { background: "#e0f2fe", border: "#3b82f6", shadow: "0 0 12px rgba(59,130,246,0.4)", text: "工作中" };
     case "completed":
-      return { background: "#22c55e", border: "2px solid #4ade80", shadow: "none" };
+      return { background: "#dcfce7", border: "#22c55e", shadow: "none", text: "工作完毕" };
     case "failed":
-      return { background: "#ef4444", border: "2px solid #f87171", shadow: "none" };
+      return { background: "#fee2e2", border: "#ef4444", shadow: "none", text: "失败" };
     default:
-      return { background: "#475569", border: "2px solid #64748b", shadow: "none" };
-  }
-}
-
-function getStatusIcon(status?: string) {
-  switch (status) {
-    case "running":
-      return "⏳";
-    case "completed":
-      return "✅";
-    case "failed":
-      return "❌";
-    default:
-      return "⏸";
+      return { background: "#f1f5f9", border: "#cbd5e1", shadow: "none", text: "待开工" };
   }
 }
 
 function buildGraph(steps: StepConfig[], stepStatuses?: Record<string, string>) {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
-  g.setGraph({ rankdir: "TB", nodesep: 40, ranksep: 60 });
+  g.setGraph({ rankdir: "LR", nodesep: 60, ranksep: 80 });
 
   const nodes: Node[] = steps.map((step) => {
-    const statusStyle = getStatusStyle(stepStatuses?.[step.id]);
-    const icon = getStatusIcon(stepStatuses?.[step.id]);
+    const status = stepStatuses?.[step.id];
+    const statusStyle = getStatusStyle(status);
+    const statusText = statusStyle.text;
     return {
       id: step.id,
       type: "default",
       position: { x: 0, y: 0 },
       data: {
         label: (
-          <div className="flex items-center gap-1.5 px-2">
-            <span className="text-xs">{icon}</span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-semibold leading-tight">{step.id}</div>
-              {step.department && <div className="truncate text-[10px] leading-tight opacity-75">📁 {step.department}</div>}
-              {step.agent && <div className="truncate text-[10px] leading-tight opacity-75">🤖 {step.agent}</div>}
+          <div className="flex flex-col flex-1 p-2 bg-white dark:bg-slate-800 rounded-[10px] text-slate-800 dark:text-slate-200">
+            <div className="flex items-center justify-between mb-1">
+              <span className="truncate text-sm font-semibold">{step.id}</span>
+              <span className="flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full" style={{ backgroundColor: statusStyle.background + '20', color: statusStyle.background }}>
+                <span className="relative flex h-1.5 w-1.5">
+                  {(status === 'running') && <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ backgroundColor: statusStyle.background }}></span>}
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5" style={{ backgroundColor: statusStyle.background }}></span>
+                </span>
+                {statusText}
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5 text-left">
+              {step.department && <div className="truncate text-xs text-slate-500 dark:text-slate-400">🏢 {step.department}</div>}
+              {step.agent && <div className="truncate text-xs text-slate-500 dark:text-slate-400">🤖 {step.agent}</div>}
             </div>
           </div>
         ),
       },
       style: {
-        background: statusStyle.background,
-        color: "white",
-        border: statusStyle.border,
-        borderRadius: "10px",
+        background: "transparent",
+        color: "currentColor",
+        border: `1px solid ${statusStyle.border}`,
+        borderRadius: "12px",
         width: NODE_WIDTH,
         height: NODE_HEIGHT,
         boxShadow: statusStyle.shadow,
-        fontSize: "12px",
-        padding: 0,
+        padding: "2px",
         display: "flex",
-        alignItems: "center",
+        flexDirection: "column",
       },
     };
   });
