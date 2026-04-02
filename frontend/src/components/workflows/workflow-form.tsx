@@ -6,8 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { StepEditor } from "./step-editor";
+import { StepEditorPanel } from "./step-editor-panel"; // we will create this
 import { DagPreview } from "./dag-preview";
+import { Plus } from "lucide-react";
 import type { StepConfig, WorkflowCreate, WorkflowResponse } from "@/types/api";
 
 interface WorkflowFormProps {
@@ -17,10 +18,18 @@ interface WorkflowFormProps {
   submitLabel?: string;
 }
 
+function createNewStep(): StepConfig {
+  return {
+    id: `step_${Date.now()}`,
+    depends_on: [],
+  };
+}
+
 export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存" }: WorkflowFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [steps, setSteps] = useState<StepConfig[]>(initial?.steps ?? []);
+  const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -31,57 +40,111 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
     });
   }
 
+  function handleAddStep() {
+    const newStep = createNewStep();
+    setSteps([...steps, newStep]);
+    setSelectedStepId(newStep.id);
+  }
+
+  function handleUpdateStep(idx: number, patch: Partial<StepConfig>) {
+    const newSteps = [...steps];
+    newSteps[idx] = { ...newSteps[idx], ...patch };
+    setSteps(newSteps);
+  }
+
+  function handleRemoveStep(stepId: string) {
+    const newSteps = steps
+      .filter((s) => s.id !== stepId)
+      .map((s) => ({
+        ...s,
+        depends_on: s.depends_on.filter((d) => d !== stepId),
+      }));
+    setSteps(newSteps);
+    if (selectedStepId === stepId) {
+      setSelectedStepId(null);
+    }
+  }
+
+  const selectedStepIdx = steps.findIndex((s) => s.id === selectedStepId);
+  const selectedStep = selectedStepIdx >= 0 ? steps[selectedStepIdx] : null;
+
   return (
-    <form onSubmit={handleSubmit} className="max-w-3xl space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">基本信息</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="name">名称 *</Label>
-            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="desc">描述</Label>
-            <Textarea
-              id="desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-              placeholder="可选，描述 Workflow 的用途…"
-            />
-          </div>
-        </CardContent>
-      </Card>
+    <form onSubmit={handleSubmit} className="flex flex-col lg:flex-row gap-6 items-start w-full">
+      {/* 左侧区域 */}
+      <div className="flex-1 space-y-6 w-full min-w-0">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">基本信息</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="name">名称 *</Label>
+              <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="desc">描述</Label>
+              <Textarea
+                id="desc"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+                placeholder="可选，描述 Workflow 的用途…"
+              />
+            </div>
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Steps 配置</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <StepEditor steps={steps} onChange={setSteps} />
-        </CardContent>
-      </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+            <CardTitle className="text-base">编排预览 (DAG)</CardTitle>
+            <Button type="button" size="sm" onClick={handleAddStep}>
+              <Plus className="h-4 w-4 mr-1" />
+              添加 Step
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[500px] rounded-md border bg-slate-50/50 dark:bg-slate-900/50 overflow-hidden">
+              <DagPreview 
+                 steps={steps} 
+                 onNodeClick={(id) => setSelectedStepId(id === selectedStepId ? null : id)} 
+                 selectedStepId={selectedStepId} />
+            </div>
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">DAG 预览</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="h-[420px] rounded-md border bg-slate-50/50 dark:bg-slate-900/50">
-            <DagPreview steps={steps} />
-          </div>
-        </CardContent>
-      </Card>
+        <div className="flex gap-3">
+          <Button type="submit" disabled={loading} className="w-32">
+            {loading ? "保存中…" : submitLabel}
+          </Button>
+          <Button type="button" variant="outline" onClick={() => history.back()} className="w-24">
+            返回
+          </Button>
+        </div>
+      </div>
 
-      <div className="flex justify-end gap-3">
-        <Button type="button" variant="outline" onClick={() => history.back()}>
-          取消
-        </Button>
-        <Button type="submit" disabled={loading}>
-          {loading ? "保存中…" : submitLabel}
-        </Button>
+      {/* 右侧区域 (Step配置) */}
+      <div className="w-full lg:w-[380px] shrink-0 sticky top-6">
+        <Card className="h-[calc(100vh-100px)] overflow-y-auto">
+          <CardHeader className="border-b sticky top-0 bg-card z-10">
+            <CardTitle className="text-base">Node 配置</CardTitle>
+            <p className="text-xs text-muted-foreground mt-1">在左侧图表中点击节点进行配置</p>
+          </CardHeader>
+          <CardContent className="pt-4">
+            {!selectedStep ? (
+              <div className="text-sm text-muted-foreground text-center py-10">
+                尚未选择 Step
+              </div>
+            ) : (
+              <StepEditorPanel
+                steps={steps}
+                stepIndex={selectedStepIdx}
+                step={selectedStep}
+                onUpdate={(patch) => handleUpdateStep(selectedStepIdx, patch)}
+                onRemove={() => handleRemoveStep(selectedStep.id)}
+              />
+            )}
+          </CardContent>
+        </Card>
       </div>
     </form>
   );
