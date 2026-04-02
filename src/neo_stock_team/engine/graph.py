@@ -53,17 +53,29 @@ def snapshot_workflow_config(
         config_snapshot_hash 存入 RunInfo 供快速对比。
     """
 
-    def _to_dict(obj: Any) -> dict[str, Any]:
+    def _to_jsonable(obj: Any) -> Any:
+        if obj is None or isinstance(obj, (str, int, float, bool)):
+            return obj
+        if isinstance(obj, datetime):
+            return obj.isoformat()
+        if isinstance(obj, dict):
+            return {str(k): _to_jsonable(v) for k, v in obj.items()}
+        if isinstance(obj, (list, tuple, set)):
+            return [_to_jsonable(v) for v in obj]
         if hasattr(obj, "__dict__"):
-            return {k: v for k, v in vars(obj).items() if not k.startswith("_")}
-        return dict(obj) if isinstance(obj, dict) else {"value": str(obj)}
+            return {
+                k: _to_jsonable(v)
+                for k, v in vars(obj).items()
+                if not k.startswith("_")
+            }
+        return str(obj)
 
     config = {
-        "workflow": _to_dict(workflow),
-        "agents": {a.id: _to_dict(a) for a in agents if hasattr(a, "id")},
-        "departments": {d.id: _to_dict(d) for d in departments if hasattr(d, "id")},
+        "workflow": _to_jsonable(workflow),
+        "agents": {a.id: _to_jsonable(a) for a in agents if hasattr(a, "id")},
+        "departments": {d.id: _to_jsonable(d) for d in departments if hasattr(d, "id")},
     }
-    config_str = json.dumps(config, default=str, sort_keys=True)
+    config_str = json.dumps(config, sort_keys=True)
     config_hash = hashlib.sha256(config_str.encode()).hexdigest()[:16]
     return config, config_hash
 

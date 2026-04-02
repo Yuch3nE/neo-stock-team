@@ -5,6 +5,7 @@ tests/test_workflow_graph.py — Workflow DAG graph 集成测试。
 """
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -572,6 +573,30 @@ class TestSnapshotConfig:
         _, h1 = snapshot_workflow_config(FakeWorkflow(), [], [])
         _, h2 = snapshot_workflow_config(FakeWorkflow(), [], [])
         assert h1 == h2
+
+    def test_datetime_fields_are_json_serializable(self) -> None:
+        now = datetime(2026, 4, 2, 9, 25, 12, tzinfo=UTC)
+
+        class FakeWorkflow:
+            def __init__(self) -> None:
+                self.id = "wf1"
+                self.name = "Test"
+                self.created_at = now
+                self.updated_at = now
+                self.steps = [{"id": "step-1"}]
+
+        class FakeAgent:
+            def __init__(self) -> None:
+                self.id = "agent-1"
+                self.name = "Agent"
+                self.updated_at = now
+                self.model_config_json = {"provider": "openai_compatible"}
+
+        config, _ = snapshot_workflow_config(FakeWorkflow(), [FakeAgent()], [])
+
+        assert config["workflow"]["updated_at"] == now.isoformat()
+        assert config["agents"]["agent-1"]["updated_at"] == now.isoformat()
+        json.dumps(config, sort_keys=True)
 
 
 # ---------------------------------------------------------------------------
