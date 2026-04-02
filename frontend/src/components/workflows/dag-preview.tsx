@@ -129,18 +129,84 @@ function buildGraph(
     });
   });
 
-  // 布局计算
-  nodes.forEach((n) => g.setNode(n.id, { width: NODE_WIDTH, height: NODE_HEIGHT }));
+  // 找出入口节点（没有被任何步骤 depends_on 的节点中，自身 depends_on 为空的）
+  const allStepIds = new Set(steps.map((s) => s.id));
+  const rootSteps = steps.filter((s) => s.depends_on.length === 0);
+  const leafSteps = steps.filter((s) => !steps.some((o) => o.depends_on.includes(s.id)));
+
+  // 添加 Start / End 节点
+  const startNodeId = "__start__";
+  const endNodeId = "__end__";
+  const terminalNodeStyle = (label: string, color: string): Node => ({
+    id: label === "开始" ? startNodeId : endNodeId,
+    type: "default",
+    position: { x: 0, y: 0 },
+    data: {
+      label: (
+        <div className="flex items-center justify-center h-full w-full text-white text-sm font-bold tracking-widest">
+          {label}
+        </div>
+      ),
+    },
+    style: {
+      background: color,
+      color: "white",
+      border: "none",
+      borderRadius: "999px",
+      width: 72,
+      height: 36,
+      padding: 0,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
+      cursor: "default",
+    },
+  });
+
+  const startNode = terminalNodeStyle("开始", "#0ea5e9");
+  const endNode = terminalNodeStyle("结束", "#8b5cf6");
+  nodes.unshift(startNode);
+  nodes.push(endNode);
+
+  // Start → 根节点
+  rootSteps.forEach((s) => {
+    edges.push({
+      id: `${startNodeId}->${s.id}`,
+      source: startNodeId,
+      target: s.id,
+      style: { stroke: "#94a3b8", strokeWidth: 1.5 },
+    });
+  });
+
+  // 叶节点 → End
+  leafSteps.forEach((s) => {
+    edges.push({
+      id: `${s.id}->${endNodeId}`,
+      source: s.id,
+      target: endNodeId,
+      style: { stroke: "#94a3b8", strokeWidth: 1.5 },
+    });
+  });
+
+  // 布局计算（start/end 节点尺寸不同，单独设定）
+  nodes.forEach((n) => {
+    const w = n.id === "__start__" || n.id === "__end__" ? 72 : NODE_WIDTH;
+    const h = n.id === "__start__" || n.id === "__end__" ? 36 : NODE_HEIGHT;
+    g.setNode(n.id, { width: w, height: h });
+  });
   edges.forEach((e) => g.setEdge(e.source, e.target));
   dagre.layout(g);
 
   const layoutedNodes = nodes.map((n) => {
     const nodeWithPosition = g.node(n.id);
+    const w = n.id === "__start__" || n.id === "__end__" ? 72 : NODE_WIDTH;
+    const h = n.id === "__start__" || n.id === "__end__" ? 36 : NODE_HEIGHT;
     return {
       ...n,
       position: {
-        x: nodeWithPosition.x - NODE_WIDTH / 2,
-        y: nodeWithPosition.y - NODE_HEIGHT / 2,
+        x: nodeWithPosition.x - w / 2,
+        y: nodeWithPosition.y - h / 2,
       },
     };
   });
