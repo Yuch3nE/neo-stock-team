@@ -14,7 +14,7 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
   const stepStatuses = useRunStore((s) => s.stepStatuses);
 
   return (
-    <div className="flex h-[500px] gap-4">
+    <div className="flex h-[520px] gap-4">
       {/* 左：DAG 状态 */}
       <div className="flex w-1/3 flex-col">
         <h3 className="mb-2 text-sm font-medium">DAG 状态</h3>
@@ -32,7 +32,7 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
           departments.map((dept) => {
             const step = steps.find((s) => s.department === dept.id);
             return (
-              <div key={dept.id} className="h-48">
+              <div key={dept.id} className="min-h-[200px]">
                 <StreamingPanel departmentId={dept.id} stepId={step?.id} title={dept.name} />
               </div>
             );

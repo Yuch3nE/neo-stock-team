@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { Play, Square, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,12 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
   const [sseEnabled, setSseEnabled] = useState(false);
 
   const { startRun: storeStartRun, runStatus, clearRun } = useRunStore();
+
+  // 组件挂载时清除旧的运行状态，卸载时也清除
+  useEffect(() => {
+    clearRun();
+    return () => clearRun();
+  }, [clearRun]);
 
   useSSE({
     runId: runId ?? "",
