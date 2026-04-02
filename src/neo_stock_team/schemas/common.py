@@ -10,15 +10,17 @@ if TYPE_CHECKING:
 
 class ModelConfig(BaseModel):
     provider: str = Field(
+        default="",
         description="openai | anthropic | deepseek | dashscope | gemini | litellm | openai_compatible"
     )
-    model: str = Field(description="模型名称，如 gpt-4o、claude-4-sonnet、qwen-max")
+    model: str = Field(default="", description="模型名称，如 gpt-4o、claude-4-sonnet、qwen-max")
     temperature: float = 0.3
     max_tokens: int = 4096
     base_url: str | None = None
     api_key_env: str | None = None
     extra_body: dict[str, Any] = {}  # 透传给 LLM 请求体（如 reasoning_effort、thinking 等参数）
     reasoning: Any | None = None  # ReasoningConfig | None，避免循环导入
+    llm_config_id: str | None = Field(default=None, description="引用已配置 LLM（优先于内联字段）")
 
 
 class LocalToolSource(BaseModel):

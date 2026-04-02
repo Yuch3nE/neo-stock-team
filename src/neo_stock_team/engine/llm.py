@@ -275,3 +275,133 @@ def _create_litellm(
         kwargs.setdefault("model_kwargs", {})["reasoning_effort"] = reasoning.effort
 
     return ChatLiteLLM(**kwargs)
+
+
+# ---------------------------------------------------------------------------
+# LLMConfig（数据库存储）→ ChatModel 转换 & 连通性测试
+# ---------------------------------------------------------------------------
+
+
+def create_chat_model_from_llm_config(
+    *,
+    provider: str,
+    model: str,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    api_key_env: str | None = None,
+    temperature: float = 0.3,
+    max_tokens: int = 4096,
+    extra_params: dict | None = None,
+) -> BaseChatModel:
+    """从 LLMConfig 字段直接创建 ChatModel（不依赖 ModelConfig schema）。"""
+    mc = ModelConfig(
+        provider=provider,
+        model=model,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        base_url=base_url,
+        api_key_env=api_key_env,
+    )
+
+    # 如果有明文 api_key，临时注入环境变量让 _resolve_api_key 取到
+    env_injected: str | None = None
+    if api_key:
+        env_injected = f"_TEMP_LLM_KEY_{id(mc)}"
+        os.environ[env_injected] = api_key
+        mc.api_key_env = env_injected
+
+    try:
+        return create_chat_model(mc)
+    finally:
+        if env_injected:
+            os.environ.pop(env_injected, None)
+
+
+async def test_llm_connectivity(
+    *,
+    provider: str,
+    model: str,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    api_key_env: str | None = None,
+    temperature: float = 0.3,
+    max_tokens: int = 4096,
+    extra_params: dict | None = None,
+    prompt: str = "hi",
+) -> dict:
+    """发送最小化请求验证 LLM 配置连通性。返回 dict 兼容 LLMTestResult schema。"""
+    import time
+
+    from langchain_core.messages import HumanMessage
+
+    try:
+        chat_model = create_chat_model_from_llm_config(
+            provider=provider,
+            model=model,
+            base_url=base_url,
+            api_key=api_key,
+            api_key_env=api_key_env,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            extra_params=extra_params,
+        )
+        start = time.monotonic()
+        response = await chat_model.ainvoke([HumanMessage(content=prompt)])
+        elapsed = (time.monotonic() - start) * 1000
+        content = response.content if isinstance(response.content, str) else str(response.content)
+        return {
+            "success": True,
+            "latency_ms": round(elapsed, 1),
+            "model_response": content[:200],
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "error_type": type(e).__name__,
+            "error_message": str(e)[:500],
+        }
+
+
+async def resolve_model_config(
+    model_config_dict: dict,
+    session,
+) -> BaseChatModel:
+    """从 Agent 的 model_config_json 解析出 ChatModel。
+
+    支持两种模式：
+    - llm_config_id 存在时，从数据库查询 LLMConfig 创建
+    - 否则使用内联字段（向后兼容）
+    """
+    llm_config_id = model_config_dict.get("llm_config_id")
+    if llm_config_id:
+        from neo_stock_team.config import get_settings
+        from neo_stock_team.repositories.llm_config import get_llm_config
+        from neo_stock_team.utils.crypto import decrypt_api_key
+
+        config = await get_llm_config(session, llm_config_id)
+        if config is None:
+            msg = f"引用的 LLM 配置不存在: {llm_config_id}"
+            raise ValueError(msg)
+        if not config.is_active:
+            msg = f"引用的 LLM 配置已禁用: {config.name}"
+            raise ValueError(msg)
+
+        api_key = None
+        if config.api_key_encrypted:
+            settings = get_settings()
+            api_key = decrypt_api_key(config.api_key_encrypted, settings.auth.secret_key)
+
+        return create_chat_model_from_llm_config(
+            provider=config.provider,
+            model=config.model,
+            base_url=config.base_url,
+            api_key=api_key,
+            api_key_env=config.api_key_env,
+            temperature=config.temperature,
+            max_tokens=config.max_tokens,
+            extra_params=config.extra_params,
+        )
+
+    # 内联模式（向后兼容）
+    mc = ModelConfig(**{k: v for k, v in model_config_dict.items() if k != "llm_config_id"})
+    return create_chat_model(mc)

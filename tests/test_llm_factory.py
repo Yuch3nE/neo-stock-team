@@ -34,7 +34,8 @@ def test_create_chat_model_unknown_provider():
         create_chat_model(config)
 
 
-def test_create_chat_model_openai_compatible_requires_base_url():
+@patch("neo_stock_team.engine.llm._get_provider_settings", return_value=None)
+def test_create_chat_model_openai_compatible_requires_base_url(_mock_settings):
     """openai_compatible 没有 base_url 时抛出 ValueError。"""
     config = ModelConfig(provider="openai_compatible", model="test-model")
     with pytest.raises(ValueError, match="必须提供 base_url"):

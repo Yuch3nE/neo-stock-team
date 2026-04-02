@@ -10,6 +10,7 @@ from neo_stock_team.api.agents import router as agents_router
 from neo_stock_team.api.auth import router as auth_router
 from neo_stock_team.api.config_io import router as config_io_router
 from neo_stock_team.api.departments import router as departments_router
+from neo_stock_team.api.llm_configs import router as llm_configs_router
 from neo_stock_team.api.results import router as results_router
 from neo_stock_team.api.runs import router as runs_router
 from neo_stock_team.api.streams import router as streams_router
@@ -66,6 +67,7 @@ app.include_router(auth_router)
 app.include_router(agents_router)
 app.include_router(config_io_router)
 app.include_router(departments_router)
+app.include_router(llm_configs_router)
 app.include_router(runs_router)
 app.include_router(results_router)
 app.include_router(streams_router)
