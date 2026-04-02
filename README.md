@@ -172,6 +172,8 @@ npm run dev
 - `model_config`
 - `tool_sources`
 
+> 二期规划中，Agent 编辑页会补充 `Guidance Copilot`：用户可在右侧固定聊天栏中通过多轮对话生成候选 `guidance_prompt`，确认后再一键回填到表单。
+
 ### 3. 创建 Department
 
 通过 `POST /api/departments` 把多个 Agent 组织成一个协作单元。
@@ -349,6 +351,7 @@ src/neo_stock_team/
 ## 当前限制
 
 - 前端页面覆盖核心管理场景，Agent 执行详情视图（工具调用时间线）在二期 M16 中补充。
+- Agent 编辑页尚未提供 Guidance Copilot；当前 `guidance_prompt` 仍需手工编写，计划在 M20 中补充“多轮对话生成 + 候选草稿回填”能力。
 - 生产环境建议切换 PostgreSQL，并在 M14 中接入 Redis 支持多实例 SSE 广播。
 - 当前不支持 Workflow 中途断点恢复，计划在 M11 中通过 LangGraph 子图迁移实现。
 
@@ -356,7 +359,7 @@ src/neo_stock_team/
 
 **一期（已完成）**：M0 项目骨架 → M1 核心模型 → M2 单 Agent → M3 顺序协作 → M4 辩论模式 → M5 DAG 引擎 → M6 运行 API + SSE → M7 可观测性 → M8 错误处理 → M9 前端 → M10 E2E 集成测试
 
-**二期（规划中）**：M11 子图迁移、M12 扩展工作模式、M13 Semantic Memory、M14 Redis 集成、M15 Agent 级可观测性、M16 前端二期
+**二期（进行中）**：M11 子图迁移、M12 扩展工作模式、M13 Semantic Memory、M14 Redis 集成、M15 Agent 级可观测性、M16 前端二期、M17 Model 管理、M18 MCP 管理、M19 API 工具管理、M20 Agent Guidance Copilot
 
 ## 相关文档
 

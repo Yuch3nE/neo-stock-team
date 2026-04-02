@@ -2,8 +2,8 @@
 
 | 属性 | 值 |
 |------|-----|
-| **日期** | 2026-03-30 |
-| **版本** | v5（基于 v4 补充运行生命周期设计） |
+| **日期** | 2026-04-03 |
+| **版本** | v5.1（补充 Agent Guidance Copilot 设计） |
 | **定位** | 面向股票市场分析的 Agent 协作平台 |
 
 用户可以创建专业分析师 Agent，将多个 Agent 组织为 Department，再通过 Workflow 串联多个 Department 或 Agent，形成自己的研究流水线。
@@ -276,6 +276,33 @@ class ProviderConfig(TypedDict, total=False):
 ```
 
 对于不支持 function calling 的模型（如某些小模型通过 `openai_compatible` 接入），系统降级为 prompt 描述工具 schema + JSON 输出解析。
+
+#### 3.1.6 `guidance_prompt` 与 Guidance Copilot（二期）
+
+`guidance_prompt` 用于补充 Agent 在具体业务场景下的执行准则，不替代 `system_prompt` 的身份设定。两者分工如下：
+
+| 字段 | 作用 |
+|------|------|
+| `system_prompt` | 定义身份、能力边界、通用行为原则 |
+| `guidance_prompt` | 定义当前业务场景下的工作指导、输出要求、风险约束、协作要求 |
+
+典型写入内容包括：
+
+- 重点关注哪些数据与信号
+- 结论应该保守还是激进
+- 如何使用上游 Department 结果
+- 必须包含哪些风险提示或引用要求
+- 禁止做哪些推断或越权判断
+
+为降低用户手写 prompt 的门槛，二期在 **Agent 编辑页** 增加 `Guidance Copilot`：
+
+- 页面采用左右分栏：左侧编辑表单，右侧固定聊天栏
+- Copilot 使用 **独立模型选择**，通过 `llm_config_id` 指定，不影响 Agent 自身运行模型
+- 聊天记录仅在**本次编辑会话**中保留，刷新页面或离开后失效，不写入数据库
+- 每轮对话返回两部分：`assistant_message`（正常回复）和 `candidate_guidance_prompt`（候选草稿）
+- 用户点击“应用到 Guidance Prompt”后，候选草稿才写回左侧表单；系统**不自动覆盖**用户已有内容
+
+第一阶段只在编辑页提供该能力，创建页仍保持轻量表单；待交互成熟后，再评估是否扩展到创建页。
 
 ### 3.2 Department
 
@@ -1442,6 +1469,15 @@ class EventBus:
 
 页面布局细节在前端设计阶段确定，当前文档不约束具体分区方式。
 
+补充一条编辑主线（第二阶段）：
+
+```text
+进入 Agent 编辑页 → 右侧 Guidance Copilot 多轮对话 → 生成候选草稿
+→ 用户点击“应用到 Guidance Prompt” → 左侧微调 → 保存 Agent
+```
+
+这条主线的目标不是替代用户编辑，而是降低写作门槛、缩短 prompt 打磨时间，同时保留人工确认。
+
 ---
 
 ## 16. 可观测性设计
@@ -2345,6 +2381,46 @@ async def resolve_tool_sources(
 | model 手动填写 provider/model/key | 下拉选择已配置 LLM（+ 高级选项：自定义配置） |
 | tool_sources 手动填写 MCP URI | 下拉选择已注册 MCP Server → 勾选工具 |
 | 仅支持 local + mcp 工具 | 新增 API 工具选择（从已创建 API 工具列表中勾选） |
+| `guidance_prompt` 纯文本手填 | 保留手填，同时在编辑页右侧增加 Guidance Copilot 多轮对话栏 |
+
+#### 22.6.5 Agent Guidance Copilot（编辑页）
+
+**页面布局**：
+
+```text
+┌──────────────────────────────┬──────────────────────────────┐
+│ 左侧：Agent 编辑表单          │ 右侧：Guidance Copilot       │
+│ name / role / system prompt  │ Copilot 模型选择             │
+│ guidance_prompt 文本框       │ 消息流 / 输入框 / 候选草稿   │
+└──────────────────────────────┴──────────────────────────────┘
+```
+
+**交互原则**：
+
+1. 右侧 Copilot 只服务 `guidance_prompt` 生成，不修改 Agent 其他字段
+2. Copilot 模型独立选择，并明确标注“仅用于生成工作指导，不影响 Agent 运行模型”
+3. 候选草稿以独立卡片展示，用户手动点击“应用到 Guidance Prompt”后才回填左侧表单
+4. 候选草稿可多次覆盖更新，但左侧表单始终保留最终确认权
+5. 会话不持久化；离开页面后重新进入即从空白会话开始
+
+**后端接口**：
+
+`POST /api/agents/guidance-copilot/respond`
+
+请求体包含：
+
+- `copilot_llm_config_id`：Copilot 专用模型配置
+- `agent_context`：当前编辑中的 Agent 草稿（`name`、`role_description`、`system_prompt`、`guidance_prompt`）
+- `messages`：当前临时聊天记录（`role` + `content`）
+- `mode`：`chat` / `refine` / `summarize_to_draft`
+
+响应体包含：
+
+- `assistant_message`：Copilot 当前轮回复
+- `candidate_guidance_prompt`：基于本轮上下文整理出的候选草稿
+- `suggested_followups`：可选，推荐用户继续细化的问题
+
+第一阶段接口采用普通 `POST -> JSON` 响应，不强制流式；后续若对话长度和等待时间成为瓶颈，再升级为流式返回。
 
 ### 22.7 数据库表汇总
 

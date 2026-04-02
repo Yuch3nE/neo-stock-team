@@ -2,8 +2,8 @@
 
 | 属性 | 值 |
 |------|-----|
-| **日期** | 2026-03-30 |
-| **版本** | v2（基于 v1 补充工具体系、YAML 配置、多模型、DB 兼容、自实现 ReAct） |
+| **日期** | 2026-04-03 |
+| **版本** | v2.1（补充 Agent Guidance Copilot 规划） |
 | **配套文档** | [设计文档](design.md) · [技术栈](tech-stack.md) |
 
 ---
@@ -56,6 +56,10 @@
     - [M14 Redis 集成](#m14-redis-集成)
     - [M15 Agent 级可观测性](#m15-agent-级可观测性)
     - [M16 前端二期](#m16-前端二期)
+    - [M17 Model 管理](#m17-model-管理)
+    - [M18 MCP 管理](#m18-mcp-管理)
+    - [M19 Tools（API 工具）管理](#m19-toolsapi-工具管理)
+    - [M20 Agent Guidance Copilot](#m20-agent-guidance-copilot)
   - [验收标准](#验收标准)
     - [一期完成标准](#一期完成标准)
     - [二期完成标准](#二期完成标准)
@@ -93,6 +97,7 @@
 | **M17** | Model 管理 | M10 |
 | **M18** | MCP 管理 | M10 |
 | **M19** | Tools（API 工具）管理 | M10 |
+| **M20** | Agent Guidance Copilot | M16, M17 |
 
 ---
 
@@ -495,6 +500,28 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 - Agent 创建可引用 API 工具，运行时自动包装为 BaseTool
 - `is_data_source=true` 的 API 工具返回值自动收集为 data_attachments
 
+### M20 Agent Guidance Copilot
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M20.1 | Copilot 请求/响应 Schema | `schemas/agent.py` 或独立 schema：定义 `GuidanceCopilotMessage`、`GuidanceCopilotRequest`、`GuidanceCopilotResponse` |
+| M20.2 | 专用生成接口 | `api/agents.py`：新增 `POST /api/agents/guidance-copilot/respond`，接收当前 Agent 草稿、Copilot 模型配置和临时聊天记录 |
+| M20.3 | Copilot 执行服务 | `engine/llm.py` 或独立服务模块：根据 `copilot_llm_config_id` 创建 ChatModel，生成 `assistant_message` 与 `candidate_guidance_prompt` |
+| M20.4 | 编辑页工作台布局 | `frontend`：Agent 编辑页升级为左右分栏，左侧保留 `AgentForm`，右侧新增固定 `Guidance Copilot` 聊天栏 |
+| M20.5 | Copilot 模型选择器 | 复用 `llm_configs` 配置池，右侧单独选择 Copilot 使用的模型，并明确提示“仅用于生成工作指导” |
+| M20.6 | 临时会话状态管理 | 前端本地状态维护本次编辑中的聊天记录、候选草稿、错误状态；刷新页面即清空，不入库 |
+| M20.7 | 候选草稿卡片 | Copilot 每轮返回候选 `guidance_prompt` 草稿；用户点击“应用到 Guidance Prompt”后，才写回左侧表单 |
+| M20.8 | 回归测试 | 后端接口测试 + 前端编辑页交互测试：模型选择、聊天请求、草稿回填、用户手动保存 |
+
+**交付标准**：
+
+- Agent 编辑页右侧存在固定 Guidance Copilot 聊天栏
+- Copilot 可独立选择模型，不影响 Agent 自身运行模型
+- 多轮对话可持续生成和优化候选 `guidance_prompt`
+- 用户点击“应用到 Guidance Prompt”后，左侧字段正确回填且不自动覆盖
+- 聊天记录仅本次编辑会话有效，刷新后清空
+- API 与前端测试覆盖主路径：发送消息 → 返回回复与候选草稿 → 应用回填 → 保存成功
+
 ---
 
 ## 验收标准
@@ -527,3 +554,4 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 7. Model 管理：LLM 配置集中管理（CRUD + 加密存储 API Key + 连通性测试），Agent 创建从配置列表选择
 8. MCP 管理：MCP Server 集中注册（CRUD + 连接测试 + 工具发现 + 单工具调试），Agent 按需选择工具
 9. API 工具管理：自定义 HTTP API 工具（CRUD + 参数模板 + 测试调用 + SSRF 防护），运行时包装为 BaseTool
+10. Agent Guidance Copilot：编辑页支持多轮对话生成 `guidance_prompt`，使用独立 Copilot 模型，并通过候选草稿卡片手动回填
