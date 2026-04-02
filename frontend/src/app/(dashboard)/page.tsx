@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Plus, Bot, Building2, GitFork, History } from "lucide-react";
+import { Bot, Building2, GitFork, History } from "lucide-react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+
 import { QuickStats } from "@/components/layout/quick-stats";
 
 const quickLinks = [

@@ -5,12 +5,13 @@
 // ---------------------- Common ----------------------
 
 export interface ModelConfig {
-  provider: string;
-  model: string;
-  temperature: number;
-  max_tokens: number;
-  base_url: string | null;
-  api_key_env: string | null;
+  llm_config_id?: string | null;
+  provider?: string;
+  model?: string;
+  temperature?: number;
+  max_tokens?: number;
+  base_url?: string | null;
+  api_key_env?: string | null;
 }
 
 export interface LocalToolSource {
@@ -244,4 +245,61 @@ export interface SSEEvent {
 
 export interface APIError {
   detail: string | Record<string, unknown>;
+}
+
+// ---------------------- LLM Config ----------------------
+
+export interface LLMConfigCreate {
+  name: string;
+  provider: string;
+  model: string;
+  base_url?: string | null;
+  api_key?: string | null;
+  api_key_env?: string | null;
+  temperature?: number;
+  max_tokens?: number;
+  extra_params?: Record<string, unknown> | null;
+  is_active?: boolean;
+}
+
+export interface LLMConfigUpdate {
+  name?: string;
+  provider?: string;
+  model?: string;
+  base_url?: string | null;
+  api_key?: string | null;
+  api_key_env?: string | null;
+  temperature?: number;
+  max_tokens?: number;
+  extra_params?: Record<string, unknown> | null;
+  is_active?: boolean;
+}
+
+export interface LLMConfigResponse {
+  id: string;
+  name: string;
+  provider: string;
+  model: string;
+  base_url: string | null;
+  api_key_masked: string | null;
+  api_key_env: string | null;
+  temperature: number;
+  max_tokens: number;
+  extra_params: Record<string, unknown> | null;
+  is_active: boolean;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LLMTestRequest {
+  prompt?: string;
+}
+
+export interface LLMTestResult {
+  success: boolean;
+  latency_ms: number | null;
+  model_response: string | null;
+  error_type: string | null;
+  error_message: string | null;
 }

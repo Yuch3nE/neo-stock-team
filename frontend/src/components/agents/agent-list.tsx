@@ -19,9 +19,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useAgents, useDeleteAgent } from "@/hooks/use-agents";
 import { toast } from "sonner";
+import { useLLMConfigs } from "@/hooks/use-llm-configs";
 
 export function AgentList() {
   const { data: agents, isLoading } = useAgents();
+  const { data: llmConfigs } = useLLMConfigs();
   const deleteAgent = useDeleteAgent();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
@@ -75,7 +77,7 @@ export function AgentList() {
           <TableRow key={agent.id}>
             <TableCell className="font-medium">{agent.name}</TableCell>
             <TableCell className="max-w-xs truncate text-muted-foreground">{agent.role_description ?? "—"}</TableCell>
-            <TableCell>{agent.model_config_json ? <Badge variant="secondary">{agent.model_config_json.model}</Badge> : "—"}</TableCell>
+            <TableCell>{agent.model_config_json ? <Badge variant="secondary">{agent.model_config_json.llm_config_id ? llmConfigs?.find(c => c.id === agent.model_config_json?.llm_config_id)?.name || "关联配置" : agent.model_config_json.model || "默认模型"}</Badge> : "—"}</TableCell>
             <TableCell>{agent.tool_sources_json?.length ?? 0}</TableCell>
             <TableCell className="space-x-1 text-right">
               <Link href={`/agents/${agent.id}/edit`}>

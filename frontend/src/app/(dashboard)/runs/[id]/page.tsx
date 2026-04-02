@@ -16,7 +16,6 @@ import { DataAttachmentViewer } from "@/components/reports/data-attachment-viewe
 import { useRun, useRunSteps, useRunDocs } from "@/hooks/use-runs";
 import { useWorkflow } from "@/hooks/use-workflows";
 import { runStatusLabel, runStatusVariant } from "@/lib/status";
-import type { WorkflowRunResponse } from "@/types/api";
 
 function stepStatusVariant(status: string) {
   switch (status) {

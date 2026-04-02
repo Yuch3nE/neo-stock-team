@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bot, Building2, GitFork, History, LogOut, Moon, Sun } from "lucide-react";
+import { Bot, Building2, GitFork, History, LogOut, Moon, Sun, Cpu } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 const navItems = [
+  { href: "/models", label: "Model 管理", icon: Cpu },
   { href: "/agents", label: "Agent 管理", icon: Bot },
   { href: "/departments", label: "Department 管理", icon: Building2 },
   { href: "/workflows", label: "Workflow 管理", icon: GitFork },
