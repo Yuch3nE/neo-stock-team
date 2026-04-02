@@ -11,7 +11,7 @@ from neo_stock_team.engine.events import (
     DEPARTMENT_MEMBER_COMPLETED,
     DEPARTMENT_MEMBER_START,
 )
-from neo_stock_team.engine.llm import create_chat_model
+from neo_stock_team.engine.llm import resolve_model_config
 from neo_stock_team.engine.prompts import (
     build_bear_opening_messages,
     build_bull_opening_messages,
@@ -28,13 +28,13 @@ from neo_stock_team.engine.work_modes.base import (
     MemberOutput,
     WorkMode,
 )
-from neo_stock_team.schemas.common import ModelConfig
 from neo_stock_team.tools.registry import resolve_tool_sources
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
     from langchain_core.tools import BaseTool
     from langchain_mcp_adapters.client import MultiServerMCPClient
+    from sqlalchemy.ext.asyncio import AsyncSession
 
     from neo_stock_team.engine.events import EventEmitter
 
@@ -72,6 +72,7 @@ class DebateMode(WorkMode):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        session: AsyncSession | None = None,
         user_input: str | None = None,
         event_emitter: EventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
@@ -88,9 +89,9 @@ class DebateMode(WorkMode):
         judge_agent = agent_configs[judge_id]
 
         # 初始化 model + tools（多轮复用）
-        bull_model, bull_tools = await self._init_agent_resources(bull_agent, mcp_client)
-        bear_model, bear_tools = await self._init_agent_resources(bear_agent, mcp_client)
-        judge_model, judge_tools = await self._init_agent_resources(judge_agent, mcp_client)
+        bull_model, bull_tools = await self._init_agent_resources(bull_agent, mcp_client, session)
+        bear_model, bear_tools = await self._init_agent_resources(bear_agent, mcp_client, session)
+        judge_model, judge_tools = await self._init_agent_resources(judge_agent, mcp_client, session)
 
         # 构建 system messages
         bull_sys = build_debate_system_message(bull_agent, "正方（看多）", department.objective)
@@ -301,9 +302,9 @@ class DebateMode(WorkMode):
     async def _init_agent_resources(
         agent: AgentConfig,
         mcp_client: MultiServerMCPClient | None,
+        session: AsyncSession | None,
     ) -> tuple[BaseChatModel, list[BaseTool]]:
         """初始化 Agent 的 LLM model 和 tools，供多轮复用。"""
-        model_config = ModelConfig(**(agent.model_config_dict or {"provider": "openai", "model": "gpt-4o"}))
-        model = create_chat_model(model_config)
+        model = await resolve_model_config(agent.model_config_dict, session)
         tools = await resolve_tool_sources(agent.tool_sources or [], mcp_client=mcp_client)
         return model, tools

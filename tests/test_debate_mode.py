@@ -48,6 +48,13 @@ def _make_mock_model(responses: list[AIMessageChunk]) -> MagicMock:
     return model
 
 
+def _make_model_resolver(factory):
+    async def _resolve(model_config_dict, session=None):
+        return factory(model_config_dict)
+
+    return _resolve
+
+
 def _make_debate_dept(
     debate_rounds: int | None = 1,
     judge_agent_id: str | None = "judge1",
@@ -130,9 +137,11 @@ async def test_debate_run_collaboration_basic(monkeypatch):
         return m
 
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.debate.create_chat_model",
-        lambda cfg: make_labeled_model(
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(
+            lambda cfg: make_labeled_model(
             "bull" if "bull" in str(cfg) else ("bear" if "bear" in str(cfg) else "judge")
+            )
         ),
     )
     # 使用 model_config_dict 来区分 agent
@@ -186,8 +195,8 @@ async def test_debate_run_collaboration_multi_round(monkeypatch):
 
     monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_run_agent)
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.debate.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
 
     dept = _make_debate_dept(debate_rounds=3)
@@ -225,8 +234,8 @@ async def test_debate_early_termination(monkeypatch):
 
     monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_run_agent)
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.debate.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
 
     dept = _make_debate_dept(debate_rounds=3)
@@ -263,8 +272,8 @@ async def test_debate_extra_context_format(monkeypatch):
 
     monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_run_agent)
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.debate.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
 
     dept = _make_debate_dept(debate_rounds=1)
@@ -317,7 +326,10 @@ async def test_debate_data_attachments_merged(monkeypatch):
         m._call_count = 0
         return m
 
-    monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.create_chat_model", make_model)
+    monkeypatch.setattr(
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(make_model),
+    )
 
     dept = _make_debate_dept(debate_rounds=1)
     agent_configs = {
@@ -354,8 +366,8 @@ async def test_debate_events_emitted(monkeypatch):
 
     monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_run_agent)
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.debate.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
 
     dept = _make_debate_dept(debate_rounds=2)
@@ -401,8 +413,8 @@ async def test_debate_default_rounds(monkeypatch):
 
     monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_run_agent)
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.debate.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
 
     dept = _make_debate_dept(debate_rounds=None)

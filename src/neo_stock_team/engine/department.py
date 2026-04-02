@@ -10,12 +10,11 @@ from neo_stock_team.engine.events import (
     DEPARTMENT_MANAGER_START,
     DEPARTMENT_START,
 )
-from neo_stock_team.engine.llm import create_chat_model
+from neo_stock_team.engine.llm import resolve_model_config
 from neo_stock_team.engine.prompts import build_manager_messages
 from neo_stock_team.engine.types import DepartmentResultPackage
 from neo_stock_team.engine.work_modes import get_work_mode
 from neo_stock_team.engine.work_modes.base import AgentConfig, DepartmentConfig
-from neo_stock_team.schemas.common import ModelConfig
 from neo_stock_team.tools.registry import resolve_tool_sources
 
 if TYPE_CHECKING:
@@ -137,6 +136,7 @@ async def run_department(
         agent_configs=agent_configs,
         upstream_results=upstream_results,
         user_input=user_input,
+        session=session,
         event_emitter=event_emitter,
         mcp_client=mcp_client,
     )
@@ -149,6 +149,7 @@ async def execute_department(
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None = None,
     user_input: str | None = None,
+    session: AsyncSession | None = None,
     event_emitter: EventEmitter | None = None,
     mcp_client: MultiServerMCPClient | None = None,
 ) -> DepartmentResultPackage:
@@ -170,6 +171,7 @@ async def execute_department(
             agent_configs=agent_configs,
             upstream_results=upstream_results,
             user_input=user_input,
+            session=session,
             event_emitter=event_emitter,
             mcp_client=mcp_client,
         )
@@ -180,6 +182,7 @@ async def execute_department(
             agent_configs=agent_configs,
             upstream_results=upstream_results,
             user_input=user_input,
+            session=session,
             event_emitter=event_emitter,
             mcp_client=mcp_client,
         )
@@ -204,6 +207,7 @@ async def _execute_simplified(
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None,
     user_input: str | None,
+    session: AsyncSession | None,
     event_emitter: EventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
 ) -> DepartmentResultPackage:
@@ -213,8 +217,7 @@ async def _execute_simplified(
     agent_id = department.member_agent_ids[0]
     agent = agent_configs[agent_id]
 
-    model_config = ModelConfig(**(agent.model_config_dict or {"provider": "openai", "model": "gpt-4o"}))
-    model = create_chat_model(model_config)
+    model = await resolve_model_config(agent.model_config_dict, session)
 
     tools = await resolve_tool_sources(
         agent.tool_sources or [],
@@ -255,6 +258,7 @@ async def _execute_standard(
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None,
     user_input: str | None,
+    session: AsyncSession | None,
     event_emitter: EventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
 ) -> DepartmentResultPackage:
@@ -267,6 +271,7 @@ async def _execute_standard(
         department=department,
         agent_configs=agent_configs,
         upstream_results=upstream_results,
+        session=session,
         user_input=user_input,
         event_emitter=event_emitter,
         mcp_client=mcp_client,
@@ -289,8 +294,7 @@ async def _execute_standard(
             {"department_id": department.id, "manager_id": manager_id, "manager_name": manager.name},
         )
 
-    manager_model_config = ModelConfig(**(manager.model_config_dict or {"provider": "openai", "model": "gpt-4o"}))
-    manager_model = create_chat_model(manager_model_config)
+    manager_model = await resolve_model_config(manager.model_config_dict, session)
 
     manager_tools = await resolve_tool_sources(
         manager.tool_sources or [],

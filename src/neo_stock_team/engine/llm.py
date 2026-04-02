@@ -10,6 +10,8 @@ from langchain_core.language_models import BaseChatModel
 from neo_stock_team.schemas.common import ModelConfig
 
 if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
     from neo_stock_team.config import ProviderSettings, ReasoningConfig
 
 logger = logging.getLogger(__name__)
@@ -135,7 +137,15 @@ def create_chat_model(model_config: ModelConfig) -> BaseChatModel:
     }
 
     if provider in (LLMProvider.OPENAI, LLMProvider.DEEPSEEK, LLMProvider.DASHSCOPE, LLMProvider.OPENAI_COMPATIBLE):
-        return _create_openai_compatible(provider, provider_config, model_config, api_key, provider_settings, common_kwargs, reasoning)
+        return _create_openai_compatible(
+            provider,
+            provider_config,
+            model_config,
+            api_key,
+            provider_settings,
+            common_kwargs,
+            reasoning,
+        )
 
     if provider == LLMProvider.ANTHROPIC:
         return _create_anthropic(api_key, model_config, common_kwargs, reasoning)
@@ -363,8 +373,8 @@ async def test_llm_connectivity(
 
 
 async def resolve_model_config(
-    model_config_dict: dict,
-    session,
+    model_config_dict: dict[str, Any] | None,
+    session: AsyncSession | None = None,
 ) -> BaseChatModel:
     """从 Agent 的 model_config_json 解析出 ChatModel。
 
@@ -372,8 +382,13 @@ async def resolve_model_config(
     - llm_config_id 存在时，从数据库查询 LLMConfig 创建
     - 否则使用内联字段（向后兼容）
     """
-    llm_config_id = model_config_dict.get("llm_config_id")
+    resolved_config = model_config_dict or {"provider": "openai", "model": "gpt-4o"}
+    llm_config_id = resolved_config.get("llm_config_id")
     if llm_config_id:
+        if session is None:
+            msg = f"引用 LLM 配置 {llm_config_id!r} 时必须提供数据库 session"
+            raise ValueError(msg)
+
         from neo_stock_team.config import get_settings
         from neo_stock_team.repositories.llm_config import get_llm_config
         from neo_stock_team.utils.crypto import decrypt_api_key
@@ -403,5 +418,5 @@ async def resolve_model_config(
         )
 
     # 内联模式（向后兼容）
-    mc = ModelConfig(**{k: v for k, v in model_config_dict.items() if k != "llm_config_id"})
+    mc = ModelConfig(**{k: v for k, v in resolved_config.items() if k != "llm_config_id"})
     return create_chat_model(mc)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from langchain_core.messages import AIMessageChunk
@@ -53,6 +53,13 @@ def _make_agent_config(agent_id: str, name: str = "测试Agent") -> AgentConfig:
     )
 
 
+def _make_model_resolver(factory):
+    async def _resolve(model_config_dict, session=None):
+        return factory(model_config_dict)
+
+    return _resolve
+
+
 # --- auto department 辅助函数测试 ---
 
 
@@ -76,8 +83,8 @@ async def test_simplified_path_single_agent(monkeypatch):
     mock_model = _make_mock_model([response])
 
     monkeypatch.setattr(
-        "neo_stock_team.engine.department.create_chat_model",
-        lambda _: mock_model,
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(lambda _: mock_model),
     )
 
     dept = DepartmentConfig(
@@ -108,8 +115,8 @@ async def test_simplified_path_auto_dept(monkeypatch):
     mock_model = _make_mock_model([response])
 
     monkeypatch.setattr(
-        "neo_stock_team.engine.department.create_chat_model",
-        lambda _: mock_model,
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(lambda _: mock_model),
     )
 
     auto_dept_id = make_auto_department_id("prefetch_agent")
@@ -130,6 +137,44 @@ async def test_simplified_path_auto_dept(monkeypatch):
 
     assert result["department_id"] == auto_dept_id
     assert "预取数据完成" in result["final_result"]
+
+
+async def test_simplified_path_resolves_llm_config_id(monkeypatch):
+    """简化路径引用 llm_config_id 时，应通过解析器创建模型。"""
+    response = AIMessageChunk(content="配置模型输出")
+    resolved_model = _make_mock_model([response])
+    resolve_model = AsyncMock(return_value=resolved_model)
+
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.resolve_model_config",
+        resolve_model,
+    )
+
+    dept = DepartmentConfig(
+        id="dept_single_config_ref",
+        name="单人引用配置",
+        work_mode="sequential",
+        objective="分析股价",
+        member_agent_ids=["agent1"],
+        manager_agent_id=None,
+    )
+    agent = AgentConfig(
+        id="agent1",
+        name="分析师A",
+        system_prompt="你是分析师A",
+        model_config_dict={"provider": "", "model": "", "llm_config_id": "cfg_1"},
+    )
+    session = MagicMock()
+
+    result = await execute_department(
+        department=dept,
+        step_id="step_cfg_ref",
+        agent_configs={"agent1": agent},
+        session=session,
+    )
+
+    resolve_model.assert_awaited_once_with(agent.model_config_dict, session)
+    assert result["final_result"] == "配置模型输出"
 
 
 # --- 标准路径测试 ---
@@ -154,12 +199,12 @@ async def test_standard_path_3_members_with_manager(monkeypatch):
         return model
 
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.sequential.create_chat_model",
-        make_model_for_call,
+        "neo_stock_team.engine.work_modes.sequential.resolve_model_config",
+        _make_model_resolver(make_model_for_call),
     )
     monkeypatch.setattr(
-        "neo_stock_team.engine.department.create_chat_model",
-        make_model_for_call,
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(make_model_for_call),
     )
 
     dept = DepartmentConfig(
@@ -187,6 +232,71 @@ async def test_standard_path_3_members_with_manager(monkeypatch):
     assert result["step_id"] == "step_research"
     assert "综合结论" in result["final_result"]
     assert result["completed_at"]
+
+
+async def test_standard_path_resolves_llm_config_id_for_member_and_manager(monkeypatch):
+    """标准路径引用 llm_config_id 时，成员和 manager 都应走解析器。"""
+    from neo_stock_team.engine.types import AgentResult
+
+    member_model = MagicMock(name="member_model")
+    manager_model = MagicMock(name="manager_model")
+    resolve_member_model = AsyncMock(return_value=member_model)
+    resolve_manager_model = AsyncMock(return_value=manager_model)
+
+    monkeypatch.setattr(
+        "neo_stock_team.engine.work_modes.sequential.resolve_model_config",
+        resolve_member_model,
+    )
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.resolve_model_config",
+        resolve_manager_model,
+    )
+
+    async def mock_member_run_agent(model, tools, messages, **kwargs):
+        assert model is member_model
+        return AgentResult(output="成员分析结果", messages=messages)
+
+    async def mock_manager_run_agent(model, tools, messages, **kwargs):
+        assert model is manager_model
+        return AgentResult(output="经理综合结论", messages=messages)
+
+    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.run_agent", mock_member_run_agent)
+    monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_manager_run_agent)
+
+    dept = DepartmentConfig(
+        id="dept_config_ref",
+        name="引用配置部门",
+        work_mode="sequential",
+        objective="形成研究结论",
+        member_agent_ids=["agentA"],
+        manager_agent_id="manager1",
+    )
+    agent_configs = {
+        "agentA": AgentConfig(
+            id="agentA",
+            name="分析师A",
+            system_prompt="你是分析师A",
+            model_config_dict={"provider": "", "model": "", "llm_config_id": "cfg_member"},
+        ),
+        "manager1": AgentConfig(
+            id="manager1",
+            name="研究经理",
+            system_prompt="你是研究经理",
+            model_config_dict={"provider": "", "model": "", "llm_config_id": "cfg_manager"},
+        ),
+    }
+    session = MagicMock()
+
+    result = await execute_department(
+        department=dept,
+        step_id="step_config_ref",
+        agent_configs=agent_configs,
+        session=session,
+    )
+
+    resolve_member_model.assert_awaited_once_with(agent_configs["agentA"].model_config_dict, session)
+    resolve_manager_model.assert_awaited_once_with(agent_configs["manager1"].model_config_dict, session)
+    assert result["final_result"] == "经理综合结论"
 
 
 # --- data_attachments 合并测试 ---
@@ -221,8 +331,14 @@ async def test_data_attachments_merged(monkeypatch):
         call_idx += 1
         return m
 
-    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.create_chat_model", make_model)
-    monkeypatch.setattr("neo_stock_team.engine.department.create_chat_model", make_model)
+    monkeypatch.setattr(
+        "neo_stock_team.engine.work_modes.sequential.resolve_model_config",
+        _make_model_resolver(make_model),
+    )
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(make_model),
+    )
     monkeypatch.setattr(
         "neo_stock_team.engine.work_modes.sequential.resolve_tool_sources",
         lambda sources, **kw: _async_return([get_finance]),
@@ -286,8 +402,14 @@ async def test_department_events_emitted(monkeypatch):
         call_idx += 1
         return m
 
-    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.create_chat_model", make_model)
-    monkeypatch.setattr("neo_stock_team.engine.department.create_chat_model", make_model)
+    monkeypatch.setattr(
+        "neo_stock_team.engine.work_modes.sequential.resolve_model_config",
+        _make_model_resolver(make_model),
+    )
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(make_model),
+    )
 
     dept = DepartmentConfig(
         id="evt_dept",
@@ -333,14 +455,14 @@ async def test_sequential_upstream_only_first_member(monkeypatch):
 
     response = AIMessageChunk(content="经理总结")
     monkeypatch.setattr(
-        "neo_stock_team.engine.department.create_chat_model",
-        lambda _: _make_mock_model([response]),
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(lambda _: _make_mock_model([response])),
     )
 
     mock_model = MagicMock()
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.sequential.create_chat_model",
-        lambda _: mock_model,
+        "neo_stock_team.engine.work_modes.sequential.resolve_model_config",
+        _make_model_resolver(lambda _: mock_model),
     )
 
     dept = DepartmentConfig(
@@ -390,8 +512,8 @@ async def test_standard_path_missing_manager(monkeypatch):
     # monkeypatch 以避免真实 LLM 调用
     response = AIMessageChunk(content="dummy")
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.sequential.create_chat_model",
-        lambda _: _make_mock_model([response]),
+        "neo_stock_team.engine.work_modes.sequential.resolve_model_config",
+        _make_model_resolver(lambda _: _make_mock_model([response])),
     )
 
     dept = DepartmentConfig(
@@ -440,12 +562,12 @@ async def test_debate_department_standard_path(monkeypatch):
     monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_run_agent)
     monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_run_agent)
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.debate.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
     monkeypatch.setattr(
-        "neo_stock_team.engine.department.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
 
     dept = DepartmentConfig(
@@ -505,12 +627,12 @@ async def test_debate_department_manager_receives_verdict(monkeypatch):
     monkeypatch.setattr("neo_stock_team.engine.work_modes.debate.run_agent", mock_debate_run_agent)
     monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_manager_run_agent)
     monkeypatch.setattr(
-        "neo_stock_team.engine.work_modes.debate.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.work_modes.debate.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
     monkeypatch.setattr(
-        "neo_stock_team.engine.department.create_chat_model",
-        lambda _: MagicMock(),
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
     )
 
     dept = DepartmentConfig(
@@ -563,8 +685,14 @@ async def test_sequential_member_failure_continues(monkeypatch):
 
     monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.run_agent", mock_run_agent)
     monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_run_agent)
-    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.create_chat_model", lambda _: MagicMock())
-    monkeypatch.setattr("neo_stock_team.engine.department.create_chat_model", lambda _: MagicMock())
+    monkeypatch.setattr(
+        "neo_stock_team.engine.work_modes.sequential.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
+    )
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
+    )
 
     dept = DepartmentConfig(
         id="dept_partial_fail",
@@ -612,8 +740,14 @@ async def test_sequential_member_failure_injects_notice_to_manager(monkeypatch):
 
     monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.run_agent", mock_member_run_agent)
     monkeypatch.setattr("neo_stock_team.engine.department.run_agent", mock_manager_run_agent)
-    monkeypatch.setattr("neo_stock_team.engine.work_modes.sequential.create_chat_model", lambda _: MagicMock())
-    monkeypatch.setattr("neo_stock_team.engine.department.create_chat_model", lambda _: MagicMock())
+    monkeypatch.setattr(
+        "neo_stock_team.engine.work_modes.sequential.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
+    )
+    monkeypatch.setattr(
+        "neo_stock_team.engine.department.resolve_model_config",
+        _make_model_resolver(lambda _: MagicMock()),
+    )
 
     dept = DepartmentConfig(
         id="dept_notice",

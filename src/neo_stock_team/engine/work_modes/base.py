@@ -8,6 +8,7 @@ from neo_stock_team.engine.types import AgentResult, DataAttachment
 
 if TYPE_CHECKING:
     from langchain_mcp_adapters.client import MultiServerMCPClient
+    from sqlalchemy.ext.asyncio import AsyncSession
 
     from neo_stock_team.engine.events import EventEmitter
 
@@ -72,6 +73,7 @@ class WorkMode(ABC):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        session: AsyncSession | None = None,
         user_input: str | None = None,
         event_emitter: EventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
@@ -82,6 +84,7 @@ class WorkMode(ABC):
             department: Department 配置
             agent_configs: agent_id → AgentConfig 映射（包含所有成员 Agent）
             upstream_results: 上游 step 结果包（step_id → DepartmentResultPackage）
+            session: 数据库会话（解析 llm_config_id 时需要）
             event_emitter: 事件发射器
             mcp_client: MCP 客户端（可选）
 

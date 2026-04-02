@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from neo_stock_team.engine.agent import run_agent
 from neo_stock_team.engine.events import DEPARTMENT_MEMBER_COMPLETED, DEPARTMENT_MEMBER_START
-from neo_stock_team.engine.llm import create_chat_model
+from neo_stock_team.engine.llm import resolve_model_config
 from neo_stock_team.engine.prompts import build_member_context_messages, build_member_system_message
 from neo_stock_team.engine.types import AgentResult
 from neo_stock_team.engine.work_modes.base import (
@@ -15,11 +15,11 @@ from neo_stock_team.engine.work_modes.base import (
     MemberOutput,
     WorkMode,
 )
-from neo_stock_team.schemas.common import ModelConfig
 from neo_stock_team.tools.registry import resolve_tool_sources
 
 if TYPE_CHECKING:
     from langchain_mcp_adapters.client import MultiServerMCPClient
+    from sqlalchemy.ext.asyncio import AsyncSession
 
     from neo_stock_team.engine.events import EventEmitter
 
@@ -45,6 +45,7 @@ class SequentialMode(WorkMode):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        session: AsyncSession | None = None,
         user_input: str | None = None,
         event_emitter: EventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
@@ -67,8 +68,7 @@ class SequentialMode(WorkMode):
                 )
 
             # 构建 LLM
-            model_config = ModelConfig(**(agent.model_config_dict or {"provider": "openai", "model": "gpt-4o"}))
-            model = create_chat_model(model_config)
+            model = await resolve_model_config(agent.model_config_dict, session)
 
             # 解析工具
             tools = await resolve_tool_sources(
