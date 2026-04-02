@@ -43,7 +43,7 @@ function buildGraph(
 ) {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
-  g.setGraph({ rankdir: "LR", nodesep: 50, ranksep: 80 });
+  g.setGraph({ rankdir: "LR", nodesep: 50, ranksep: 120 });
 
   const nodes: Node[] = steps.map((step) => {
     const status = stepStatuses?.[step.id];
@@ -122,25 +122,34 @@ function buildGraph(
     step.depends_on.forEach((dep) => {
       // 允许 __end__ 被选作依赖，但在视图上展示为 step.id -> __end__
       const isEnd = dep === "__end__";
+      const isStart = dep === "__start__";
       const source = isEnd ? step.id : dep;
       const target = isEnd ? "__end__" : step.id;
 
       const isRunning = stepStatuses?.[step.id] === "running";
+      
+      let dashArray = "none";
+      if (isEnd || isStart) dashArray = "5, 5";
+
+      let color = isRunning ? "#3b82f6" : "#cbd5e1";
+      if (!isRunning && (isEnd || isStart)) color = "#94a3b8";
+
       edges.push({
         id: `${source}->${target}`,
         source,
         target,
-        type: "smoothstep",
+        type: (isEnd || isStart) ? "default" : "smoothstep",
         animated: isRunning,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           width: 15,
           height: 15,
-          color: isRunning ? "#3b82f6" : "#cbd5e1"
+          color: color
         },
         style: {
-          stroke: isRunning ? "#3b82f6" : "#cbd5e1",
+          stroke: color,
           strokeWidth: isRunning ? 2.5 : 2,
+          strokeDasharray: dashArray,
         },
       });
     });
