@@ -42,8 +42,8 @@ export function RunSplitView({ steps, departments }: RunSplitViewProps) {
           <h3 className="text-base font-semibold">DAG 状态</h3>
           <span className="text-xs text-muted-foreground">点击节点查看对应输出</span>
         </div>
-        <div className="flex-1 w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-lg">
-          <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} />
+        <div className="flex-1 w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-lg overflow-hidden" style={{ minHeight: 0 }}>
+          <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} height={510} />
         </div>
       </div>
 

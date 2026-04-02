@@ -13,6 +13,7 @@ interface DagPreviewProps {
   stepStatuses?: Record<string, string>;
   onNodeClick?: (stepId: string) => void;
   selectedStepId?: string | null;
+  height?: number;
 }
 
 const NODE_WIDTH = 260;
@@ -147,7 +148,7 @@ function buildGraph(
   return { nodes: layoutedNodes, edges };
 }
 
-export function DagPreview({ steps, stepStatuses, onNodeClick, selectedStepId }: DagPreviewProps) {
+export function DagPreview({ steps, stepStatuses, onNodeClick, selectedStepId, height = 420 }: DagPreviewProps) {
   const { data: departments } = useDepartments();
   const { data: agents } = useAgents();
 
@@ -187,7 +188,7 @@ export function DagPreview({ steps, stepStatuses, onNodeClick, selectedStepId }:
   }
 
   return (
-    <div className="h-full min-h-[300px] w-full overflow-hidden">
+    <div style={{ width: "100%", height }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
