@@ -8,16 +8,16 @@ from pathlib import Path
 import sqlalchemy as sa
 
 
-def _load_migration_module():
+def _load_migration_module(filename: str, module_name: str):
     """按文件路径加载迁移模块，避免依赖 alembic 目录为包。"""
 
     migration_path = (
         Path(__file__).resolve().parents[1]
         / "alembic"
         / "versions"
-        / "d793d68b023a_add_failure_reason_to_workflow_runs.py"
+        / filename
     )
-    spec = importlib.util.spec_from_file_location("failure_reason_migration", migration_path)
+    spec = importlib.util.spec_from_file_location(module_name, migration_path)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -25,7 +25,14 @@ def _load_migration_module():
     return module
 
 
-migration = _load_migration_module()
+failure_reason_migration = _load_migration_module(
+    "d793d68b023a_add_failure_reason_to_workflow_runs.py",
+    "failure_reason_migration",
+)
+llm_configs_migration = _load_migration_module(
+    "12666e63e855_add_llm_configs_table.py",
+    "llm_configs_migration",
+)
 
 
 def test_add_failure_reason_migration_adds_nullable_text_column(monkeypatch):
@@ -37,9 +44,9 @@ def test_add_failure_reason_migration_adds_nullable_text_column(monkeypatch):
         captured["table_name"] = table_name
         captured["column"] = column
 
-    monkeypatch.setattr(migration.op, "add_column", fake_add_column)
+    monkeypatch.setattr(failure_reason_migration.op, "add_column", fake_add_column)
 
-    migration.upgrade()
+    failure_reason_migration.upgrade()
 
     assert captured["table_name"] == "workflow_runs"
     column = captured["column"]
@@ -47,3 +54,49 @@ def test_add_failure_reason_migration_adds_nullable_text_column(monkeypatch):
     assert column.name == "failure_reason"
     assert isinstance(column.type, sa.Text)
     assert column.nullable is True
+
+
+def test_add_llm_configs_migration_creates_expected_columns(monkeypatch):
+    """llm_configs 迁移应创建包含核心字段的完整表结构。"""
+
+    captured: dict[str, object] = {}
+
+    def fake_create_table(table_name: str, *columns: sa.Column, **kwargs: object) -> None:
+        captured["table_name"] = table_name
+        captured["columns"] = columns
+        captured["kwargs"] = kwargs
+
+    def fake_create_index(index_name: str, table_name: str, columns: list[str], *, unique: bool) -> None:
+        captured["index_name"] = index_name
+        captured["index_table_name"] = table_name
+        captured["index_columns"] = columns
+        captured["index_unique"] = unique
+
+    monkeypatch.setattr(llm_configs_migration.op, "create_table", fake_create_table)
+    monkeypatch.setattr(llm_configs_migration.op, "create_index", fake_create_index)
+    monkeypatch.setattr(llm_configs_migration.op, "f", lambda name: name)
+
+    llm_configs_migration.upgrade()
+
+    assert captured["table_name"] == "llm_configs"
+    columns = captured["columns"]
+    assert isinstance(columns, tuple)
+    assert columns, "迁移不应创建空表"
+
+    column_names = [col.name for col in columns if isinstance(col, sa.Column)]
+    for required in [
+        "id",
+        "name",
+        "provider",
+        "model",
+        "temperature",
+        "max_tokens",
+        "owner_id",
+        "created_at",
+        "updated_at",
+    ]:
+        assert required in column_names
+
+    assert captured["index_table_name"] == "llm_configs"
+    assert captured["index_columns"] == ["owner_id"]
+    assert captured["index_unique"] is False
