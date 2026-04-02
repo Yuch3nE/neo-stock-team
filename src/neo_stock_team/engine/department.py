@@ -9,6 +9,7 @@ from neo_stock_team.engine.events import (
     DEPARTMENT_COMPLETED,
     DEPARTMENT_MANAGER_START,
     DEPARTMENT_START,
+    DepartmentEventEmitter,
 )
 from neo_stock_team.engine.llm import resolve_model_config
 from neo_stock_team.engine.prompts import build_manager_messages
@@ -22,6 +23,9 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from neo_stock_team.engine.events import EventEmitter
+
+    # DepartmentEventEmitter 也兼容 EventEmitter 接口
+    AnyEventEmitter = EventEmitter | DepartmentEventEmitter
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +168,9 @@ async def execute_department(
             {"department_id": department.id, "department_name": department.name, "step_id": step_id},
         )
 
+    # 创建带 department 上下文的 event emitter，传给 agent 执行器
+    dept_emitter = DepartmentEventEmitter(event_emitter, department.id, department.name) if event_emitter else None
+
     if _is_simplified_path(department):
         result_package = await _execute_simplified(
             department=department,
@@ -172,7 +179,7 @@ async def execute_department(
             upstream_results=upstream_results,
             user_input=user_input,
             session=session,
-            event_emitter=event_emitter,
+            event_emitter=dept_emitter,
             mcp_client=mcp_client,
         )
     else:
@@ -183,7 +190,7 @@ async def execute_department(
             upstream_results=upstream_results,
             user_input=user_input,
             session=session,
-            event_emitter=event_emitter,
+            event_emitter=dept_emitter,
             mcp_client=mcp_client,
         )
 
@@ -208,7 +215,7 @@ async def _execute_simplified(
     upstream_results: dict[str, Any] | None,
     user_input: str | None,
     session: AsyncSession | None,
-    event_emitter: EventEmitter | None,
+    event_emitter: EventEmitter | DepartmentEventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
 ) -> DepartmentResultPackage:
     """单人 Department 简化路径：Agent 输出即 final_result，跳过 manager 收口。"""
@@ -259,7 +266,7 @@ async def _execute_standard(
     upstream_results: dict[str, Any] | None,
     user_input: str | None,
     session: AsyncSession | None,
-    event_emitter: EventEmitter | None,
+    event_emitter: EventEmitter | DepartmentEventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
 ) -> DepartmentResultPackage:
     """标准路径：WorkMode 协作 → manager 收口 → final_result。"""

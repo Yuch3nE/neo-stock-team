@@ -59,6 +59,43 @@ class EventEmitter:
             except Exception:
                 logger.exception("EventEmitter callback error for %s", event_type)
 
+    async def aemit(self, event_type: str, data: dict[str, Any]) -> None:
+        """异步版本的 emit，await 所有 async callback，确保事件即时发送。"""
+        for cb in self._listeners.get(event_type, []):
+            try:
+                result = cb(data)
+                if asyncio.iscoroutine(result):
+                    await result
+            except Exception:
+                logger.exception("EventEmitter async callback error for %s", event_type)
+
+
+class DepartmentEventEmitter:
+    """包装 EventEmitter，自动为所有事件注入 department 上下文信息。"""
+
+    def __init__(
+        self,
+        inner: EventEmitter,
+        department_id: str,
+        department_name: str = "",
+    ) -> None:
+        self._inner = inner
+        self._department_id = department_id
+        self._department_name = department_name
+
+    def _enrich(self, data: dict[str, Any]) -> dict[str, Any]:
+        enriched = {"department_id": self._department_id, "department_name": self._department_name, **data}
+        return enriched
+
+    def emit(self, event_type: str, data: dict[str, Any]) -> None:
+        self._inner.emit(event_type, self._enrich(data))
+
+    async def aemit(self, event_type: str, data: dict[str, Any]) -> None:
+        await self._inner.aemit(event_type, self._enrich(data))
+
+    def subscribe(self, event_type: str, callback: Callback) -> None:
+        self._inner.subscribe(event_type, callback)
+
 
 # ---------------------------------------------------------------------------
 # 进程内事件总线（一期：asyncio.Queue；二期替换为 Redis Pub/Sub）

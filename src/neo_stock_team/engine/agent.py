@@ -21,6 +21,7 @@ from neo_stock_team.engine.events import (
     AGENT_STREAMING_DELTA,
     AGENT_TOOL_CALLING,
     AGENT_TOOL_RESULT,
+    DepartmentEventEmitter,
     EventEmitter,
 )
 from neo_stock_team.engine.types import AgentResult, DataAttachment
@@ -84,7 +85,7 @@ async def run_agent(
     *,
     max_tool_rounds: int = 15,
     tool_timeout_seconds: float = 30.0,
-    event_emitter: EventEmitter | None = None,
+    event_emitter: EventEmitter | DepartmentEventEmitter | None = None,
     running_summary: RunningSummary | None = None,
     max_tokens_before_summary: int | None = None,
 ) -> AgentResult:
@@ -128,7 +129,16 @@ async def run_agent(
                     async for chunk in bound_model.astream(messages):
                         response = chunk if response is None else cast(AIMessageChunk, response + chunk)
                         if event_emitter:
-                            event_emitter.emit(AGENT_STREAMING_DELTA, {"chunk": chunk})
+                            # 提取文本 delta 用于前端流式显示
+                            delta_text = ""
+                            if isinstance(chunk.content, str):
+                                delta_text = chunk.content
+                            elif isinstance(chunk.content, list):
+                                delta_text = "".join(
+                                    part.get("text", "") if isinstance(part, dict) else str(part)
+                                    for part in chunk.content
+                                )
+                            await event_emitter.aemit(AGENT_STREAMING_DELTA, {"delta": delta_text})
         except RetryError as exc:
             raise AgentExecutionError(f"LLM 调用重试耗尽（3 次）: {exc.last_attempt.exception()}") from exc
         except Exception as exc:

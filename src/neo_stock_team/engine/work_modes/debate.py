@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from langchain_mcp_adapters.client import MultiServerMCPClient
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from neo_stock_team.engine.events import EventEmitter
+    from neo_stock_team.engine.events import DepartmentEventEmitter, EventEmitter
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ class DebateMode(WorkMode):
         upstream_results: dict[str, Any] | None,
         session: AsyncSession | None = None,
         user_input: str | None = None,
-        event_emitter: EventEmitter | None = None,
+        event_emitter: EventEmitter | DepartmentEventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
     ) -> CollaborationResult:
         total_rounds = department.debate_rounds or DEFAULT_DEBATE_ROUNDS

@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from langchain_mcp_adapters.client import MultiServerMCPClient
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from neo_stock_team.engine.events import EventEmitter
+    from neo_stock_team.engine.events import DepartmentEventEmitter, EventEmitter
 
 
 @dataclass
@@ -75,7 +75,7 @@ class WorkMode(ABC):
         upstream_results: dict[str, Any] | None,
         session: AsyncSession | None = None,
         user_input: str | None = None,
-        event_emitter: EventEmitter | None = None,
+        event_emitter: EventEmitter | DepartmentEventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
     ) -> CollaborationResult:
         """执行内部协作。
