@@ -32,3 +32,5 @@ def test_board_page_exists_and_uses_collaboration_workbench() -> None:
     assert "看板" in source
     assert "WorkflowCollaborationWorkbench" in source
     assert "RunSplitView" not in source
+    assert "BoardSummaryCards" not in source
+    assert "BoardRecentRuns" not in source

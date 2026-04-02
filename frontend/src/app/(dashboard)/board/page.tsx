@@ -11,11 +11,9 @@ import {
 } from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
 import { useDepartments } from "@/hooks/use-departments";
-import { useRun, useRuns, useRunSteps, useStartRun } from "@/hooks/use-runs";
+import { useRun, useRunSteps, useStartRun } from "@/hooks/use-runs";
 import { useSSE } from "@/hooks/use-sse";
 import { useWorkflows } from "@/hooks/use-workflows";
-import { BoardRecentRuns } from "@/components/board/board-recent-runs";
-import { BoardSummaryCards } from "@/components/board/board-summary-cards";
 import { RunProgressBanner } from "@/components/board/run-progress-banner";
 import { WorkflowCollaborationWorkbench } from "@/components/board/workflow-collaboration-workbench";
 import { Badge } from "@/components/ui/badge";
@@ -30,9 +28,8 @@ import type { WorkflowResponse } from "@/types/api";
 
 export default function BoardPage() {
   const { data: workflows, isLoading: workflowsLoading } = useWorkflows();
-  const { data: departments, isLoading: departmentsLoading } = useDepartments();
-  const { data: agents, isLoading: agentsLoading } = useAgents();
-  const { data: runs } = useRuns();
+  const { data: departments } = useDepartments();
+  const { data: agents } = useAgents();
 
   const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowResponse | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -80,11 +77,6 @@ export default function BoardPage() {
     workflows?.filter((workflow) =>
       workflow.name.toLowerCase().includes(searchQuery.toLowerCase()),
     ) ?? [];
-
-  const workflowNameMap = useMemo(
-    () => Object.fromEntries((workflows ?? []).map((workflow) => [workflow.id, workflow.name])),
-    [workflows],
-  );
 
   const selectedDepartmentIds = useMemo(
     () =>
@@ -135,12 +127,6 @@ export default function BoardPage() {
 
     return summary;
   }, [mergedStepStatuses, selectedWorkflow]);
-
-  const activeRunCount = useMemo(
-    () =>
-      (runs ?? []).filter((run) => run.status === "pending" || run.status === "running").length,
-    [runs],
-  );
 
   const workflowDescription =
     selectedWorkflow?.description?.trim() ||
@@ -198,13 +184,6 @@ export default function BoardPage() {
           )}
         </div>
       </div>
-
-      <BoardSummaryCards
-        workflowCount={workflows?.length ?? 0}
-        agentCount={agents?.length ?? 0}
-        departmentCount={departments?.length ?? 0}
-        activeRunCount={activeRunCount}
-      />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
         <Card className="border-border/60 bg-card/95 shadow-sm">
@@ -368,54 +347,32 @@ export default function BoardPage() {
         />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.55fr)]">
-        <Card className="border-border/60 bg-card/95 shadow-sm">
-          <CardHeader className="border-b border-border/50">
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <GitFork className="h-4 w-4" />
-              <CardTitle className="text-base">实时协作工作台</CardTitle>
-            </div>
-            <CardDescription>左侧查看 Workflow 协作舞台，右侧查看按角色分段的输出流。</CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            {selectedWorkflow ? (
-              <WorkflowCollaborationWorkbench
-                  steps={selectedWorkflow.steps}
-                  departments={departments ?? []}
-                  agents={agents ?? []}
-                  stepStatuses={mergedStepStatuses}
-                  stepRuns={runSteps}
-                />
-            ) : (
-              <div className="pb-4">
-                <div className="flex h-[360px] items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/20 text-sm text-muted-foreground">
-                  等待加载 Workflow...
-                </div>
+      <Card className="border-border/60 bg-card/95 shadow-sm">
+        <CardHeader className="border-b border-border/50">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <GitFork className="h-4 w-4" />
+            <CardTitle className="text-base">实时协作工作台</CardTitle>
+          </div>
+          <CardDescription>左侧查看 Workflow 协作舞台，右侧查看按角色分段的输出流。</CardDescription>
+        </CardHeader>
+        <CardContent className="pt-4">
+          {selectedWorkflow ? (
+            <WorkflowCollaborationWorkbench
+              steps={selectedWorkflow.steps}
+              departments={departments ?? []}
+              agents={agents ?? []}
+              stepStatuses={mergedStepStatuses}
+              stepRuns={runSteps}
+            />
+          ) : (
+            <div className="pb-4">
+              <div className="flex h-[360px] items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/20 text-sm text-muted-foreground">
+                等待加载 Workflow...
               </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {workflowsLoading || departmentsLoading || agentsLoading ? (
-          <Card className="border-border/60 bg-card/95 shadow-sm">
-            <CardHeader>
-              <Skeleton className="h-5 w-24" />
-              <Skeleton className="h-4 w-40" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
-            </CardContent>
-          </Card>
-        ) : (
-          <BoardRecentRuns
-            runs={runs ?? []}
-            workflowNameMap={workflowNameMap}
-            activeRunId={activeRunId}
-          />
-        )}
-      </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
