@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo } from "react";
+import { useTheme } from "next-themes";
 import dagre from "@dagrejs/dagre";
 import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, type Node, type Edge } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -142,55 +143,47 @@ function buildGraph(
 
   const startNode: Node = {
     id: startNodeId,
-    type: "default",
+    type: "input",
     position: { x: 0, y: 0 },
     sourcePosition: Position.Right,
     data: {
       label: (
-        <div className="flex items-center justify-center h-full w-full text-white text-sm font-bold tracking-widest">
+        <div className="flex h-full w-full items-center justify-center rounded-full bg-emerald-500 font-bold tracking-widest text-white shadow-md ring-2 ring-emerald-500/20 dark:bg-emerald-600">
           开始
         </div>
       ),
     },
     style: {
-      background: "#0ea5e9",
-      color: "white",
+      background: "transparent",
       border: "none",
-      borderRadius: "999px",
+      boxShadow: "none",
       width: 72,
       height: 36,
       padding: 0,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
+      
       cursor: "default",
     },
   };
   const endNode: Node = {
     id: endNodeId,
-    type: "default",
+    type: "output",
     position: { x: 0, y: 0 },
     targetPosition: Position.Left,
     data: {
       label: (
-        <div className="flex items-center justify-center h-full w-full text-white text-sm font-bold tracking-widest">
+        <div className="flex h-full w-full items-center justify-center rounded-full bg-slate-500 font-bold tracking-widest text-white shadow-md ring-2 ring-slate-500/20 dark:bg-slate-600">
           结束
         </div>
       ),
     },
     style: {
-      background: "#8b5cf6",
-      color: "white",
+      background: "transparent",
       border: "none",
-      borderRadius: "999px",
+      boxShadow: "none",
       width: 72,
       height: 36,
       padding: 0,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
+      
       cursor: "default",
     },
   };
@@ -243,6 +236,7 @@ function buildGraph(
 }
 
 export function DagPreview({ steps, stepStatuses, onNodeClick, selectedStepId, height = "100%" }: DagPreviewProps) {
+  const { resolvedTheme } = useTheme();
   const { data: departments } = useDepartments();
   const { data: agents } = useAgents();
 
@@ -284,6 +278,7 @@ export function DagPreview({ steps, stepStatuses, onNodeClick, selectedStepId, h
   return (
     <div style={{ width: "100%", height }}>
       <ReactFlow
+        colorMode={resolvedTheme === "dark" ? "dark" : "light"}
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
