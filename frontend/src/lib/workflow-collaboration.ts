@@ -270,6 +270,16 @@ function markRoleStatus(step: WorkflowCollaborationStepModel, roleKey: string, s
   role.isStreaming = status === "running";
 }
 
+function fillRoleContentFromPreview(
+  role: CollaborationRoleModel | undefined,
+  preview: unknown,
+) {
+  if (!role || role.content || typeof preview !== "string" || !preview) {
+    return;
+  }
+  role.content = preview;
+}
+
 function createStepModel(
   step: StepConfig,
   department: DepartmentResponse | undefined,
@@ -441,6 +451,10 @@ function applyEventsToSteps(
       if (role.status === "pending") {
         role.status = "running";
       }
+      fillRoleContentFromPreview(role, data.output_preview);
+      if (role.content) {
+        markUpdated();
+      }
       continue;
     }
 
@@ -488,6 +502,9 @@ function applyEventsToSteps(
       if (fallbackRole) {
         fallbackRole.status = finalStatus;
         fallbackRole.isStreaming = false;
+        if (typeof data.final_result_preview === "string") {
+          fillRoleContentFromPreview(fallbackRole, data.final_result_preview);
+        }
       }
 
       for (const role of step.roles) {

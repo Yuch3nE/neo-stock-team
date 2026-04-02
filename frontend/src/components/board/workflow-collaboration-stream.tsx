@@ -83,6 +83,19 @@ function getStatusLabel(status: string) {
   }
 }
 
+function getEmptyStateLabel(status: string) {
+  switch (status) {
+    case "running":
+      return "该角色正在生成输出...";
+    case "completed":
+      return "该角色已完成，但未产生可展示的文本输出";
+    case "failed":
+      return "该角色执行失败，未生成可展示的文本输出";
+    default:
+      return "等待该角色输出...";
+  }
+}
+
 function StreamSection({ role }: { role: CollaborationRoleModel }) {
   const { icon: Icon, chip } = getRoleVisual(role);
 
@@ -111,7 +124,7 @@ function StreamSection({ role }: { role: CollaborationRoleModel }) {
           <MarkdownRenderer content={role.content} className="text-xs leading-6" />
         ) : (
           <div className="rounded-xl border border-dashed border-border/60 bg-muted/10 px-3 py-6 text-center text-xs text-muted-foreground">
-            等待该角色输出...
+            {getEmptyStateLabel(role.status)}
           </div>
         )}
       </div>

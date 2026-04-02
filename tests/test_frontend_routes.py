@@ -43,3 +43,20 @@ def test_board_workbench_defaults_stream_to_all_steps_until_user_selects() -> No
     assert "const [pinnedStepId, setPinnedStepId]" in source
     assert "selectedStepId={pinnedStepId ?? runningStepId ?? null}" in source
     assert "selectedStepId={pinnedStepId}" in source
+
+
+def test_workflow_collaboration_model_consumes_preview_fields() -> None:
+    model = Path("frontend/src/lib/workflow-collaboration.ts")
+    source = model.read_text(encoding="utf-8")
+
+    assert 'event_type === "agent.llm_end" || event_type === "agent.completed"' in source
+    assert 'typeof data.output_preview === "string"' in source
+    assert 'typeof data.final_result_preview === "string"' in source
+
+
+def test_workflow_collaboration_stream_uses_status_aware_empty_messages() -> None:
+    stream = Path("frontend/src/components/board/workflow-collaboration-stream.tsx")
+    source = stream.read_text(encoding="utf-8")
+
+    assert "该角色已完成，但未产生可展示的文本输出" in source
+    assert "该角色执行失败，未生成可展示的文本输出" in source
