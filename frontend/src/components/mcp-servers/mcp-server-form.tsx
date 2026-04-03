@@ -126,6 +126,15 @@ function formatJsonForDisplay(value: unknown): string {
   return formatted ?? String(value);
 }
 
+function getBriefToolDescription(description: string | null | undefined): string {
+  const normalized = (description ?? "").replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return "暂无工具介绍";
+  }
+
+  return normalized.length > 36 ? `${normalized.slice(0, 36)}...` : normalized;
+}
+
 function buildInvokeArgsFromFields(fields: SchemaFieldDefinition[], values: Record<string, string>): Record<string, unknown> {
   const args: Record<string, unknown> = {};
 
@@ -448,7 +457,7 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
                               >
                                 <div className="min-w-0">
                                   <div className="truncate font-medium text-foreground">{tool.name}</div>
-                                  <div className="text-xs text-muted-foreground">{expanded ? "当前调试工具" : "点击展开查看介绍"}</div>
+                                  <div className="truncate text-xs text-muted-foreground">{getBriefToolDescription(tool.description)}</div>
                                 </div>
                                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                   <span>{selectedToolName === tool.name ? "收起介绍" : "展开介绍"}</span>

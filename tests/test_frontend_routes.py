@@ -275,3 +275,12 @@ def test_mcp_server_form_shows_discovered_tools_as_expandable_list() -> None:
     assert "max-h-72 overflow-auto rounded-md border" in source
     assert 'aria-expanded={selectedToolName === tool.name}' in source
     assert 'selectedToolName === tool.name ? "收起介绍" : "展开介绍"' in source
+
+
+def test_mcp_server_form_uses_brief_tool_description_in_list_item() -> None:
+    form = Path("frontend/src/components/mcp-servers/mcp-server-form.tsx")
+    source = form.read_text(encoding="utf-8")
+
+    assert "function getBriefToolDescription(" in source
+    assert "暂无工具介绍" in source
+    assert "truncate text-xs text-muted-foreground" in source
