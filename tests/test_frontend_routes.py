@@ -284,3 +284,13 @@ def test_mcp_server_form_uses_brief_tool_description_in_list_item() -> None:
     assert "function getBriefToolDescription(" in source
     assert "暂无工具介绍" in source
     assert "truncate text-xs text-muted-foreground" in source
+
+
+def test_mcp_server_test_dialog_uses_bounded_expandable_tool_list() -> None:
+    dialog = Path("frontend/src/components/mcp-servers/mcp-server-test-dialog.tsx")
+    source = dialog.read_text(encoding="utf-8")
+
+    assert "max-h-[85vh] overflow-hidden sm:max-w-xl" in source
+    assert "max-h-72 overflow-auto rounded-md border" in source
+    assert 'aria-expanded={expandedToolName === tool.name}' in source
+    assert 'expandedToolName === tool.name ? "收起介绍" : "展开介绍"' in source
