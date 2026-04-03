@@ -48,8 +48,8 @@ function EventRow({ event, index }: { event: SSEEvent; index: number }) {
   if (!description) description = JSON.stringify(data).slice(0, 120);
 
   return (
-    <div className="flex items-start gap-2 py-1.5 border-b border-border/40 last:border-0">
-      <span className="w-8 flex-shrink-0 text-[10px] font-mono text-muted-foreground">#{index + 1}</span>
+    <div className="flex items-start gap-2 border-b border-border/40 py-1.5 last:border-0">
+      <span className="w-8 flex-shrink-0 font-mono text-[10px] text-muted-foreground">#{index + 1}</span>
       <Badge variant={badgeVariant} className="h-4 shrink-0 text-[10px]">
         {label}
       </Badge>
@@ -64,10 +64,7 @@ export function RunTimelineView() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // 过滤掉 streaming_delta 事件
-  const filteredEvents = useMemo(
-    () => events.filter((e) => e.event_type !== "agent.streaming_delta"),
-    [events]
-  );
+  const filteredEvents = useMemo(() => events.filter((e) => e.event_type !== "agent.streaming_delta"), [events]);
 
   // 检查是否有正在输出的部门
   const hasActiveStreaming = Object.values(streamingActive).some(Boolean);
@@ -80,9 +77,7 @@ export function RunTimelineView() {
   return (
     <ScrollArea className="h-full rounded-lg border">
       <div className="flex flex-col p-3">
-        {filteredEvents.length === 0 && !hasActiveStreaming && (
-          <p className="py-4 text-center text-xs text-muted-foreground">等待事件…</p>
-        )}
+        {filteredEvents.length === 0 && !hasActiveStreaming && <p className="py-4 text-center text-xs text-muted-foreground">等待事件…</p>}
         {filteredEvents.map((evt, i) => (
           <EventRow key={`${evt.seq}-${i}`} event={evt} index={i} />
         ))}

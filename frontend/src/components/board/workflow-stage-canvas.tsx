@@ -30,18 +30,10 @@ function getStageTypeLabel(type: WorkflowStageModel["type"]) {
   }
 }
 
-export function WorkflowStageCanvas({
-  stage,
-  model,
-  selectedStepId,
-  onSelectStep,
-}: WorkflowStageCanvasProps) {
+export function WorkflowStageCanvas({ stage, model, selectedStepId, onSelectStep }: WorkflowStageCanvasProps) {
   if (!stage) {
     return (
-      <WorkspacePanel
-        title="当前阶段协作图"
-        description="选择一个阶段后，这里会展示对应的协作画布。"
-      >
+      <WorkspacePanel title="当前阶段协作图" description="选择一个阶段后，这里会展示对应的协作画布。">
         <div className="min-h-[160px]" />
       </WorkspacePanel>
     );
@@ -63,22 +55,17 @@ export function WorkflowStageCanvas({
       }
       contentClassName="flex flex-col gap-4 pt-4"
     >
-        <div className="grid gap-3 md:grid-cols-3">
-          <WorkspaceMetricCard icon={GitFork} label="当前阶段步骤数" value={stage.stepIds.length} />
-          <WorkspaceMetricCard icon={Target} label="运行中步骤" value={stage.runningSteps} />
-          <WorkspaceMetricCard
-            icon={Target}
-            label="当前焦点步骤"
-            value={<span className="truncate text-sm">{selectedStepId ?? stage.currentStepId ?? "等待调度"}</span>}
-          />
-        </div>
-
-        <WorkflowCollaborationGraph
-          model={model}
-          selectedStepId={selectedStepId ?? stage.currentStepId}
-          onSelectStep={onSelectStep}
-          height={760}
+      <div className="grid gap-3 md:grid-cols-3">
+        <WorkspaceMetricCard icon={GitFork} label="当前阶段步骤数" value={stage.stepIds.length} />
+        <WorkspaceMetricCard icon={Target} label="运行中步骤" value={stage.runningSteps} />
+        <WorkspaceMetricCard
+          icon={Target}
+          label="当前焦点步骤"
+          value={<span className="truncate text-sm">{selectedStepId ?? stage.currentStepId ?? "等待调度"}</span>}
         />
+      </div>
+
+      <WorkflowCollaborationGraph model={model} selectedStepId={selectedStepId ?? stage.currentStepId} onSelectStep={onSelectStep} height={760} />
     </WorkspacePanel>
   );
 }

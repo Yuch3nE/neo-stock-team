@@ -2,36 +2,15 @@
 
 import { useMemo } from "react";
 import dagre from "@dagrejs/dagre";
-import {
-  Background,
-  Controls,
-  MarkerType,
-  ReactFlow,
-  type Edge,
-  type Node,
-  type NodeProps,
-  type NodeTypes,
-} from "@xyflow/react";
+import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node, type NodeProps, type NodeTypes } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useTheme } from "next-themes";
-import {
-  ArrowDown,
-  ArrowUp,
-  Bot,
-  Brain,
-  CircleDashed,
-  Scale,
-  Users,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Bot, Brain, CircleDashed, Scale, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
 import { cn } from "@/lib/utils";
 import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
-import {
-  type CollaborationRoleModel,
-  type WorkflowCollaborationModel,
-  type WorkflowCollaborationStepModel,
-} from "@/lib/workflow-collaboration";
+import { type CollaborationRoleModel, type WorkflowCollaborationModel, type WorkflowCollaborationStepModel } from "@/lib/workflow-collaboration";
 
 const NODE_WIDTH = 360;
 
@@ -126,10 +105,8 @@ function getRoleTokens(role: CollaborationRoleModel) {
   if (role.kind === "agent") {
     return {
       icon: Bot,
-      chipClassName:
-        "border-primary/30 bg-primary/10 text-primary",
-      cardClassName:
-        "border-primary/20 bg-primary/[0.06] text-foreground",
+      chipClassName: "border-primary/30 bg-primary/10 text-primary",
+      cardClassName: "border-primary/20 bg-primary/[0.06] text-foreground",
     };
   }
 
@@ -153,13 +130,7 @@ function getRoleStatusLabel(status: string) {
   }
 }
 
-function RoleCard({
-  role,
-  compact = false,
-}: {
-  role: CollaborationRoleModel;
-  compact?: boolean;
-}) {
+function RoleCard({ role, compact = false }: { role: CollaborationRoleModel; compact?: boolean }) {
   const { icon: Icon, chipClassName, cardClassName } = getRoleTokens(role);
   const isActive = role.isStreaming || role.status === "running";
 
@@ -169,24 +140,17 @@ function RoleCard({
         "rounded-xl border px-3 py-3 transition-all",
         compact ? "min-h-[96px]" : "min-h-[112px]",
         cardClassName,
-        isActive && "shadow-[0_0_0_1px_rgba(56,189,248,0.35)]",
+        isActive && "shadow-[0_0_0_1px_rgba(56,189,248,0.35)]"
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
-          <div
-            className={cn(
-              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-background/70",
-              chipClassName,
-            )}
-          >
+          <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-background/70", chipClassName)}>
             <Icon className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{role.title}</div>
-            <div className="truncate text-[11px] text-muted-foreground">
-              {role.subtitle}
-            </div>
+            <div className="truncate text-[11px] text-muted-foreground">{role.subtitle}</div>
           </div>
         </div>
         <Badge variant={isActive ? "secondary" : "outline"} className="text-[10px]">
@@ -197,10 +161,7 @@ function RoleCard({
   );
 }
 
-function WorkflowStepNode({
-  data,
-  selected,
-}: NodeProps<WorkflowCollaborationNode>) {
+function WorkflowStepNode({ data, selected }: NodeProps<WorkflowCollaborationNode>) {
   const step = data.step;
   const tokens = getStepStatusTokens(step.status);
   const memberRoles = step.roles.filter((role) => role.kind === "member");
@@ -213,21 +174,17 @@ function WorkflowStepNode({
       className={cn(
         "rounded-[26px] border bg-card/95 p-4 text-card-foreground shadow-lg ring-1",
         tokens.border,
-        selected ? "ring-primary/35" : tokens.ring,
+        selected ? "ring-primary/35" : tokens.ring
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className={cn("h-2.5 w-2.5 rounded-full", tokens.dot)} />
-            <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">
-              Step
-            </span>
+            <span className="font-mono text-[10px] tracking-[0.24em] text-muted-foreground uppercase">Step</span>
           </div>
           <div className="mt-2 truncate text-lg font-semibold">{step.title}</div>
-          <div className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
-            {step.subtitle}
-          </div>
+          <div className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{step.subtitle}</div>
         </div>
         <div className="flex flex-col items-end gap-2">
           <Badge variant={tokens.badge} className="text-[10px]">
@@ -263,12 +220,7 @@ function WorkflowStepNode({
         ) : (
           <>
             {!!memberRoles.length && (
-              <div
-                className={cn(
-                  "grid gap-3",
-                  memberRoles.length > 1 ? "grid-cols-2" : "grid-cols-1",
-                )}
-              >
+              <div className={cn("grid gap-3", memberRoles.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
                 {memberRoles.map((role) => (
                   <RoleCard key={role.key} role={role} compact />
                 ))}
@@ -296,12 +248,8 @@ const nodeTypes: NodeTypes = {
 
 function estimateNodeHeight(step: WorkflowCollaborationStepModel) {
   const baseHeight = 176;
-  const memberRows = step.workMode === "debate"
-    ? 1
-    : Math.max(1, Math.ceil(step.roles.filter((role) => role.kind === "member").length / 2));
-  const extraRows =
-    step.roles.filter((role) => role.kind !== "member").length +
-    (step.currentPhase ? 1 : 0);
+  const memberRows = step.workMode === "debate" ? 1 : Math.max(1, Math.ceil(step.roles.filter((role) => role.kind === "member").length / 2));
+  const extraRows = step.roles.filter((role) => role.kind !== "member").length + (step.currentPhase ? 1 : 0);
 
   return baseHeight + memberRows * 96 + extraRows * 84;
 }
@@ -353,12 +301,7 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
 
   const layoutedEdges: Edge[] = model.edges.map((edge) => {
     const sourceStep = model.steps.find((step) => step.stepId === edge.source);
-    const color =
-      sourceStep?.status === "completed"
-        ? "#10b981"
-        : sourceStep?.status === "running"
-          ? "#38bdf8"
-          : "#64748b";
+    const color = sourceStep?.status === "completed" ? "#10b981" : sourceStep?.status === "running" ? "#38bdf8" : "#64748b";
 
     return {
       id: `${edge.source}->${edge.target}`,
@@ -392,12 +335,7 @@ interface WorkflowCollaborationGraphProps {
   height?: number | string;
 }
 
-export function WorkflowCollaborationGraph({
-  model,
-  selectedStepId,
-  onSelectStep,
-  height = 760,
-}: WorkflowCollaborationGraphProps) {
+export function WorkflowCollaborationGraph({ model, selectedStepId, onSelectStep, height = 760 }: WorkflowCollaborationGraphProps) {
   const { resolvedTheme } = useTheme();
 
   const { nodes, edges } = useMemo(() => buildGraphLayout(model), [model]);

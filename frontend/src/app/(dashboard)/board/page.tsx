@@ -73,18 +73,14 @@ export default function BoardPage() {
     () =>
       Array.from(
         new Set(
-          (selectedWorkflow?.steps ?? [])
-            .map((step) => step.department)
-            .filter((departmentId): departmentId is string => Boolean(departmentId)),
-        ),
+          (selectedWorkflow?.steps ?? []).map((step) => step.department).filter((departmentId): departmentId is string => Boolean(departmentId))
+        )
       ),
-    [selectedWorkflow],
+    [selectedWorkflow]
   );
 
   const mergedStepStatuses = useMemo(() => {
-    const statusMap = Object.fromEntries(
-      (selectedWorkflow?.steps ?? []).map((step) => [step.id, "pending"]),
-    );
+    const statusMap = Object.fromEntries((selectedWorkflow?.steps ?? []).map((step) => [step.id, "pending"]));
     for (const step of runSteps ?? []) {
       statusMap[step.step_id] = step.status;
     }
@@ -119,9 +115,7 @@ export default function BoardPage() {
     return summary;
   }, [mergedStepStatuses, selectedWorkflow]);
 
-  const workflowDescription =
-    selectedWorkflow?.description?.trim() ||
-    "围绕当前选中的 Workflow 发起一次运行，并在下方实时观察协作舞台与角色输出。";
+  const workflowDescription = selectedWorkflow?.description?.trim() || "围绕当前选中的 Workflow 发起一次运行，并在下方实时观察协作舞台与角色输出。";
 
   const isRunExecuting = runDetail?.status === "pending" || runDetail?.status === "running";
 
@@ -223,13 +217,7 @@ export default function BoardPage() {
             <WorkspaceMetricCard icon={Target} label="当前目标" value={selectedWorkflow?.name ?? "等待选择 Workflow"} />
           </div>
 
-          <WorkspacePanel
-            tone="muted"
-            title="工作流简介"
-            description={workflowDescription}
-            size="sm"
-            contentClassName="pt-0"
-          >
+          <WorkspacePanel tone="muted" title="工作流简介" description={workflowDescription} size="sm" contentClassName="pt-0">
             <div />
           </WorkspacePanel>
         </WorkspacePanel>
@@ -248,10 +236,7 @@ export default function BoardPage() {
         />
       </div>
 
-      <WorkspacePanel
-        title="实时协作工作台"
-        description="左侧查看 Workflow 协作舞台，右侧查看按角色分段的输出流。"
-      >
+      <WorkspacePanel title="实时协作工作台" description="左侧查看 Workflow 协作舞台，右侧查看按角色分段的输出流。">
         {selectedWorkflow ? (
           <WorkflowCollaborationWorkbench
             steps={selectedWorkflow.steps}

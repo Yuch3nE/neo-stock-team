@@ -13,14 +13,7 @@ interface WorkspaceSectionTitleProps {
   className?: string;
 }
 
-export function WorkspaceSectionTitle({
-  title,
-  description,
-  badge,
-  badgeVariant = "outline",
-  action,
-  className,
-}: WorkspaceSectionTitleProps) {
+export function WorkspaceSectionTitle({ title, description, badge, badgeVariant = "outline", action, className }: WorkspaceSectionTitleProps) {
   return (
     <div className={cn("flex flex-wrap items-start justify-between gap-3", className)}>
       <div className="flex min-w-0 flex-col gap-1">

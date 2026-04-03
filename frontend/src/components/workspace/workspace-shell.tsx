@@ -15,20 +15,15 @@ interface WorkspaceShellProps {
   className?: string;
 }
 
-export function WorkspaceShell({
-  title,
-  description,
-  badge,
-  badgeVariant = "outline",
-  actions,
-  meta,
-  children,
-  className,
-}: WorkspaceShellProps) {
+export function WorkspaceShell({ title, description, badge, badgeVariant = "outline", actions, meta, children, className }: WorkspaceShellProps) {
   return (
     <div className={cn("flex flex-col gap-6 p-6 lg:p-8", className)}>
       <div className="flex flex-col gap-3">
-        {badge ? <Badge variant={badgeVariant} className="w-fit">{badge}</Badge> : null}
+        {badge ? (
+          <Badge variant={badgeVariant} className="w-fit">
+            {badge}
+          </Badge>
+        ) : null}
         <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="text-3xl font-bold tracking-tight">{title}</h1>

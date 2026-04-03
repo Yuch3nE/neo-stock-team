@@ -16,21 +16,14 @@ interface RunSplitViewProps {
   heightClassName?: string;
 }
 
-export function RunSplitView({
-  steps,
-  departments,
-  heightClassName = "h-[calc(100vh-220px)] min-h-[600px]",
-}: RunSplitViewProps) {
+export function RunSplitView({ steps, departments, heightClassName = "h-[calc(100vh-220px)] min-h-[600px]" }: RunSplitViewProps) {
   const stepStatuses = useRunStore((s) => s.stepStatuses);
   const discoveredDepartments = useRunStore((s) => s.discoveredDepartments);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
 
   // 合并 prop 传入的 departments 和 SSE 事件中发现的 departments（去重）
   const allDeptIds = new Set(departments.map((d) => d.id));
-  const mergedDepartments = [
-    ...departments,
-    ...discoveredDepartments.filter((d) => !allDeptIds.has(d.id)),
-  ];
+  const mergedDepartments = [...departments, ...discoveredDepartments.filter((d) => !allDeptIds.has(d.id))];
 
   const handleNodeClick = (stepId: string) => {
     setSelectedStepId((prev) => (prev === stepId ? null : stepId));
@@ -51,7 +44,7 @@ export function RunSplitView({
         className="w-[35%] min-w-[350px] overflow-hidden"
         contentClassName="flex flex-1 flex-col pt-0"
       >
-        <div className="relative flex-1 w-full overflow-hidden rounded-lg bg-muted/30" style={{ minHeight: 0 }}>
+        <div className="relative w-full flex-1 overflow-hidden rounded-lg bg-muted/30" style={{ minHeight: 0 }}>
           <div className="absolute inset-0">
             <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} height="100%" />
           </div>
@@ -64,23 +57,23 @@ export function RunSplitView({
         className="flex-1 overflow-hidden"
         contentClassName="flex flex-1 flex-col gap-4 overflow-y-auto pr-2"
       >
-          {displayDepartments.length === 0 ? (
-            <WorkspaceEmptyState
-              icon={CircleDashed}
-              title={selectedStepId ? "该节点暂无输出" : "等待中"}
-              description={selectedStepId ? "当前选中的节点还没有产生可展示输出。" : "运行开始后，这里会出现各部门的流式输出。"}
-              className="flex-1"
-            />
-          ) : (
-            displayDepartments.map((dept) => {
-              const step = steps.find((s) => s.department === dept.id);
-              return (
-                <div key={dept.id} className="min-h-[250px] flex-1 border border-border/60 rounded-md overflow-hidden bg-background">
-                  <StreamingPanel departmentId={dept.id} stepId={step?.id} title={dept.name} />
-                </div>
-              );
-            })
-          )}
+        {displayDepartments.length === 0 ? (
+          <WorkspaceEmptyState
+            icon={CircleDashed}
+            title={selectedStepId ? "该节点暂无输出" : "等待中"}
+            description={selectedStepId ? "当前选中的节点还没有产生可展示输出。" : "运行开始后，这里会出现各部门的流式输出。"}
+            className="flex-1"
+          />
+        ) : (
+          displayDepartments.map((dept) => {
+            const step = steps.find((s) => s.department === dept.id);
+            return (
+              <div key={dept.id} className="min-h-[250px] flex-1 overflow-hidden rounded-md border border-border/60 bg-background">
+                <StreamingPanel departmentId={dept.id} stepId={step?.id} title={dept.name} />
+              </div>
+            );
+          })
+        )}
       </WorkspacePanel>
     </div>
   );

@@ -1,14 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { cn } from "@/lib/utils";
 
 interface WorkspaceEmptyStateProps {
@@ -19,13 +12,7 @@ interface WorkspaceEmptyStateProps {
   className?: string;
 }
 
-export function WorkspaceEmptyState({
-  icon: Icon,
-  title,
-  description,
-  action,
-  className,
-}: WorkspaceEmptyStateProps) {
+export function WorkspaceEmptyState({ icon: Icon, title, description, action, className }: WorkspaceEmptyStateProps) {
   return (
     <Empty className={cn("min-h-[220px] border border-dashed border-border/70 bg-muted/20", className)}>
       <EmptyHeader>

@@ -1,28 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  CircleDashed,
-  Bot,
-  Brain,
-  ChevronDown,
-  ChevronUp,
-  Loader2,
-  Scale,
-  Users,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, CircleDashed, Bot, Brain, ChevronDown, ChevronUp, Loader2, Scale, Users } from "lucide-react";
 import { MarkdownRenderer } from "@/components/reports/markdown-renderer";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
 import { cn } from "@/lib/utils";
 import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
-import {
-  type CollaborationRoleModel,
-  type WorkflowCollaborationStepModel,
-} from "@/lib/workflow-collaboration";
+import { type CollaborationRoleModel, type WorkflowCollaborationStepModel } from "@/lib/workflow-collaboration";
 
 function getRoleVisual(role: CollaborationRoleModel) {
   if (role.team === "bull") {
@@ -101,7 +87,7 @@ function StreamSection({ role }: { role: CollaborationRoleModel }) {
     <section
       className={cn(
         "rounded-2xl border border-border/60 bg-background/80 transition-all",
-        role.isStreaming && "border-primary/50 bg-primary/5 shadow-[0_0_0_1px_rgba(59,130,246,0.25)]",
+        role.isStreaming && "border-primary/50 bg-primary/5 shadow-[0_0_0_1px_rgba(59,130,246,0.25)]"
       )}
     >
       <button
@@ -119,15 +105,9 @@ function StreamSection({ role }: { role: CollaborationRoleModel }) {
             <div className="truncate text-sm font-semibold">{role.title}</div>
             <div className="truncate text-xs text-muted-foreground">
               {role.subtitle}
-              <span className="ml-2 text-[11px]">
-                {collapsed ? "点击展开查看输出" : "点击收起输出"}
-              </span>
+              <span className="ml-2 text-[11px]">{collapsed ? "点击展开查看输出" : "点击收起输出"}</span>
             </div>
-            {collapsed && (
-              <div className="mt-1 truncate text-xs text-muted-foreground/90">
-                {getCollapsedPreview(role)}
-              </div>
-            )}
+            {collapsed && <div className="mt-1 truncate text-xs text-muted-foreground/90">{getCollapsedPreview(role)}</div>}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -171,7 +151,7 @@ function StepStreamCard({
     <div
       className={cn(
         "rounded-[24px] border bg-card/95 shadow-sm transition-colors",
-        selected ? "border-primary/40 ring-1 ring-primary/15" : statusMeta.panelClassName,
+        selected ? "border-primary/40 ring-1 ring-primary/15" : statusMeta.panelClassName
       )}
     >
       <button
@@ -180,13 +160,9 @@ function StepStreamCard({
         className="flex w-full items-start justify-between gap-3 border-b border-border/50 px-5 py-4 text-left"
       >
         <div className="min-w-0">
-          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">
-            {step.stepId}
-          </div>
+          <div className="font-mono text-[10px] tracking-[0.24em] text-muted-foreground uppercase">{step.stepId}</div>
           <div className="mt-2 truncate text-base font-semibold">{step.title}</div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {step.currentPhase ? `当前阶段：${step.currentPhase}` : step.subtitle}
-          </div>
+          <div className="mt-1 text-xs text-muted-foreground">{step.currentPhase ? `当前阶段：${step.currentPhase}` : step.subtitle}</div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Badge variant="outline" className="text-[10px]">
@@ -214,12 +190,7 @@ interface WorkflowCollaborationStreamProps {
   onSelectStep?: (stepId: string) => void;
 }
 
-export function WorkflowCollaborationStream({
-  steps,
-  selectedStepId,
-  visibleStepIds,
-  onSelectStep,
-}: WorkflowCollaborationStreamProps) {
+export function WorkflowCollaborationStream({ steps, selectedStepId, visibleStepIds, onSelectStep }: WorkflowCollaborationStreamProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const displaySteps = useMemo(() => {
@@ -228,9 +199,7 @@ export function WorkflowCollaborationStream({
     }
     if (visibleStepIds?.length) {
       const visibleSet = new Set(visibleStepIds);
-      return steps
-        .filter((step) => visibleSet.has(step.stepId))
-        .sort((left, right) => right.outputUpdatedAtSeq - left.outputUpdatedAtSeq);
+      return steps.filter((step) => visibleSet.has(step.stepId)).sort((left, right) => right.outputUpdatedAtSeq - left.outputUpdatedAtSeq);
     }
     return [...steps].sort((left, right) => right.outputUpdatedAtSeq - left.outputUpdatedAtSeq);
   }, [selectedStepId, steps, visibleStepIds]);
@@ -243,20 +212,10 @@ export function WorkflowCollaborationStream({
     <ScrollArea className="h-full rounded-[24px] border border-border/60 bg-card/95">
       <div className="flex flex-col gap-4 p-4">
         {displaySteps.length === 0 ? (
-          <WorkspaceEmptyState
-            icon={CircleDashed}
-            title="等待协作输出"
-            description="当前阶段尚未产生可展示的角色输出。"
-            className="h-64"
-          />
+          <WorkspaceEmptyState icon={CircleDashed} title="等待协作输出" description="当前阶段尚未产生可展示的角色输出。" className="h-64" />
         ) : (
           displaySteps.map((step) => (
-            <StepStreamCard
-              key={step.stepId}
-              step={step}
-              selected={step.stepId === selectedStepId}
-              onSelectStep={onSelectStep}
-            />
+            <StepStreamCard key={step.stepId} step={step} selected={step.stepId === selectedStepId} onSelectStep={onSelectStep} />
           ))
         )}
         <div ref={bottomRef} />

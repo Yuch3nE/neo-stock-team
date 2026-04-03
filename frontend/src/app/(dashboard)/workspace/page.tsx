@@ -74,10 +74,7 @@ export default function WorkspacePage() {
   };
 
   const allDeptIds = new Set((departments ?? []).map((department) => department.id));
-  const mergedDepartments = [
-    ...(departments ?? []),
-    ...discoveredDepartments.filter((department) => !allDeptIds.has(department.id)),
-  ];
+  const mergedDepartments = [...(departments ?? []), ...discoveredDepartments.filter((department) => !allDeptIds.has(department.id))];
   const selectedStepCount = selectedWorkflow?.steps.length ?? 0;
   const selectedDeptCount = new Set((selectedWorkflow?.steps ?? []).map((step) => step.department).filter(Boolean)).size;
   const runStatusMeta = getWorkspaceStatusMeta(runDetail?.status);
@@ -131,10 +128,7 @@ export default function WorkspacePage() {
           </div>
 
           <div className="flex items-end">
-            <Button
-              onClick={() => void handleStartRun()}
-              disabled={startRun.isPending || !selectedWorkflow || workflowsLoading}
-            >
+            <Button onClick={() => void handleStartRun()} disabled={startRun.isPending || !selectedWorkflow || workflowsLoading}>
               <Play data-icon="inline-start" />
               {startRun.isPending ? "启动中..." : "启动工作流"}
             </Button>
@@ -189,12 +183,7 @@ export default function WorkspacePage() {
           contentClassName="flex flex-1 flex-col pt-0"
         >
           {!activeRunId ? (
-            <WorkspaceEmptyState
-              icon={Play}
-              title="点击启动工作流"
-              description="执行开始后，这里会按部门显示实时输出。"
-              className="flex-1"
-            />
+            <WorkspaceEmptyState icon={Play} title="点击启动工作流" description="执行开始后，这里会按部门显示实时输出。" className="flex-1" />
           ) : mergedDepartments.length === 0 ? (
             <WorkspaceEmptyState
               icon={runStatusMeta.icon}
@@ -208,15 +197,8 @@ export default function WorkspacePage() {
                 {mergedDepartments.map((department) => {
                   const step = selectedWorkflow?.steps.find((item) => item.department === department.id);
                   return (
-                    <div
-                      key={department.id}
-                      className="min-h-48 overflow-hidden rounded-lg border border-border/60 bg-background"
-                    >
-                      <StreamingPanel
-                        departmentId={department.id}
-                        stepId={step?.id}
-                        title={department.name}
-                      />
+                    <div key={department.id} className="min-h-48 overflow-hidden rounded-lg border border-border/60 bg-background">
+                      <StreamingPanel departmentId={department.id} stepId={step?.id} title={department.name} />
                     </div>
                   );
                 })}

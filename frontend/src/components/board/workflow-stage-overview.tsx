@@ -13,11 +13,7 @@ interface WorkflowStageOverviewProps {
   onSelectStage?: (stageId: string) => void;
 }
 
-export function WorkflowStageOverview({
-  stages,
-  activeStageId,
-  onSelectStage,
-}: WorkflowStageOverviewProps) {
+export function WorkflowStageOverview({ stages, activeStageId, onSelectStage }: WorkflowStageOverviewProps) {
   if (stages.length === 0) {
     return (
       <WorkspaceEmptyState
@@ -43,15 +39,13 @@ export function WorkflowStageOverview({
             className={cn(
               "min-w-[240px] rounded-2xl border px-4 py-4 text-left transition-all",
               statusMeta.panelClassName,
-              active && "border-primary/50 bg-primary/10 ring-1 ring-primary/20",
+              active && "border-primary/50 bg-primary/10 ring-1 ring-primary/20"
             )}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold">{stage.title}</div>
-                <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                  {stage.subtitle}
-                </div>
+                <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">{stage.subtitle}</div>
               </div>
               <Badge variant={statusMeta.badgeVariant} className="text-[10px]">
                 {statusMeta.label}

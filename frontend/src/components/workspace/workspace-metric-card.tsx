@@ -16,15 +16,7 @@ interface WorkspaceMetricCardProps {
   className?: string;
 }
 
-export function WorkspaceMetricCard({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  badge,
-  badgeVariant = "outline",
-  className,
-}: WorkspaceMetricCardProps) {
+export function WorkspaceMetricCard({ icon: Icon, label, value, detail, badge, badgeVariant = "outline", className }: WorkspaceMetricCardProps) {
   return (
     <Card size="sm" className={cn("border border-border/60 bg-background/80 shadow-none", className)}>
       <CardContent className="flex flex-col gap-3">
@@ -37,7 +29,7 @@ export function WorkspaceMetricCard({
           </div>
           {badge ? <Badge variant={badgeVariant}>{badge}</Badge> : null}
         </div>
-        <div className="text-lg font-semibold leading-none">{value}</div>
+        <div className="text-lg leading-none font-semibold">{value}</div>
         {detail ? <div className="text-xs text-muted-foreground">{detail}</div> : null}
       </CardContent>
     </Card>

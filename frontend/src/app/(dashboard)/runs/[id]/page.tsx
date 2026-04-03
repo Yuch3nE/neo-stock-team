@@ -144,10 +144,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
             <WorkspacePanel title="Step 执行状态">
               <div className="flex flex-col gap-2">
                 {steps.map((step) => (
-                  <div
-                    key={step.id}
-                    className="flex items-center justify-between border-b border-border/50 py-1.5 text-sm last:border-0"
-                  >
+                  <div key={step.id} className="flex items-center justify-between border-b border-border/50 py-1.5 text-sm last:border-0">
                     <div className="flex items-center gap-3">
                       <span className="font-medium">{step.step_id}</span>
                       {step.work_mode ? (
@@ -193,17 +190,9 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
               <MarkdownRenderer content={finalDoc.content} />
             </WorkspacePanel>
           ) : run.status === "completed" ? (
-            <WorkspaceEmptyState
-              icon={FileText}
-              title="无报告文档"
-              description="当前运行已完成，但没有生成最终报告。"
-            />
+            <WorkspaceEmptyState icon={FileText} title="无报告文档" description="当前运行已完成，但没有生成最终报告。" />
           ) : (
-            <WorkspaceEmptyState
-              icon={FileText}
-              title="运行完成后显示报告"
-              description="当前运行仍在处理中，报告生成后会展示在这里。"
-            />
+            <WorkspaceEmptyState icon={FileText} title="运行完成后显示报告" description="当前运行仍在处理中，报告生成后会展示在这里。" />
           )}
 
           {attachments.length > 0 ? (
