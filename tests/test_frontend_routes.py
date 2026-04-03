@@ -208,6 +208,7 @@ def test_guidance_copilot_sse_refreshes_access_token_before_retry() -> None:
     assert "setAccessToken" in source
     assert "logout()" in source
     assert "if (response.status !== 401)" in source
+    assert 'credentials: "include"' not in source
 
 
 def test_guidance_copilot_hook_aborts_previous_stream_and_cleans_up_on_unmount() -> None:

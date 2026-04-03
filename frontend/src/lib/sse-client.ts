@@ -43,7 +43,7 @@ async function fetchWithAuthRefresh(input: string, init: RequestInit = {}): Prom
   let response = await window.fetch(input, {
     ...init,
     headers: buildHeaders(token, init.headers),
-    credentials: "include",
+    credentials: "omit",
   });
 
   if (response.status !== 401) {
@@ -60,7 +60,7 @@ async function fetchWithAuthRefresh(input: string, init: RequestInit = {}): Prom
   response = await window.fetch(input, {
     ...init,
     headers: buildHeaders(newToken, init.headers),
-    credentials: "include",
+    credentials: "omit",
   });
 
   return response;
