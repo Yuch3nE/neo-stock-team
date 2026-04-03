@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  CircleDashed,
   Bot,
   Brain,
   ChevronDown,
   ChevronUp,
-  CircleDashed,
   Loader2,
   Scale,
   Users,
@@ -16,7 +16,9 @@ import {
 import { MarkdownRenderer } from "@/components/reports/markdown-renderer";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
 import { cn } from "@/lib/utils";
+import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
 import {
   type CollaborationRoleModel,
   type WorkflowCollaborationStepModel,
@@ -26,25 +28,25 @@ function getRoleVisual(role: CollaborationRoleModel) {
   if (role.team === "bull") {
     return {
       icon: ArrowUp,
-      chip: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
+      chip: "border-primary/20 bg-primary/10 text-primary",
     };
   }
   if (role.team === "bear") {
     return {
       icon: ArrowDown,
-      chip: "border-rose-500/30 bg-rose-500/10 text-rose-400",
+      chip: "border-destructive/20 bg-destructive/10 text-destructive",
     };
   }
   if (role.kind === "manager") {
     return {
       icon: Brain,
-      chip: "border-indigo-500/30 bg-indigo-500/10 text-indigo-400",
+      chip: "border-secondary bg-secondary text-secondary-foreground",
     };
   }
   if (role.kind === "judge") {
     return {
       icon: Scale,
-      chip: "border-amber-500/30 bg-amber-500/10 text-amber-400",
+      chip: "border-border/60 bg-muted/80 text-foreground",
     };
   }
   if (role.kind === "agent") {
@@ -55,34 +57,8 @@ function getRoleVisual(role: CollaborationRoleModel) {
   }
   return {
     icon: Users,
-    chip: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+    chip: "border-border/60 bg-muted/50 text-muted-foreground",
   };
-}
-
-function getStatusBadgeVariant(status: string) {
-  if (status === "completed") {
-    return "default" as const;
-  }
-  if (status === "running") {
-    return "secondary" as const;
-  }
-  if (status === "failed") {
-    return "destructive" as const;
-  }
-  return "outline" as const;
-}
-
-function getStatusLabel(status: string) {
-  switch (status) {
-    case "running":
-      return "运行中";
-    case "completed":
-      return "已完成";
-    case "failed":
-      return "失败";
-    default:
-      return "等待中";
-  }
 }
 
 function getEmptyStateLabel(status: string) {
@@ -118,6 +94,8 @@ function getCollapsedPreview(role: CollaborationRoleModel) {
 function StreamSection({ role }: { role: CollaborationRoleModel }) {
   const [collapsed, setCollapsed] = useState(true);
   const { icon: Icon, chip } = getRoleVisual(role);
+  const statusMeta = getWorkspaceStatusMeta(role.status);
+  const StatusIcon = role.isStreaming ? Loader2 : Icon;
 
   return (
     <section
@@ -135,11 +113,7 @@ function StreamSection({ role }: { role: CollaborationRoleModel }) {
       >
         <div className="flex min-w-0 items-center gap-3">
           <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border", chip)}>
-            {role.isStreaming ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Icon className="h-4 w-4" />
-            )}
+            <StatusIcon className={cn("h-4 w-4", role.isStreaming && "animate-spin")} />
           </div>
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{role.title}</div>
@@ -157,8 +131,8 @@ function StreamSection({ role }: { role: CollaborationRoleModel }) {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Badge variant={getStatusBadgeVariant(role.status)} className="text-[10px]">
-            {getStatusLabel(role.status)}
+          <Badge variant={statusMeta.badgeVariant} className="text-[10px]">
+            {statusMeta.label}
           </Badge>
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 bg-background/70 text-muted-foreground">
             {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
@@ -191,12 +165,13 @@ function StepStreamCard({
 }) {
   const visibleRoles = step.roles.filter((role) => role.content || role.status !== "pending");
   const roles = visibleRoles.length > 0 ? visibleRoles : step.roles;
+  const statusMeta = getWorkspaceStatusMeta(step.status);
 
   return (
     <div
       className={cn(
         "rounded-[24px] border bg-card/95 shadow-sm transition-colors",
-        selected ? "border-primary/40" : "border-border/60",
+        selected ? "border-primary/40 ring-1 ring-primary/15" : statusMeta.panelClassName,
       )}
     >
       <button
@@ -217,13 +192,13 @@ function StepStreamCard({
           <Badge variant="outline" className="text-[10px]">
             {step.workMode}
           </Badge>
-          <Badge variant={getStatusBadgeVariant(step.status)} className="text-[10px]">
-            {getStatusLabel(step.status)}
+          <Badge variant={statusMeta.badgeVariant} className="text-[10px]">
+            {statusMeta.label}
           </Badge>
         </div>
       </button>
 
-      <div className="space-y-3 px-4 py-4">
+      <div className="flex flex-col gap-3 px-4 py-4">
         {roles.map((role) => (
           <StreamSection key={role.key} role={role} />
         ))}
@@ -266,14 +241,14 @@ export function WorkflowCollaborationStream({
 
   return (
     <ScrollArea className="h-full rounded-[24px] border border-border/60 bg-card/95">
-      <div className="space-y-4 p-4">
+      <div className="flex flex-col gap-4 p-4">
         {displaySteps.length === 0 ? (
-          <div className="flex h-64 items-center justify-center rounded-2xl border border-dashed border-border/70 bg-muted/20 text-sm text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <CircleDashed className="h-4 w-4" />
-              等待协作输出
-            </div>
-          </div>
+          <WorkspaceEmptyState
+            icon={CircleDashed}
+            title="等待协作输出"
+            description="当前阶段尚未产生可展示的角色输出。"
+            className="h-64"
+          />
         ) : (
           displaySteps.map((step) => (
             <StepStreamCard

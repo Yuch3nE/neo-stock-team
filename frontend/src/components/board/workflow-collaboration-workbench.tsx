@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { useRunStore } from "@/stores/run-store";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { WorkflowStageCanvas } from "@/components/board/workflow-stage-canvas";
 import { WorkflowStageOverview } from "@/components/board/workflow-stage-overview";
 import { WorkflowCollaborationStream } from "@/components/board/workflow-collaboration-stream";
+import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { buildWorkflowCollaborationModel } from "@/lib/workflow-collaboration";
 import { buildWorkflowStageModel, filterWorkflowCollaborationModel } from "@/lib/workflow-stage-model";
 import type {
@@ -117,22 +117,17 @@ export function WorkflowCollaborationWorkbench({
   };
 
   return (
-    <div className="space-y-4">
-      <Card className="border-border/60 bg-card/95 shadow-sm">
-        <CardHeader className="border-b border-border/50">
-          <CardTitle className="text-base">阶段总览</CardTitle>
-          <CardDescription>
-            超长 Workflow 先按依赖层聚成阶段，先看全局推进，再深入当前阶段的协作细节。
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pt-4">
-          <WorkflowStageOverview
-            stages={stageCollection.stages}
-            activeStageId={activeStage?.id ?? null}
-            onSelectStage={setSelectedStageId}
-          />
-        </CardContent>
-      </Card>
+    <div className="flex flex-col gap-4">
+      <WorkspacePanel
+        title="阶段总览"
+        description="超长 Workflow 先按依赖层聚成阶段，先看全局推进，再深入当前阶段的协作细节。"
+      >
+        <WorkflowStageOverview
+          stages={stageCollection.stages}
+          activeStageId={activeStage?.id ?? null}
+          onSelectStage={setSelectedStageId}
+        />
+      </WorkspacePanel>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(420px,0.8fr)]">
         <WorkflowStageCanvas
@@ -142,17 +137,15 @@ export function WorkflowCollaborationWorkbench({
           onSelectStep={handleSelectStep}
         />
 
-      <Card className="border-border/60 bg-card/95 shadow-sm">
-        <CardHeader className="border-b border-border/50">
-          <div className="flex items-center gap-2 text-muted-foreground">
+        <WorkspacePanel
+          title="当前阶段角色协作输出"
+          description="右侧只展示当前阶段的角色输出，避免超长 Workflow 把所有历史内容堆在同一列里。"
+          action={
+            <div className="flex items-center gap-2 text-muted-foreground">
             <Sparkles className="h-4 w-4" />
-            <CardTitle className="text-base">当前阶段角色协作输出</CardTitle>
           </div>
-          <CardDescription>
-            右侧只展示当前阶段的角色输出，避免超长 Workflow 把所有历史内容堆在同一列里。
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pt-4">
+          }
+        >
           <div className="h-[820px]">
             <WorkflowCollaborationStream
               steps={model.steps}
@@ -161,8 +154,7 @@ export function WorkflowCollaborationWorkbench({
               onSelectStep={handleSelectStep}
             />
           </div>
-        </CardContent>
-      </Card>
+        </WorkspacePanel>
       </div>
     </div>
   );

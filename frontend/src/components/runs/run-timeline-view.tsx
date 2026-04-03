@@ -79,7 +79,7 @@ export function RunTimelineView() {
 
   return (
     <ScrollArea className="h-full rounded-lg border">
-      <div className="space-y-0 p-3">
+      <div className="flex flex-col p-3">
         {filteredEvents.length === 0 && !hasActiveStreaming && (
           <p className="py-4 text-center text-xs text-muted-foreground">等待事件…</p>
         )}
@@ -87,7 +87,7 @@ export function RunTimelineView() {
           <EventRow key={`${evt.seq}-${i}`} event={evt} index={i} />
         ))}
         {hasActiveStreaming && (
-          <div className="flex items-center gap-2 py-2 text-xs text-blue-500">
+          <div className="flex items-center gap-2 py-2 text-xs text-primary">
             <Loader2 className="h-3 w-3 animate-spin" />
             <span>正在输出中…</span>
           </div>

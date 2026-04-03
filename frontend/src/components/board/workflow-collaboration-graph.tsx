@@ -24,7 +24,9 @@ import {
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
 import { cn } from "@/lib/utils";
+import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
 import {
   type CollaborationRoleModel,
   type WorkflowCollaborationModel,
@@ -41,26 +43,28 @@ type WorkflowCollaborationNode = Node<
 >;
 
 function getStepStatusTokens(status: string) {
+  const statusMeta = getWorkspaceStatusMeta(status);
+
   switch (status) {
     case "running":
       return {
-        border: "border-sky-500/50",
-        ring: "ring-sky-500/20",
-        badge: "secondary" as const,
-        dot: "bg-sky-500",
+        border: "border-primary/40",
+        ring: "ring-primary/20",
+        badge: statusMeta.badgeVariant,
+        dot: "bg-primary",
       };
     case "completed":
       return {
-        border: "border-emerald-500/40",
-        ring: "ring-emerald-500/15",
-        badge: "default" as const,
-        dot: "bg-emerald-500",
+        border: "border-border/80",
+        ring: "ring-foreground/10",
+        badge: statusMeta.badgeVariant,
+        dot: "bg-foreground",
       };
     case "failed":
       return {
         border: "border-destructive/50",
         ring: "ring-destructive/15",
-        badge: "destructive" as const,
+        badge: statusMeta.badgeVariant,
         dot: "bg-destructive",
       };
     default:
@@ -90,40 +94,32 @@ function getRoleTokens(role: CollaborationRoleModel) {
   if (role.team === "bull") {
     return {
       icon: ArrowUp,
-      chipClassName:
-        "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
-      cardClassName:
-        "border-emerald-500/20 bg-emerald-500/[0.06] text-emerald-50",
+      chipClassName: "border-primary/20 bg-primary/10 text-primary",
+      cardClassName: "border-primary/15 bg-primary/5 text-foreground",
     };
   }
 
   if (role.team === "bear") {
     return {
       icon: ArrowDown,
-      chipClassName:
-        "border-rose-500/30 bg-rose-500/10 text-rose-400",
-      cardClassName:
-        "border-rose-500/20 bg-rose-500/[0.06] text-rose-50",
+      chipClassName: "border-destructive/20 bg-destructive/10 text-destructive",
+      cardClassName: "border-destructive/15 bg-destructive/5 text-foreground",
     };
   }
 
   if (role.kind === "manager") {
     return {
       icon: Brain,
-      chipClassName:
-        "border-indigo-500/30 bg-indigo-500/10 text-indigo-400",
-      cardClassName:
-        "border-indigo-500/20 bg-indigo-500/[0.06] text-indigo-50",
+      chipClassName: "border-secondary bg-secondary text-secondary-foreground",
+      cardClassName: "border-border/60 bg-muted/40 text-foreground",
     };
   }
 
   if (role.kind === "judge") {
     return {
       icon: Scale,
-      chipClassName:
-        "border-amber-500/30 bg-amber-500/10 text-amber-400",
-      cardClassName:
-        "border-amber-500/20 bg-amber-500/[0.06] text-amber-50",
+      chipClassName: "border-border/60 bg-muted/70 text-foreground",
+      cardClassName: "border-border/60 bg-muted/20 text-foreground",
     };
   }
 
@@ -139,10 +135,8 @@ function getRoleTokens(role: CollaborationRoleModel) {
 
   return {
     icon: Users,
-    chipClassName:
-      "border-slate-500/30 bg-slate-500/10 text-slate-300",
-    cardClassName:
-      "border-border/60 bg-background/70 text-foreground",
+    chipClassName: "border-border/60 bg-muted/50 text-muted-foreground",
+    cardClassName: "border-border/60 bg-background/70 text-foreground",
   };
 }
 
@@ -251,7 +245,7 @@ function WorkflowStepNode({
         </div>
       )}
 
-      <div className="mt-4 space-y-3">
+      <div className="mt-4 flex flex-col gap-3">
         {step.workMode === "debate" ? (
           <>
             <div className="grid grid-cols-2 gap-3">
@@ -410,12 +404,12 @@ export function WorkflowCollaborationGraph({
 
   if (model.steps.length === 0) {
     return (
-      <div className="flex h-80 items-center justify-center rounded-2xl border border-dashed border-border/70 bg-muted/20 text-sm text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <CircleDashed className="h-4 w-4" />
-          暂无可展示的协作步骤
-        </div>
-      </div>
+      <WorkspaceEmptyState
+        icon={CircleDashed}
+        title="暂无可展示的协作步骤"
+        description="等待当前阶段进入可视化后，这里会展示完整协作图。"
+        className="h-80"
+      />
     );
   }
 

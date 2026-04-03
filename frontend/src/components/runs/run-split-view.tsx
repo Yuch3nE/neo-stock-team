@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { CircleDashed } from "lucide-react";
 import { DagPreview } from "@/components/workflows/dag-preview";
 import { StreamingPanel } from "./streaming-panel";
 import { useRunStore } from "@/stores/run-store";
+import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
+import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { cn } from "@/lib/utils";
 import type { StepConfig } from "@/types/api";
 
@@ -42,27 +45,32 @@ export function RunSplitView({
 
   return (
     <div className={cn("flex gap-4", heightClassName)}>
-      {/* 左：DAG 状态 */}
-      <div className="flex w-[35%] min-w-[350px] flex-col rounded-lg border bg-card p-4 shadow-sm overflow-hidden">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-semibold">DAG 状态</h3>
-          <span className="text-xs text-muted-foreground">点击节点查看对应输出</span>
-        </div>
-        <div className="relative flex-1 w-full bg-slate-50/50 dark:bg-slate-900/50 rounded-lg overflow-hidden" style={{ minHeight: 0 }}>
+      <WorkspacePanel
+        title="DAG 状态"
+        description="点击节点查看对应输出"
+        className="w-[35%] min-w-[350px] overflow-hidden"
+        contentClassName="flex flex-1 flex-col pt-0"
+      >
+        <div className="relative flex-1 w-full overflow-hidden rounded-lg bg-muted/30" style={{ minHeight: 0 }}>
           <div className="absolute inset-0">
             <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} height="100%" />
           </div>
         </div>
-      </div>
+      </WorkspacePanel>
 
-      {/* 右：各 Department streaming */}
-      <div className="flex flex-1 flex-col rounded-lg border bg-card p-4 shadow-sm overflow-hidden">
-        <h3 className="mb-4 text-base font-semibold">{selectedStepId ? `输出流 (仅显示节点: ${selectedStepId})` : "输出流"}</h3>
-        <div className="flex-1 flex flex-col gap-4 overflow-y-auto pr-2 scrollbar-thin">
+      <WorkspacePanel
+        title={selectedStepId ? `输出流 (仅显示节点: ${selectedStepId})` : "输出流"}
+        description="按部门查看当前运行产生的实时输出。"
+        className="flex-1 overflow-hidden"
+        contentClassName="flex flex-1 flex-col gap-4 overflow-y-auto pr-2"
+      >
           {displayDepartments.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground bg-muted/20">
-              {selectedStepId ? "该节点暂无输出..." : "等待中..."}
-            </div>
+            <WorkspaceEmptyState
+              icon={CircleDashed}
+              title={selectedStepId ? "该节点暂无输出" : "等待中"}
+              description={selectedStepId ? "当前选中的节点还没有产生可展示输出。" : "运行开始后，这里会出现各部门的流式输出。"}
+              className="flex-1"
+            />
           ) : (
             displayDepartments.map((dept) => {
               const step = steps.find((s) => s.department === dept.id);
@@ -73,8 +81,7 @@ export function RunSplitView({
               );
             })
           )}
-        </div>
-      </div>
+      </WorkspacePanel>
     </div>
   );
 }

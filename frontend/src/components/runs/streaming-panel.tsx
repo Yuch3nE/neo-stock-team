@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Loader2 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
+import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
 import { useRunStore } from "@/stores/run-store";
 import { runStatusLabel, runStatusVariant } from "@/lib/status";
 import { MarkdownRenderer } from "@/components/reports/markdown-renderer";
-import { Loader2 } from "lucide-react";
+import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
 
 interface StreamingPanelProps {
   departmentId: string;
@@ -19,6 +21,7 @@ export function StreamingPanel({ departmentId, stepId, title }: StreamingPanelPr
   const isStreaming = useRunStore((s) => s.streamingActive[departmentId] ?? false);
   const stepStatus = useRunStore((s) => (stepId ? s.stepStatuses[stepId] : null));
   const bottomRef = useRef<HTMLDivElement>(null);
+  const statusMeta = getWorkspaceStatusMeta(stepStatus);
 
   // 自动滚动到底部
   useEffect(() => {
@@ -30,7 +33,7 @@ export function StreamingPanel({ departmentId, stepId, title }: StreamingPanelPr
       <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2">
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-medium">{title ?? departmentId}</span>
-          {isStreaming && <Loader2 className="h-3 w-3 animate-spin text-blue-500" />}
+          {isStreaming && <Loader2 className={statusMeta.accentClassName + " h-3 w-3 animate-spin"} />}
         </div>
         <Badge variant={stepStatus ? runStatusVariant(stepStatus) : "outline"} className="text-[10px]">
           {stepStatus ? runStatusLabel(stepStatus) : "等待中"}
@@ -43,7 +46,12 @@ export function StreamingPanel({ departmentId, stepId, title }: StreamingPanelPr
             <div ref={bottomRef} />
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">等待输出…</p>
+          <WorkspaceEmptyState
+            icon={statusMeta.icon}
+            title="等待输出"
+            description="执行开始后，该部门的流式输出会实时显示在这里。"
+            className="min-h-[180px] border-0 bg-transparent px-0 py-6"
+          />
         )}
       </ScrollArea>
     </div>
