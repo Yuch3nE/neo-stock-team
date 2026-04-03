@@ -238,3 +238,13 @@ def test_guidance_copilot_memoizes_draft_diff_segments() -> None:
     assert "const draftDiffSegments = useMemo(" in source
     assert "[currentGuidancePrompt, candidateDraft]" in source
     assert "const hasDiff = useMemo(" in source
+
+
+def test_mcp_server_form_places_test_and_debug_panel_on_right_side() -> None:
+    form = Path("frontend/src/components/mcp-servers/mcp-server-form.tsx")
+    source = form.read_text(encoding="utf-8")
+
+    assert 'xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.95fr)]' in source
+    assert 'xl:col-start-2 xl:row-span-3' in source
+    assert 'xl:sticky xl:top-8' in source
+    assert "测试与工具调试" in source
