@@ -355,14 +355,13 @@ async def execute_workflow(
                     event_emitter=event_emitter,
                 )
             else:
-                async with mcp_client_manager as mcp_client:
-                    final_state = await run_workflow_graph(
-                        compiled_graph,
-                        run_info=run_info,
-                        session=session,
-                        event_emitter=event_emitter,
-                        mcp_client=mcp_client,
-                    )
+                final_state = await run_workflow_graph(
+                    compiled_graph,
+                    run_info=run_info,
+                    session=session,
+                    event_emitter=event_emitter,
+                    mcp_client=mcp_client_manager,
+                )
 
         # 9. 根据 graph 最终状态更新 DB 状态
         graph_status = final_state.get("run", {}).get("status", "completed")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
@@ -55,10 +56,10 @@ def build_mcp_server_config(mcp_sources: list[dict[str, Any]]) -> dict[str, Any]
 async def create_mcp_client(mcp_sources: list[dict[str, Any]]) -> Any:
     """创建 MultiServerMCPClient 实例。
 
-    返回类型为 MultiServerMCPClient，作为 async context manager 使用::
+    返回类型为 MultiServerMCPClient，直接调用 `await client.get_tools()` 获取工具::
 
-        async with await create_mcp_client(sources) as client:
-            tools = client.get_tools()
+        client = await create_mcp_client(sources)
+        tools = await client.get_tools()
     """
     from langchain_mcp_adapters.client import MultiServerMCPClient
 
@@ -70,13 +71,18 @@ async def create_mcp_client(mcp_sources: list[dict[str, Any]]) -> Any:
     return MultiServerMCPClient(server_config)
 
 
-def get_mcp_tools(
+async def get_mcp_tools(
     client: Any,
     *,
     filter_names: set[str] | None = None,
 ) -> list[BaseTool]:
     """从 MultiServerMCPClient 获取工具列表，可选按名称过滤。"""
-    tools: list[BaseTool] = client.get_tools()
+    tools_result = client.get_tools()
+    tools: list[BaseTool]
+    if inspect.isawaitable(tools_result):
+        tools = await tools_result
+    else:
+        tools = tools_result
     if filter_names is not None:
         tools = [t for t in tools if t.name in filter_names]
     return tools

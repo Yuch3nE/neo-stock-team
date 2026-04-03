@@ -154,8 +154,7 @@ async def test_mcp_server_connection(server: MCPServer, *, secret_key: str) -> d
         tool_name_prefix=False,
     )
     try:
-        async with client as active_client:
-            tools = await _get_client_tools(active_client, server_name)
+        tools = await _get_client_tools(client, server_name)
         return {"success": True, "tools": serialize_mcp_tools(tools), "error_message": None}
     except Exception as exc:
         return {"success": False, "tools": [], "error_message": str(exc)}
@@ -177,15 +176,14 @@ async def invoke_mcp_tool(
     )
     started = time.perf_counter()
     try:
-        async with client as active_client:
-            tools = await _get_client_tools(active_client, server_name)
-            tool = next((item for item in tools if getattr(item, "name", None) == tool_name), None)
-            if tool is None:
-                raise ValueError(f"工具不存在: {tool_name}")
-            if hasattr(tool, "ainvoke"):
-                result = await tool.ainvoke(args)
-            else:
-                result = tool.invoke(args)
+        tools = await _get_client_tools(client, server_name)
+        tool = next((item for item in tools if getattr(item, "name", None) == tool_name), None)
+        if tool is None:
+            raise ValueError(f"工具不存在: {tool_name}")
+        if hasattr(tool, "ainvoke"):
+            result = await tool.ainvoke(args)
+        else:
+            result = tool.invoke(args)
         return {
             "success": True,
             "duration_ms": int((time.perf_counter() - started) * 1000),
@@ -199,3 +197,6 @@ async def invoke_mcp_tool(
             "result": None,
             "error_message": str(exc),
         }
+
+
+test_mcp_server_connection.__test__ = False
