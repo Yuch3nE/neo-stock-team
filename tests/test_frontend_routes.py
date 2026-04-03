@@ -366,10 +366,21 @@ def test_resource_lists_use_user_facing_empty_states() -> None:
 
 
 def test_model_provider_badge_maps_provider_icons() -> None:
+    package_json = Path("frontend/package.json").read_text(encoding="utf-8")
+    next_config = Path("frontend/next.config.ts").read_text(encoding="utf-8")
     provider_badge = Path("frontend/src/components/models/provider-badge.tsx").read_text(encoding="utf-8")
     model_list = Path("frontend/src/components/models/model-list.tsx").read_text(encoding="utf-8")
     model_form = Path("frontend/src/components/models/model-form.tsx").read_text(encoding="utf-8")
 
+    assert '"@lobehub/icons"' in package_json
+    assert 'transpilePackages: ["@lobehub/icons", "@lobehub/ui"]' in next_config
+    assert 'from "@lobehub/icons"' in provider_badge
+    assert "OpenAI," in provider_badge
+    assert "Anthropic," in provider_badge
+    assert "DeepSeek," in provider_badge
+    assert "Gemini," in provider_badge
+    assert "Qwen," in provider_badge
+    assert "LlmApi," in provider_badge
     assert "openai:" in provider_badge
     assert "anthropic:" in provider_badge
     assert "deepseek:" in provider_badge

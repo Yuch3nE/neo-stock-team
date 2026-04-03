@@ -1,6 +1,5 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -25,7 +24,7 @@ const PROVIDERS = ["openai", "anthropic", "deepseek", "dashscope", "gemini", "li
 const EFFORT_OPTIONS = ["low", "medium", "high"] as const;
 
 function ProviderOption({ provider }: { provider: string }) {
-  const { label, icon: Icon } = getProviderMeta(provider) as { label: string; icon: LucideIcon };
+  const { label, icon: Icon } = getProviderMeta(provider);
 
   return (
     <div className="flex min-w-0 items-center gap-2">
