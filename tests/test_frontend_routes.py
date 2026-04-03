@@ -13,7 +13,7 @@ def test_sidebar_contains_board_menu_entry() -> None:
     source = sidebar.read_text(encoding="utf-8")
 
     assert 'href: "/board"' in source
-    assert 'label: "看板"' in source
+    assert 'label: "实时看板"' in source
 
 
 def test_board_page_exists_and_uses_collaboration_workbench() -> None:
@@ -296,3 +296,21 @@ def test_mcp_server_test_dialog_uses_bounded_expandable_tool_list() -> None:
     assert 'aria-expanded={expandedToolName === tool.name}' in source
     assert 'expandedToolName === tool.name ? "收起介绍" : "展开介绍"' in source
     assert 'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3' in source
+
+
+def test_sidebar_uses_grouped_user_facing_navigation() -> None:
+    sidebar = Path("frontend/src/components/layout/sidebar.tsx")
+    source = sidebar.read_text(encoding="utf-8")
+
+    assert "工作台" in source
+    assert "配置中心" in source
+    assert "总览" in source
+    assert "实时看板" in source
+    assert "工作空间" in source
+    assert "助手" in source
+    assert "协作小组" in source
+    assert "流程" in source
+    assert "模型" in source
+    assert "工具服务" in source
+    assert "查看资源概览与最近动态" in source
+    assert "配置助手、流程和可用工具" in source
