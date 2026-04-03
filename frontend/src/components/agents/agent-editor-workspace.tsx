@@ -40,7 +40,7 @@ export function AgentEditorWorkspace({ title, initial, onSubmit, loading, submit
   return (
     <div className="p-8">
       <h1 className="mb-6 text-2xl font-bold">{title}</h1>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(22rem,1fr)]">
         <AgentForm
           initial={initial}
           onSubmit={onSubmit}
