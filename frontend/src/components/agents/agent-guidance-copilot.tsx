@@ -1,18 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ExternalLink, LoaderCircle, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, ExternalLink, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
+import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
+import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import { PromptInput, type PromptInputMessage, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useAgentGuidanceCopilot } from "@/hooks/use-agents";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { cn } from "@/lib/utils";
@@ -25,31 +26,6 @@ interface AgentGuidanceCopilotProps {
 
 function TypingCursor() {
   return <span className="ml-1 inline-block h-4 w-px animate-pulse rounded-full bg-primary align-middle" />;
-}
-
-function MessageBubble({ message, isStreaming }: { message: GuidanceCopilotMessage; isStreaming?: boolean }) {
-  const isUser = message.role === "user";
-  const displayContent = !isUser && isStreaming && !message.content.trim() ? "正在生成回复..." : message.content;
-
-  return (
-    <div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
-      <div
-        className={cn(
-          "max-w-[92%] rounded-2xl border px-4 py-3 text-sm leading-6",
-          isUser ? "border-primary/20 bg-primary/10 text-foreground" : "w-full border-border/60 bg-background text-foreground"
-        )}
-      >
-        <div className="mb-1 flex items-center gap-2 text-[10px] font-medium tracking-[0.22em] text-muted-foreground uppercase">
-          <span className="font-mono">{isUser ? "You" : "Assistant"}</span>
-          {!isUser ? <span className={cn("size-1.5 rounded-full", isStreaming ? "animate-pulse bg-primary" : "bg-muted-foreground/60")} /> : null}
-        </div>
-        <div className="break-words whitespace-pre-wrap">
-          {displayContent}
-          {!isUser && isStreaming ? <TypingCursor /> : null}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function updateAssistantMessage(current: GuidanceCopilotMessage[], content: string): GuidanceCopilotMessage[] {
@@ -109,25 +85,25 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
   const [suggestedFollowups, setSuggestedFollowups] = useState<string[]>([]);
   const [draftExpanded, setDraftExpanded] = useState(false);
 
-  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const copilot = useAgentGuidanceCopilot();
   const hasCandidateDraft = candidateDraft.trim().length > 0;
   const statusLabel = getStatusLabel(copilot.isStreaming, !!copilotLlmConfigId);
   const draftStatusLabel = copilot.isStreaming ? "生成中" : hasCandidateDraft ? "已更新" : "待生成";
+  const hasModelOptions = !!llmConfigs?.length;
 
   useEffect(() => {
-    const viewport = scrollAreaRef.current?.querySelector('[data-slot="scroll-area-viewport"]');
-    if (!(viewport instanceof HTMLElement)) {
+    if (!llmConfigs?.length) {
       return;
     }
 
-    const frameId = window.requestAnimationFrame(() => {
-      viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
-    });
+    const hasSelectedConfig = llmConfigs.some((config) => config.id === copilotLlmConfigId);
+    if (hasSelectedConfig) {
+      return;
+    }
 
-    return () => window.cancelAnimationFrame(frameId);
-  }, [messages, copilot.isStreaming]);
+    setCopilotLlmConfigId(llmConfigs[0]!.id);
+  }, [llmConfigs, copilotLlmConfigId]);
 
   async function runCopilot(mode: "chat" | "summarize_to_draft", promptText?: string) {
     if (!copilotLlmConfigId) {
@@ -207,9 +183,9 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
     }
   }
 
-  function handleSend() {
-    const promptText = input.trim();
-    if (!promptText) {
+  function handleSend(message: PromptInputMessage) {
+    const promptText = message.text.trim();
+    if (!promptText || copilot.isStreaming) {
       return;
     }
     void runCopilot("chat", promptText);
@@ -253,57 +229,40 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
       </CardHeader>
 
       <CardContent className="flex h-[calc(100vh-14rem)] min-h-[40rem] flex-col gap-4 pt-4">
-        <FieldGroup>
-          <Field>
-            <FieldLabel>Copilot 模型</FieldLabel>
-            <FieldDescription>单独选择一个模型来驱动草稿生成与对话，不影响 Agent 自身绑定模型。</FieldDescription>
-            <Select
-              value={copilotLlmConfigId || "__none__"}
-              onValueChange={(value) => setCopilotLlmConfigId(!value || value === "__none__" ? "" : value)}
-              disabled={isLlmConfigsLoading}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder={isLlmConfigsLoading ? "加载模型..." : "选择模型"} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="__none__">{isLlmConfigsLoading ? "加载模型..." : "选择模型"}</SelectItem>
-                  {llmConfigs?.map((config) => (
-                    <SelectItem key={config.id} value={config.id}>
-                      {config.name}（{config.provider} / {config.model}）
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-        </FieldGroup>
+        <Conversation>
+          <ConversationContent>
+            {messages.length ? (
+              messages.map((message, index) => {
+                const isStreaming = copilot.isStreaming && index === messages.length - 1 && message.role === "assistant";
+                const displayContent = !message.content.trim() && isStreaming ? "正在生成回复..." : message.content;
 
-        <div ref={scrollAreaRef} className="min-h-0 flex-1">
-          <ScrollArea className="h-full rounded-xl border border-border/60 bg-muted/10">
-            <div className="flex flex-col gap-3 p-4">
-              {messages.length ? (
-                messages.map((message, index) => (
-                  <MessageBubble
-                    key={`${message.role}-${index}`}
-                    message={message}
-                    isStreaming={copilot.isStreaming && index === messages.length - 1 && message.role === "assistant"}
-                  />
-                ))
-              ) : (
-                <Empty className="min-h-[260px] border border-dashed border-border/70 bg-background/70">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <Sparkles className="size-4" />
-                    </EmptyMedia>
-                    <EmptyTitle>从目标和边界开始</EmptyTitle>
-                    <EmptyDescription>可以先描述角色定位、禁用事项、输出风格，再让 Copilot 帮你整理成草稿。</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              )}
-            </div>
-          </ScrollArea>
-        </div>
+                return (
+                  <Message from={message.role} key={`${message.role}-${index}`}>
+                    <MessageContent>
+                      <div className="mb-1 flex items-center gap-2 text-[10px] font-medium tracking-[0.22em] text-muted-foreground uppercase">
+                        <span className="font-mono">{message.role === "user" ? "You" : "Assistant"}</span>
+                        {message.role === "assistant" ? (
+                          <span className={cn("size-1.5 rounded-full", isStreaming ? "animate-pulse bg-primary" : "bg-muted-foreground/60")} />
+                        ) : null}
+                      </div>
+                      <MessageResponse>
+                        {displayContent}
+                        {message.role === "assistant" && isStreaming ? <TypingCursor /> : null}
+                      </MessageResponse>
+                    </MessageContent>
+                  </Message>
+                );
+              })
+            ) : (
+              <ConversationEmptyState
+                icon={<Sparkles className="size-4" />}
+                title="从目标和边界开始"
+                description="可以先描述角色定位、禁用事项、输出风格，再让 Copilot 帮你整理成草稿。"
+              />
+            )}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
 
         {suggestedFollowups.length ? (
           <div className="flex flex-wrap gap-2">
@@ -315,24 +274,40 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
           </div>
         ) : null}
 
-        <div className="rounded-xl border border-border/60 bg-background">
-          <Textarea
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            rows={4}
-            className="min-h-[120px] resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
-            placeholder="描述目标、边界、输出风格或你希望它修正的问题..."
-          />
-          <div className="flex items-center justify-between gap-3 border-t border-border/50 px-3 py-3">
-            <div className="text-xs text-muted-foreground">
-              {copilot.isStreaming ? "Copilot 正在流式生成回复..." : "聊天记录会作为后续草稿生成的上下文。"}
-            </div>
-            <Button type="button" onClick={handleSend} disabled={copilot.isStreaming || !input.trim()}>
-              {copilot.isStreaming ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : null}
+        <PromptInput onSubmit={handleSend}>
+          <PromptInputBody>
+            <PromptInputTextarea
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="描述目标、边界、输出风格或你希望它修正的问题..."
+            />
+          </PromptInputBody>
+          <PromptInputFooter>
+            <PromptInputTools>
+              <Select
+                value={copilotLlmConfigId}
+                onValueChange={(value) => setCopilotLlmConfigId(value ?? "")}
+                disabled={isLlmConfigsLoading || !hasModelOptions || copilot.isStreaming}
+              >
+                <SelectTrigger size="sm" className="min-w-32 max-w-44">
+                  <SelectValue placeholder={isLlmConfigsLoading ? "加载模型..." : hasModelOptions ? "选择模型" : "暂无模型"} />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectGroup>
+                    {llmConfigs?.map((config) => (
+                      <SelectItem key={config.id} value={config.id}>
+                        {config.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </PromptInputTools>
+            <PromptInputSubmit status={copilot.isStreaming ? "streaming" : "ready"} disabled={!input.trim() || !copilotLlmConfigId}>
               发送
-            </Button>
-          </div>
-        </div>
+            </PromptInputSubmit>
+          </PromptInputFooter>
+        </PromptInput>
 
         <div className="overflow-hidden rounded-xl border border-border/60 bg-muted/10">
           <div className="flex items-center justify-between gap-3 px-3 py-3">
