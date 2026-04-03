@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDeleteLLMConfig, useLLMConfigs } from "@/hooks/use-llm-configs";
 
+import { ProviderBadge } from "./provider-badge";
 import { ModelTestDialog } from "./model-test-dialog";
 
 export function ModelList() {
@@ -91,7 +92,7 @@ export function ModelList() {
               <TableRow key={model.id}>
                 <TableCell className="font-medium">{model.name}</TableCell>
                 <TableCell>
-                  <Badge variant="outline">{model.provider}</Badge>
+                  <ProviderBadge provider={model.provider} />
                 </TableCell>
                 <TableCell>{model.model}</TableCell>
                 <TableCell className="max-w-[200px] truncate text-muted-foreground" title={model.base_url || ""}>

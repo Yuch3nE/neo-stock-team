@@ -1,5 +1,6 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { LLMConfigCreate, LLMConfigResponse, ReasoningConfig } from "@/types/api";
 
+import { getProviderMeta } from "./provider-badge";
+
 interface ModelFormProps {
   initial?: Partial<LLMConfigResponse>;
   onSubmit: (data: LLMConfigCreate) => Promise<void>;
@@ -20,6 +23,17 @@ interface ModelFormProps {
 
 const PROVIDERS = ["openai", "anthropic", "deepseek", "dashscope", "gemini", "litellm", "openai_compatible"];
 const EFFORT_OPTIONS = ["low", "medium", "high"] as const;
+
+function ProviderOption({ provider }: { provider: string }) {
+  const { label, icon: Icon } = getProviderMeta(provider) as { label: string; icon: LucideIcon };
+
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="truncate">{label}</span>
+    </div>
+  );
+}
 
 export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }: ModelFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
@@ -96,12 +110,12 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
                 </FieldLabel>
                 <Select value={provider} onValueChange={(value) => setProvider(value ?? "openai")} required>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="选择 Provider" />
+                    <ProviderOption provider={provider} />
                   </SelectTrigger>
                   <SelectContent>
                     {PROVIDERS.map((item) => (
                       <SelectItem key={item} value={item}>
-                        {item}
+                        <ProviderOption provider={item} />
                       </SelectItem>
                     ))}
                   </SelectContent>

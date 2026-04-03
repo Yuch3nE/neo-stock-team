@@ -363,3 +363,19 @@ def test_resource_lists_use_user_facing_empty_states() -> None:
     assert "暂无模型" in model_list
     assert "暂无工具服务" in mcp_list
     assert "还没有运行记录" in runs_list
+
+
+def test_model_provider_badge_maps_provider_icons() -> None:
+    provider_badge = Path("frontend/src/components/models/provider-badge.tsx").read_text(encoding="utf-8")
+    model_list = Path("frontend/src/components/models/model-list.tsx").read_text(encoding="utf-8")
+    model_form = Path("frontend/src/components/models/model-form.tsx").read_text(encoding="utf-8")
+
+    assert "openai:" in provider_badge
+    assert "anthropic:" in provider_badge
+    assert "deepseek:" in provider_badge
+    assert "dashscope:" in provider_badge
+    assert "gemini:" in provider_badge
+    assert "litellm:" in provider_badge
+    assert "openai_compatible:" in provider_badge
+    assert "ProviderBadge" in model_list
+    assert "getProviderMeta" in model_form
