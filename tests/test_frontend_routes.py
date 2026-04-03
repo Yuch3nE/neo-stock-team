@@ -248,3 +248,21 @@ def test_mcp_server_form_places_test_and_debug_panel_on_right_side() -> None:
     assert 'xl:col-start-2 xl:row-span-3' in source
     assert 'xl:sticky xl:top-8' in source
     assert "测试与工具调试" in source
+
+
+def test_mcp_server_form_wraps_and_scrolls_tool_debug_result() -> None:
+    form = Path("frontend/src/components/mcp-servers/mcp-server-form.tsx")
+    source = form.read_text(encoding="utf-8")
+
+    assert "max-h-80 overflow-auto rounded-md border bg-background" in source
+    assert "whitespace-pre-wrap break-all p-3 text-xs" in source
+
+
+def test_mcp_server_form_builds_parameter_form_from_input_schema() -> None:
+    form = Path("frontend/src/components/mcp-servers/mcp-server-form.tsx")
+    source = form.read_text(encoding="utf-8")
+
+    assert "const schemaFields = useMemo(" in source
+    assert "function buildInvokeArgsFromFields(" in source
+    assert "schemaFields.length > 0 ? (" in source
+    assert "根据工具定义自动生成参数表单" in source

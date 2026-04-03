@@ -21,12 +21,176 @@ interface MCPServerFormProps {
   submitLabel?: string;
 }
 
+type SupportedSchemaFieldType = "string" | "number" | "integer" | "boolean" | "object" | "array";
+
+interface SchemaFieldDefinition {
+  name: string;
+  label: string;
+  description?: string | null;
+  type: SupportedSchemaFieldType;
+  required: boolean;
+  defaultValue?: unknown;
+  enumValues?: Array<string | number | boolean>;
+}
+
 function parseJson<T>(value: string, fieldName: string): T {
   try {
     return JSON.parse(value) as T;
   } catch {
     throw new Error(`${fieldName} 必须是合法的 JSON`);
   }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function inferSchemaFieldType(schema: Record<string, unknown>): SupportedSchemaFieldType {
+  const schemaType = schema.type;
+  if (schemaType === "string" || schemaType === "number" || schemaType === "integer" || schemaType === "boolean" || schemaType === "object" || schemaType === "array") {
+    return schemaType;
+  }
+
+  const enumValues = Array.isArray(schema.enum) ? schema.enum : [];
+  const sampleValue = enumValues[0];
+  if (typeof sampleValue === "number") {
+    return Number.isInteger(sampleValue) ? "integer" : "number";
+  }
+  if (typeof sampleValue === "boolean") {
+    return "boolean";
+  }
+  if (Array.isArray(sampleValue)) {
+    return "array";
+  }
+  if (isPlainObject(sampleValue)) {
+    return "object";
+  }
+  return "string";
+}
+
+function getSchemaFields(inputSchema: Record<string, unknown> | null | undefined): SchemaFieldDefinition[] {
+  if (!isPlainObject(inputSchema)) {
+    return [];
+  }
+
+  const properties = inputSchema.properties;
+  if (!isPlainObject(properties)) {
+    return [];
+  }
+
+  const required = new Set(
+    Array.isArray(inputSchema.required) ? inputSchema.required.filter((item): item is string => typeof item === "string") : []
+  );
+
+  return Object.entries(properties).flatMap(([name, propertySchema]) => {
+    if (!isPlainObject(propertySchema)) {
+      return [];
+    }
+
+    const enumValues = Array.isArray(propertySchema.enum)
+      ? propertySchema.enum.filter((item: unknown): item is string | number | boolean => ["string", "number", "boolean"].includes(typeof item))
+      : [];
+
+    return [
+      {
+        name,
+        label: typeof propertySchema.title === "string" && propertySchema.title.trim() ? propertySchema.title : name,
+        description: typeof propertySchema.description === "string" ? propertySchema.description : null,
+        type: inferSchemaFieldType(propertySchema),
+        required: required.has(name),
+        defaultValue: propertySchema.default,
+        enumValues: enumValues.length ? enumValues : undefined,
+      },
+    ];
+  });
+}
+
+function getInitialFieldValue(field: SchemaFieldDefinition): string {
+  if (field.defaultValue === undefined || field.defaultValue === null) {
+    return "";
+  }
+
+  if (field.type === "object" || field.type === "array") {
+    return JSON.stringify(field.defaultValue, null, 2);
+  }
+
+  return String(field.defaultValue);
+}
+
+function formatJsonForDisplay(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  const formatted = JSON.stringify(value, null, 2);
+  return formatted ?? String(value);
+}
+
+function buildInvokeArgsFromFields(fields: SchemaFieldDefinition[], values: Record<string, string>): Record<string, unknown> {
+  const args: Record<string, unknown> = {};
+
+  for (const field of fields) {
+    const rawValue = values[field.name] ?? "";
+
+    if (field.type === "boolean") {
+      if (!rawValue) {
+        if (field.required) {
+          throw new Error(`${field.label} 不能为空`);
+        }
+        continue;
+      }
+      args[field.name] = rawValue === "true";
+      continue;
+    }
+
+    const trimmedValue = rawValue.trim();
+    if (!trimmedValue) {
+      if (field.required) {
+        throw new Error(`${field.label} 不能为空`);
+      }
+      continue;
+    }
+
+    if (field.type === "number") {
+      const parsedNumber = Number(trimmedValue);
+      if (Number.isNaN(parsedNumber)) {
+        throw new Error(`${field.label} 必须是数字`);
+      }
+      args[field.name] = parsedNumber;
+      continue;
+    }
+
+    if (field.type === "integer") {
+      const parsedInteger = Number(trimmedValue);
+      if (!Number.isInteger(parsedInteger)) {
+        throw new Error(`${field.label} 必须是整数`);
+      }
+      args[field.name] = parsedInteger;
+      continue;
+    }
+
+    if (field.type === "object") {
+      const parsedObject = parseJson<unknown>(trimmedValue, field.label);
+      if (!isPlainObject(parsedObject)) {
+        throw new Error(`${field.label} 必须是 JSON 对象`);
+      }
+      args[field.name] = parsedObject;
+      continue;
+    }
+
+    if (field.type === "array") {
+      const parsedArray = parseJson<unknown>(trimmedValue, field.label);
+      if (!Array.isArray(parsedArray)) {
+        throw new Error(`${field.label} 必须是 JSON 数组`);
+      }
+      args[field.name] = parsedArray;
+      continue;
+    }
+
+    args[field.name] = trimmedValue;
+  }
+
+  return args;
 }
 
 export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保存" }: MCPServerFormProps) {
@@ -43,6 +207,7 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
   const [testResult, setTestResult] = useState<MCPServerTestResult | null>(null);
   const [selectedToolName, setSelectedToolName] = useState("");
+  const [invokeFieldValues, setInvokeFieldValues] = useState<Record<string, string>>({});
   const [invokeArgsText, setInvokeArgsText] = useState("{}");
   const [invokeResult, setInvokeResult] = useState<MCPToolInvokeResult | null>(null);
 
@@ -60,6 +225,7 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
     () => discoveredTools.find((tool) => tool.name === selectedToolName) ?? null,
     [discoveredTools, selectedToolName]
   );
+  const schemaFields = useMemo(() => getSchemaFields(selectedTool?.input_schema ?? null), [selectedTool?.input_schema]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -108,7 +274,7 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
   async function handleInvokeTool() {
     if (!initial?.id || !selectedToolName) return;
     try {
-      const args = invokeArgsText.trim() ? parseJson<Record<string, unknown>>(invokeArgsText, "工具参数") : {};
+      const args = schemaFields.length > 0 ? buildInvokeArgsFromFields(schemaFields, invokeFieldValues) : invokeArgsText.trim() ? parseJson<Record<string, unknown>>(invokeArgsText, "工具参数") : {};
       const result = await invokeTool.mutateAsync({ args });
       setInvokeResult(result);
     } catch (error: unknown) {
@@ -120,6 +286,21 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
       });
     }
   }
+
+  useEffect(() => {
+    if (schemaFields.length === 0) {
+      setInvokeFieldValues({});
+      return;
+    }
+
+    setInvokeFieldValues(
+      Object.fromEntries(schemaFields.map((field) => [field.name, getInitialFieldValue(field)]))
+    );
+  }, [schemaFields, selectedToolName]);
+
+  useEffect(() => {
+    setInvokeResult(null);
+  }, [selectedToolName]);
 
   return (
     <form onSubmit={handleSubmit} className="flex max-w-6xl flex-col gap-6">
@@ -274,21 +455,116 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
                         <div className="text-sm text-muted-foreground">
                           <div>{selectedTool.description || "这个工具没有额外说明。"}</div>
                           {selectedTool.input_schema ? (
-                            <pre className="mt-2 overflow-auto rounded-md border bg-muted/30 p-3 text-xs">{JSON.stringify(selectedTool.input_schema, null, 2)}</pre>
+                            <div className="mt-2 max-h-56 overflow-auto rounded-md border bg-muted/30">
+                              <pre className="whitespace-pre-wrap break-all p-3 text-xs">{formatJsonForDisplay(selectedTool.input_schema)}</pre>
+                            </div>
                           ) : null}
                         </div>
                       ) : null}
 
-                      <Field>
-                        <FieldLabel htmlFor="invoke-args">工具参数（JSON）</FieldLabel>
-                        <Textarea
-                          id="invoke-args"
-                          className="h-28 font-mono text-sm"
-                          value={invokeArgsText}
-                          onChange={(event) => setInvokeArgsText(event.target.value)}
-                          placeholder='{"symbol": "600519"}'
-                        />
-                      </Field>
+                      {schemaFields.length > 0 ? (
+                        <div className="space-y-3">
+                          <div className="text-sm text-muted-foreground">根据工具定义自动生成参数表单。</div>
+                          {schemaFields.map((field) => {
+                            const fieldId = `invoke-field-${field.name}`;
+                            const currentValue = invokeFieldValues[field.name] ?? "";
+
+                            if (field.enumValues?.length || field.type === "boolean") {
+                              const options = field.enumValues?.length ? field.enumValues.map((item) => String(item)) : ["true", "false"];
+
+                              return (
+                                <Field key={field.name}>
+                                  <FieldLabel htmlFor={fieldId}>
+                                    {field.label}
+                                    {field.required ? " *" : ""}
+                                  </FieldLabel>
+                                  {field.description ? <FieldDescription>{field.description}</FieldDescription> : null}
+                                  <Select
+                                    value={currentValue || "__unset__"}
+                                    onValueChange={(value) => {
+                                      const nextValue = value ?? "__unset__";
+                                      setInvokeFieldValues((previous) => ({
+                                        ...previous,
+                                        [field.name]: nextValue === "__unset__" ? "" : nextValue,
+                                      }));
+                                    }}
+                                  >
+                                    <SelectTrigger id={fieldId} className="w-full">
+                                      <SelectValue placeholder={field.required ? "请选择" : "可不填写"} />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {!field.required ? <SelectItem value="__unset__">不填写</SelectItem> : null}
+                                      {options.map((option) => (
+                                        <SelectItem key={option} value={option}>
+                                          {field.type === "boolean" ? (option === "true" ? "是" : "否") : option}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </Field>
+                              );
+                            }
+
+                            if (field.type === "object" || field.type === "array") {
+                              return (
+                                <Field key={field.name}>
+                                  <FieldLabel htmlFor={fieldId}>
+                                    {field.label}
+                                    {field.required ? " *" : ""}
+                                  </FieldLabel>
+                                  {field.description ? <FieldDescription>{field.description}</FieldDescription> : null}
+                                  <Textarea
+                                    id={fieldId}
+                                    className="h-24 font-mono text-sm"
+                                    value={currentValue}
+                                    onChange={(event) => {
+                                      setInvokeFieldValues((previous) => ({
+                                        ...previous,
+                                        [field.name]: event.target.value,
+                                      }));
+                                    }}
+                                    placeholder={field.type === "array" ? '["value"]' : '{"key": "value"}'}
+                                  />
+                                </Field>
+                              );
+                            }
+
+                            return (
+                              <Field key={field.name}>
+                                <FieldLabel htmlFor={fieldId}>
+                                  {field.label}
+                                  {field.required ? " *" : ""}
+                                </FieldLabel>
+                                {field.description ? <FieldDescription>{field.description}</FieldDescription> : null}
+                                <Input
+                                  id={fieldId}
+                                  type={field.type === "number" || field.type === "integer" ? "number" : "text"}
+                                  step={field.type === "integer" ? "1" : field.type === "number" ? "any" : undefined}
+                                  value={currentValue}
+                                  onChange={(event) => {
+                                    setInvokeFieldValues((previous) => ({
+                                      ...previous,
+                                      [field.name]: event.target.value,
+                                    }));
+                                  }}
+                                  placeholder={field.type === "number" || field.type === "integer" ? "请输入数值" : "请输入参数值"}
+                                />
+                              </Field>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <Field>
+                          <FieldLabel htmlFor="invoke-args">工具参数（JSON）</FieldLabel>
+                          <Textarea
+                            id="invoke-args"
+                            className="h-28 font-mono text-sm"
+                            value={invokeArgsText}
+                            onChange={(event) => setInvokeArgsText(event.target.value)}
+                            placeholder='{"symbol": "600519"}'
+                          />
+                        </Field>
+                      )}
 
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <Button type="button" onClick={handleInvokeTool} disabled={invokeTool.isPending || !selectedToolName}>
@@ -304,7 +580,9 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
                           <AlertTitle>{invokeResult.success ? "调试成功" : "调试失败"}</AlertTitle>
                           <AlertDescription>
                             {invokeResult.error_message ? <p className="mb-2">{invokeResult.error_message}</p> : null}
-                            <pre className="overflow-auto rounded-md border bg-background p-3 text-xs">{JSON.stringify(invokeResult.result, null, 2)}</pre>
+                            <div className="max-h-80 overflow-auto rounded-md border bg-background">
+                              <pre className="whitespace-pre-wrap break-all p-3 text-xs">{formatJsonForDisplay(invokeResult.result)}</pre>
+                            </div>
                           </AlertDescription>
                         </Alert>
                       ) : null}
