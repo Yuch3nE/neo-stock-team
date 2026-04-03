@@ -219,3 +219,13 @@ def test_guidance_copilot_hook_aborts_previous_stream_and_cleans_up_on_unmount()
     assert "signal: controller.signal" in source
     assert "useEffect(() => () => controllerRef.current?.abort(), [])" in source
     assert "if (isAbortError(err))" in source
+
+
+def test_guidance_copilot_memoizes_draft_diff_segments() -> None:
+    component = Path("frontend/src/components/agents/agent-guidance-copilot.tsx")
+    source = component.read_text(encoding="utf-8")
+
+    assert "useMemo" in source
+    assert "const draftDiffSegments = useMemo(" in source
+    assert "[currentGuidancePrompt, candidateDraft]" in source
+    assert "const hasDiff = useMemo(" in source

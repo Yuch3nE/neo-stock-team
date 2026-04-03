@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, LoaderCircle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -208,8 +208,16 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const copilot = useAgentGuidanceCopilot();
   const currentGuidancePrompt = agentContext.guidance_prompt ?? "";
-  const draftDiffSegments = buildDraftDiffSegments(currentGuidancePrompt, candidateDraft);
-  const hasDiff = candidateDraft.trim().length > 0 && draftDiffSegments.some((segment) => segment.kind !== "equal");
+  const draftDiffSegments = useMemo(
+    () => buildDraftDiffSegments(currentGuidancePrompt, candidateDraft),
+    [currentGuidancePrompt, candidateDraft]
+  );
+  const hasDiff = useMemo(
+    () =>
+      candidateDraft.trim().length > 0 &&
+      draftDiffSegments.some((segment) => segment.kind !== "equal"),
+    [candidateDraft, draftDiffSegments]
+  );
 
   useEffect(() => {
     const viewport = scrollAreaRef.current?.querySelector('[data-slot="scroll-area-viewport"]');
