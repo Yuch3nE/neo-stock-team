@@ -374,6 +374,8 @@ def test_model_provider_badge_maps_provider_icons() -> None:
 
     assert '"@lobehub/icons"' in package_json
     assert 'transpilePackages: ["@lobehub/icons", "@lobehub/ui"]' in next_config
+    assert "turbopack:" in next_config
+    assert "root: __dirname" in next_config
     assert 'from "@lobehub/icons"' in provider_badge
     assert "OpenAI," in provider_badge
     assert "Anthropic," in provider_badge

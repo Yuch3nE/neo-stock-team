@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@lobehub/icons", "@lobehub/ui"],
+  turbopack: {
+    root: __dirname,
+  },
   async rewrites() {
     return [
       {
