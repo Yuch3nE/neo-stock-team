@@ -32,6 +32,8 @@ async function refreshAccessToken(): Promise<string | null> {
   return data.access_token ?? null;
 }
 
+export { refreshAccessToken };
+
 async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {

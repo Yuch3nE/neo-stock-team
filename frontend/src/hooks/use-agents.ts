@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiClient } from "@/lib/api-client";
 import { streamGuidanceCopilot } from "@/lib/sse-client";
 import type { AgentCreate, AgentResponse, AgentUpdate, GuidanceCopilotRequest, GuidanceCopilotStreamEvent } from "@/types/api";
@@ -49,8 +49,16 @@ export function useDeleteAgent() {
 }
 
 
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+
 export function useAgentGuidanceCopilot() {
   const [isStreaming, setIsStreaming] = useState(false);
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
 
   async function stream(
     body: GuidanceCopilotRequest,
@@ -58,13 +66,30 @@ export function useAgentGuidanceCopilot() {
       onEvent: (event: GuidanceCopilotStreamEvent) => void;
     }
   ) {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setIsStreaming(true);
     try {
       await streamGuidanceCopilot(body, {
-        onEvent: handlers.onEvent,
+        onEvent: (event) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          handlers.onEvent(event);
+        },
+        signal: controller.signal,
       });
+    } catch (err) {
+      if (isAbortError(err)) {
+        return;
+      }
+      throw err;
     } finally {
-      setIsStreaming(false);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setIsStreaming(false);
+      }
     }
   }
 

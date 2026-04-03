@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AgentForm } from "@/components/agents/agent-form";
 import { AgentGuidanceCopilot } from "@/components/agents/agent-guidance-copilot";
@@ -32,10 +32,15 @@ export function AgentEditorWorkspace({
 }: AgentEditorWorkspaceProps) {
   const [guidancePromptDraft, setGuidancePromptDraft] = useState(initial?.guidance_prompt ?? "");
   const [agentContext, setAgentContext] = useState<GuidanceCopilotAgentContext>(buildAgentContext(initial));
+  const hydratedAgentIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (initial?.id && hydratedAgentIdRef.current === initial.id) {
+      return;
+    }
     setGuidancePromptDraft(initial?.guidance_prompt ?? "");
     setAgentContext(buildAgentContext(initial));
+    hydratedAgentIdRef.current = initial?.id ?? null;
   }, [initial]);
 
   return (

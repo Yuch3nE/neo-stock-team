@@ -1,5 +1,6 @@
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { useAuthStore } from "@/stores/auth-store";
+import { refreshAccessToken } from "@/lib/api-client";
 import type { GuidanceCopilotRequest, GuidanceCopilotStreamEvent, SSEEvent } from "@/types/api";
 
 // SSE 直连后端，绕过 Next.js 代理（rewrites 会缓冲 SSE 流）
@@ -27,6 +28,44 @@ interface GuidanceCopilotStreamOptions {
   signal?: AbortSignal;
 }
 
+async function fetchWithAuthRefresh(input: string, init: RequestInit = {}): Promise<Response> {
+  const buildHeaders = (token: string | null, extraHeaders?: HeadersInit) => {
+    const headers = new Headers(extraHeaders);
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    } else {
+      headers.delete("Authorization");
+    }
+    return headers;
+  };
+
+  const token = useAuthStore.getState().accessToken;
+  let response = await window.fetch(input, {
+    ...init,
+    headers: buildHeaders(token, init.headers),
+    credentials: "include",
+  });
+
+  if (response.status !== 401) {
+    return response;
+  }
+
+  const newToken = await refreshAccessToken();
+  if (!newToken) {
+    useAuthStore.getState().logout();
+    return response;
+  }
+
+  useAuthStore.getState().setAccessToken(newToken);
+  response = await window.fetch(input, {
+    ...init,
+    headers: buildHeaders(newToken, init.headers),
+    credentials: "include",
+  });
+
+  return response;
+}
+
 /**
  * 订阅 Workflow 运行 SSE 事件流
  * - 自动注入 Authorization: Bearer
@@ -47,11 +86,7 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
     return `${SSE_BASE_URL}/api/workflows/runs/${workflowRunId}/stream?last_seq=${lastSeq}`;
   };
 
-  const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {};
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
 
   fetchEventSource(buildUrl(), {
     method: "GET",
@@ -60,7 +95,7 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
     signal: controller.signal,
     // 保持后台连接，避免 visibilitychange 触发的无意义重连。
     openWhenHidden: true,
-    fetch: (_input, init) => window.fetch(buildUrl(), init),
+    fetch: (_input, init) => fetchWithAuthRefresh(buildUrl(), init),
     onmessage(msg) {
       if (!msg.event || !msg.data) return;
       const seq = msg.id ? parseInt(msg.id, 10) : 0;
@@ -97,13 +132,9 @@ export async function streamGuidanceCopilot(
   body: GuidanceCopilotRequest,
   options: GuidanceCopilotStreamOptions
 ): Promise<void> {
-  const token = useAuthStore.getState().accessToken;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
 
   await fetchEventSource(`${SSE_BASE_URL}${GUIDANCE_COPILOT_STREAM_PATH}`, {
     method: "POST",
@@ -111,6 +142,7 @@ export async function streamGuidanceCopilot(
     body: JSON.stringify(body),
     signal: options.signal,
     openWhenHidden: true,
+    fetch: (input, init) => fetchWithAuthRefresh(typeof input === "string" ? input : String(input), init),
     async onopen(response) {
       if (response.ok) {
         return;

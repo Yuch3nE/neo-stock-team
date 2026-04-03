@@ -150,6 +150,15 @@ def test_agent_new_page_uses_guidance_copilot_workspace() -> None:
     assert "AgentEditorWorkspace" in source
 
 
+def test_agent_editor_workspace_only_hydrates_drafts_when_agent_id_changes() -> None:
+    workspace = Path("frontend/src/components/agents/agent-editor-workspace.tsx")
+    source = workspace.read_text(encoding="utf-8")
+
+    assert "const hydratedAgentIdRef = useRef<string | null>(null)" in source
+    assert "if (initial?.id && hydratedAgentIdRef.current === initial.id)" in source
+    assert "hydratedAgentIdRef.current = initial?.id ?? null" in source
+
+
 def test_agent_form_supports_controlled_guidance_prompt() -> None:
     form = Path("frontend/src/components/agents/agent-form.tsx")
     source = form.read_text(encoding="utf-8")
@@ -189,3 +198,24 @@ def test_guidance_copilot_uses_stream_endpoint() -> None:
     assert '"/api/agents/guidance-copilot/stream"' in sse_source
     assert '"/guidance-copilot/respond"' not in source
     assert '"/guidance-copilot/respond"' not in backend_source
+
+
+def test_guidance_copilot_sse_refreshes_access_token_before_retry() -> None:
+    sse_client = Path("frontend/src/lib/sse-client.ts")
+    source = sse_client.read_text(encoding="utf-8")
+
+    assert "refreshAccessToken" in source
+    assert "setAccessToken" in source
+    assert "logout()" in source
+    assert "if (response.status !== 401)" in source
+
+
+def test_guidance_copilot_hook_aborts_previous_stream_and_cleans_up_on_unmount() -> None:
+    hook = Path("frontend/src/hooks/use-agents.ts")
+    source = hook.read_text(encoding="utf-8")
+
+    assert "const controllerRef = useRef<AbortController | null>(null)" in source
+    assert "controllerRef.current?.abort()" in source
+    assert "signal: controller.signal" in source
+    assert "useEffect(() => () => controllerRef.current?.abort(), [])" in source
+    assert "if (isAbortError(err))" in source
