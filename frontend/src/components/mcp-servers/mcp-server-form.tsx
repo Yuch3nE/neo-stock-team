@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, Loader2, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -214,12 +214,6 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
   const testServer = useTestMCPServer(initial?.id ?? "");
   const invokeTool = useInvokeMCPTool(initial?.id ?? "", selectedToolName);
   const discoveredTools = useMemo(() => initial?.discovered_tools ?? [], [initial?.discovered_tools]);
-
-  useEffect(() => {
-    if (!selectedToolName && discoveredTools.length) {
-      setSelectedToolName(discoveredTools[0].name);
-    }
-  }, [discoveredTools, selectedToolName]);
 
   const selectedTool = useMemo(
     () => discoveredTools.find((tool) => tool.name === selectedToolName) ?? null,
@@ -438,31 +432,46 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
                   <FieldLabel>已发现工具</FieldLabel>
                   {discoveredTools.length ? (
                     <div className="space-y-3 rounded-md border p-3">
-                      <Select value={selectedToolName} onValueChange={(value) => setSelectedToolName(value ?? "")}>
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="选择工具" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {discoveredTools.map((tool) => (
-                            <SelectItem key={tool.name} value={tool.name}>
-                              {tool.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <div className="max-h-72 overflow-auto rounded-md border">
+                        {discoveredTools.map((tool) => {
+                          const expanded = selectedToolName === tool.name;
 
-                      {selectedTool ? (
-                        <div className="text-sm text-muted-foreground">
-                          <div>{selectedTool.description || "这个工具没有额外说明。"}</div>
-                          {selectedTool.input_schema ? (
-                            <div className="mt-2 max-h-56 overflow-auto rounded-md border bg-muted/30">
-                              <pre className="whitespace-pre-wrap break-all p-3 text-xs">{formatJsonForDisplay(selectedTool.input_schema)}</pre>
+                          return (
+                            <div key={tool.name} className="border-b last:border-b-0">
+                              <button
+                                type="button"
+                                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted/40"
+                                aria-expanded={selectedToolName === tool.name}
+                                onClick={() => {
+                                  setSelectedToolName((previous) => (previous === tool.name ? "" : tool.name));
+                                }}
+                              >
+                                <div className="min-w-0">
+                                  <div className="truncate font-medium text-foreground">{tool.name}</div>
+                                  <div className="text-xs text-muted-foreground">{expanded ? "当前调试工具" : "点击展开查看介绍"}</div>
+                                </div>
+                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                  <span>{selectedToolName === tool.name ? "收起介绍" : "展开介绍"}</span>
+                                  {expanded ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+                                </div>
+                              </button>
+
+                              {expanded ? (
+                                <div className="space-y-2 border-t bg-muted/20 p-3 text-sm text-muted-foreground">
+                                  <div>{tool.description || "这个工具没有额外说明。"}</div>
+                                  {tool.input_schema ? (
+                                    <div className="max-h-56 overflow-auto rounded-md border bg-muted/30">
+                                      <pre className="whitespace-pre-wrap break-all p-3 text-xs">{formatJsonForDisplay(tool.input_schema)}</pre>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ) : null}
                             </div>
-                          ) : null}
-                        </div>
-                      ) : null}
+                          );
+                        })}
+                      </div>
 
-                      {schemaFields.length > 0 ? (
+                      {selectedTool ? schemaFields.length > 0 ? (
                         <div className="space-y-3">
                           <div className="text-sm text-muted-foreground">根据工具定义自动生成参数表单。</div>
                           {schemaFields.map((field) => {
@@ -564,6 +573,8 @@ export function MCPServerForm({ initial, onSubmit, loading, submitLabel = "保�
                             placeholder='{"symbol": "600519"}'
                           />
                         </Field>
+                      ) : (
+                        <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">从上方列表选择一个工具后，再填写参数并调试。</div>
                       )}
 
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

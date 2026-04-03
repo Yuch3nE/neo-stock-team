@@ -266,3 +266,12 @@ def test_mcp_server_form_builds_parameter_form_from_input_schema() -> None:
     assert "function buildInvokeArgsFromFields(" in source
     assert "schemaFields.length > 0 ? (" in source
     assert "根据工具定义自动生成参数表单" in source
+
+
+def test_mcp_server_form_shows_discovered_tools_as_expandable_list() -> None:
+    form = Path("frontend/src/components/mcp-servers/mcp-server-form.tsx")
+    source = form.read_text(encoding="utf-8")
+
+    assert "max-h-72 overflow-auto rounded-md border" in source
+    assert 'aria-expanded={selectedToolName === tool.name}' in source
+    assert 'selectedToolName === tool.name ? "收起介绍" : "展开介绍"' in source
