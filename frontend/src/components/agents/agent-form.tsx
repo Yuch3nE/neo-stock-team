@@ -6,12 +6,12 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldSet, FieldLegend, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { cn } from "@/lib/utils";
 import type { AgentCreate, AgentResponse, GuidanceCopilotAgentContext, LocalToolSource } from "@/types/api";
@@ -27,7 +27,23 @@ interface AgentFormProps {
   onContextChange?: (context: GuidanceCopilotAgentContext) => void;
 }
 
-const LOCAL_TOOLS = ["web_search", "code_executor", "file_reader"];
+const LOCAL_TOOLS = [
+  {
+    name: "web_search",
+    label: "网页搜索",
+    description: "允许 Agent 查询网页与外部信息。",
+  },
+  {
+    name: "code_executor",
+    label: "代码执行",
+    description: "允许 Agent 执行代码片段并分析运行结果。",
+  },
+  {
+    name: "file_reader",
+    label: "文件读取",
+    description: "允许 Agent 读取项目内文件与本地上下文。",
+  },
+] as const;
 
 export function AgentForm({
   initial,
@@ -70,6 +86,10 @@ export function AgentForm({
   function handleGuidancePromptChange(value: string) {
     setGuidancePrompt(value);
     onGuidancePromptChange?.(value);
+  }
+
+  function toggleTool(toolName: string) {
+    setSelectedTools((prev) => (prev.includes(toolName) ? prev.filter((item) => item !== toolName) : [...prev, toolName]));
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -193,19 +213,35 @@ export function AgentForm({
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <FieldContent>
-                <FieldLabel>本地工具源</FieldLabel>
-                <FieldDescription>可以多选，当前只展示项目内置的本地工具。</FieldDescription>
-              </FieldContent>
-              <ToggleGroup multiple variant="outline" value={selectedTools} onValueChange={setSelectedTools} className="flex w-full flex-wrap gap-2">
-                {LOCAL_TOOLS.map((tool) => (
-                  <ToggleGroupItem key={tool} value={tool} className="rounded-lg">
-                    {tool}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </Field>
+            <FieldSet>
+              <FieldLegend variant="label">本地工具源</FieldLegend>
+              <FieldDescription>可以多选，当前只展示项目内置的本地工具。</FieldDescription>
+              <div className="grid gap-3 md:grid-cols-2" data-slot="checkbox-group">
+                {LOCAL_TOOLS.map((tool) => {
+                  const fieldId = `tool-${tool.name}`;
+                  const checked = selectedTools.includes(tool.name);
+
+                  return (
+                    <label key={tool.name} htmlFor={fieldId} className="block cursor-pointer">
+                      <Field
+                        orientation="horizontal"
+                        className={cn(
+                          "rounded-xl border px-4 py-3 transition-colors",
+                          checked ? "border-primary/50 bg-primary/5" : "border-border/60 bg-background hover:border-border"
+                        )}
+                      >
+                        <Checkbox id={fieldId} checked={checked} onCheckedChange={() => toggleTool(tool.name)} />
+                        <FieldContent>
+                          <FieldTitle>{tool.label}</FieldTitle>
+                          <div className="font-mono text-xs text-muted-foreground">{tool.name}</div>
+                          <FieldDescription>{tool.description}</FieldDescription>
+                        </FieldContent>
+                      </Field>
+                    </label>
+                  );
+                })}
+              </div>
+            </FieldSet>
           </FieldGroup>
         </CardContent>
       </Card>
