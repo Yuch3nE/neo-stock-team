@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, LoaderCircle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { useAgentGuidanceCopilot } from "@/hooks/use-agents";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { cn } from "@/lib/utils";
@@ -13,16 +19,116 @@ import type {
   GuidanceCopilotMessage,
   GuidanceCopilotStreamEvent,
 } from "@/types/api";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
 
 interface AgentGuidanceCopilotProps {
   agentContext: GuidanceCopilotAgentContext;
   onApplyDraft: (draft: string) => void;
+}
+
+type DraftDiffSegment = {
+  kind: "equal" | "add" | "remove";
+  text: string;
+};
+
+function splitDiffLines(text: string): string[] {
+  if (!text) {
+    return [];
+  }
+  const lines = text.split("\n");
+  return lines.flatMap((line, index) => (index < lines.length - 1 ? [`${line}\n`] : [line]));
+}
+
+function buildDraftDiffSegments(before: string, after: string): DraftDiffSegment[] {
+  const left = splitDiffLines(before);
+  const right = splitDiffLines(after);
+  const dp = Array.from({ length: left.length + 1 }, () => Array<number>(right.length + 1).fill(0));
+
+  for (let i = left.length - 1; i >= 0; i -= 1) {
+    for (let j = right.length - 1; j >= 0; j -= 1) {
+      if (left[i] === right[j]) {
+        dp[i][j] = dp[i + 1][j + 1] + 1;
+      } else {
+        dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+  }
+
+  const segments: DraftDiffSegment[] = [];
+  let i = 0;
+  let j = 0;
+
+  function pushSegment(kind: DraftDiffSegment["kind"], text: string) {
+    if (!text) {
+      return;
+    }
+    const previous = segments[segments.length - 1];
+    if (previous && previous.kind === kind) {
+      previous.text += text;
+      return;
+    }
+    segments.push({ kind, text });
+  }
+
+  while (i < left.length && j < right.length) {
+    if (left[i] === right[j]) {
+      pushSegment("equal", left[i]);
+      i += 1;
+      j += 1;
+      continue;
+    }
+    if (dp[i + 1][j] >= dp[i][j + 1]) {
+      pushSegment("remove", left[i]);
+      i += 1;
+    } else {
+      pushSegment("add", right[j]);
+      j += 1;
+    }
+  }
+
+  while (i < left.length) {
+    pushSegment("remove", left[i]);
+    i += 1;
+  }
+  while (j < right.length) {
+    pushSegment("add", right[j]);
+    j += 1;
+  }
+
+  return segments;
+}
+
+function renderDraftDiffSegments(segments: DraftDiffSegment[]) {
+  return segments.map((segment, index) => {
+    if (segment.kind === "add") {
+      return (
+        <span
+          key={`diff-${segment.kind}-${index}`}
+          className="rounded-md bg-emerald-500/15 px-1 py-0.5 text-emerald-200"
+        >
+          {segment.text}
+        </span>
+      );
+    }
+    if (segment.kind === "remove") {
+      return (
+        <span
+          key={`diff-${segment.kind}-${index}`}
+          className="rounded-md bg-rose-500/12 px-1 py-0.5 text-rose-200 line-through"
+        >
+          {segment.text}
+        </span>
+      );
+    }
+    return (
+      <span key={`diff-${segment.kind}-${index}`} className="text-muted-foreground/85">
+        {segment.text}
+      </span>
+    );
+  });
+}
+
+function TypingCursor() {
+  return <span className="ml-1 inline-block h-4 w-px rounded-full bg-primary align-middle animate-pulse" />;
 }
 
 function MessageBubble({
@@ -40,7 +146,7 @@ function MessageBubble({
     <div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
       <div
         className={cn(
-          "max-w-[88%] rounded-2xl border px-3 py-2 text-sm leading-6",
+          "max-w-[88%] rounded-2xl border px-3 py-2 text-sm leading-6 transition-colors",
           isUser
             ? "border-primary/30 bg-primary/10 text-foreground"
             : "border-border/70 bg-muted/40 text-muted-foreground"
@@ -49,7 +155,10 @@ function MessageBubble({
         <div className="mb-1 text-[11px] font-medium tracking-[0.24em] uppercase text-muted-foreground">
           {isUser ? "你" : "Copilot"}
         </div>
-        <div className="whitespace-pre-wrap break-words">{displayContent}</div>
+        <div className="whitespace-pre-wrap break-words">
+          {displayContent}
+          {!isUser && isStreaming ? <TypingCursor /> : null}
+        </div>
       </div>
     </div>
   );
@@ -95,8 +204,25 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
   const [input, setInput] = useState("");
   const [candidateDraft, setCandidateDraft] = useState("");
   const [suggestedFollowups, setSuggestedFollowups] = useState<string[]>([]);
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const copilot = useAgentGuidanceCopilot();
+  const currentGuidancePrompt = agentContext.guidance_prompt ?? "";
+  const draftDiffSegments = buildDraftDiffSegments(currentGuidancePrompt, candidateDraft);
+  const hasDiff = candidateDraft.trim().length > 0 && draftDiffSegments.some((segment) => segment.kind !== "equal");
+
+  useEffect(() => {
+    const viewport = scrollAreaRef.current?.querySelector('[data-slot="scroll-area-viewport"]');
+    if (!(viewport instanceof HTMLElement)) {
+      return;
+    }
+
+    const frameId = window.requestAnimationFrame(() => {
+      viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
+    });
+
+    return () => window.cancelAnimationFrame(frameId);
+  }, [candidateDraft, copilot.isStreaming, messages]);
 
   async function runCopilot(mode: "chat" | "summarize_to_draft", promptText?: string) {
     if (!copilotLlmConfigId) {
@@ -122,10 +248,10 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
 
       await copilot.stream(
         {
-        copilot_llm_config_id: copilotLlmConfigId,
-        agent_context: agentContext,
-        messages: nextMessages,
-        mode,
+          copilot_llm_config_id: copilotLlmConfigId,
+          agent_context: agentContext,
+          messages: nextMessages,
+          mode,
         },
         {
           onEvent(event) {
@@ -245,23 +371,25 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
           当前上下文会实时读取左侧编辑内容：名称、角色描述、System Prompt 和 Guidance Prompt。
         </div>
 
-        <ScrollArea className="min-h-0 flex-1 rounded-xl border border-border/60 bg-background/60">
-          <div className="space-y-3 p-4">
-            {messages.length ? (
-              messages.map((message, index) => (
-                <MessageBubble
-                  key={`${message.role}-${index}`}
-                  message={message}
-                  isStreaming={copilot.isStreaming && index === messages.length - 1 && message.role === "assistant"}
-                />
-              ))
-            ) : (
-              <div className="rounded-2xl border border-dashed border-border/60 bg-muted/20 px-4 py-10 text-center text-sm text-muted-foreground">
-                从右侧开始描述这个 Agent 的研究风格、输出要求、风险边界和协作方式，Copilot 会帮你收敛成可直接使用的 guidance_prompt。
-              </div>
-            )}
-          </div>
-        </ScrollArea>
+        <div ref={scrollAreaRef} className="min-h-0 flex-1">
+          <ScrollArea className="h-full rounded-xl border border-border/60 bg-background/60">
+            <div className="space-y-3 p-4">
+              {messages.length ? (
+                messages.map((message, index) => (
+                  <MessageBubble
+                    key={`${message.role}-${index}`}
+                    message={message}
+                    isStreaming={copilot.isStreaming && index === messages.length - 1 && message.role === "assistant"}
+                  />
+                ))
+              ) : (
+                <div className="rounded-2xl border border-dashed border-border/60 bg-muted/20 px-4 py-10 text-center text-sm text-muted-foreground">
+                  从右侧开始描述这个 Agent 的研究风格、输出要求、风险边界和协作方式，Copilot 会帮你收敛成可直接使用的 guidance_prompt。
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+        </div>
 
         {suggestedFollowups.length ? (
           <div className="space-y-2">
@@ -317,6 +445,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
               应用到 Guidance Prompt
             </Button>
           </div>
+
           <div className="rounded-xl border border-border/60 bg-muted/20 p-3 text-sm leading-6 text-foreground">
             {candidateDraft.trim() ? (
               <div className="whitespace-pre-wrap break-words">{candidateDraft}</div>
@@ -324,6 +453,21 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
               <div className="text-muted-foreground">候选草稿会在 Copilot 回复后出现在这里。</div>
             )}
           </div>
+
+          {candidateDraft.trim() ? (
+            <div className="space-y-2">
+              <div className="text-xs font-medium tracking-[0.2em] uppercase text-muted-foreground">
+                与当前 Guidance Prompt 的差异
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background/60 p-3 text-sm leading-6">
+                {hasDiff ? (
+                  <div className="whitespace-pre-wrap break-words">{renderDraftDiffSegments(draftDiffSegments)}</div>
+                ) : (
+                  <div className="text-muted-foreground">当前候选草稿已经与左侧 Guidance Prompt 保持一致。</div>
+                )}
+              </div>
+            </div>
+          ) : null}
         </div>
       </CardContent>
     </Card>

@@ -145,60 +145,24 @@ async def test_agent_not_found(client: AsyncClient, auth_headers: dict[str, str]
 
 
 @pytest.mark.asyncio
-async def test_agent_guidance_copilot_respond(client: AsyncClient, auth_headers: dict[str, str], monkeypatch):
-    config_resp = await client.post(
-        "/api/llm-configs",
-        json={
-            "name": "Copilot Model",
-            "provider": "openai",
-            "model": "gpt-4o",
-            "api_key": "sk-test-key-0000",
-        },
-        headers=auth_headers,
-    )
-    assert config_resp.status_code == 201
-    llm_config_id = config_resp.json()["id"]
-
-    async def mock_generate_guidance_copilot_response(**kwargs):
-        assert kwargs["agent_context"]["name"] == "成长股研究员"
-        assert kwargs["mode"] == "chat"
-        assert kwargs["messages"][-1]["content"] == "强调风险披露和数据引用"
-        return {
-            "assistant_message": "我先帮你把分析边界和输出约束收紧。",
-            "candidate_guidance_prompt": "请优先引用可验证数据，并在结论前补充风险提示。",
-            "suggested_followups": ["需要偏短线还是中线？"],
-        }
-
-    monkeypatch.setattr(
-        "neo_stock_team.api.agents.generate_guidance_copilot_response",
-        mock_generate_guidance_copilot_response,
-    )
-
+async def test_agent_guidance_copilot_respond_endpoint_removed(client: AsyncClient, auth_headers: dict[str, str]):
     resp = await client.post(
         "/api/agents/guidance-copilot/respond",
         json={
-            "copilot_llm_config_id": llm_config_id,
+            "copilot_llm_config_id": "missing",
             "agent_context": {
                 "name": "成长股研究员",
                 "role_description": "关注高成长行业",
                 "system_prompt": "你是一名成长股研究员。",
                 "guidance_prompt": "",
             },
-            "messages": [
-                {"role": "user", "content": "这个 Agent 主要研究新能源链"},
-                {"role": "assistant", "content": "收到，我会聚焦产业链和景气度。"},
-                {"role": "user", "content": "强调风险披露和数据引用"},
-            ],
+            "messages": [{"role": "user", "content": "强调风险披露和数据引用"}],
             "mode": "chat",
         },
         headers=auth_headers,
     )
 
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["assistant_message"] == "我先帮你把分析边界和输出约束收紧。"
-    assert data["candidate_guidance_prompt"] == "请优先引用可验证数据，并在结论前补充风险提示。"
-    assert data["suggested_followups"] == ["需要偏短线还是中线？"]
+    assert resp.status_code == 404
 
 
 @pytest.mark.asyncio

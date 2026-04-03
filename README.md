@@ -270,7 +270,7 @@ workflow:
 - `GET /api/agents/{agent_id}`
 - `PUT /api/agents/{agent_id}`
 - `DELETE /api/agents/{agent_id}`
-- `POST /api/agents/guidance-copilot/respond`
+- `POST /api/agents/guidance-copilot/stream`
 
 ### Department
 

@@ -504,14 +504,14 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 | ID | 任务 | 说明 |
 |----|------|------|
-| M20.1 | Copilot 请求/响应 Schema | `schemas/agent.py` 或独立 schema：定义 `GuidanceCopilotMessage`、`GuidanceCopilotRequest`、`GuidanceCopilotResponse` |
-| M20.2 | 专用生成接口 | `api/agents.py`：新增 `POST /api/agents/guidance-copilot/respond`，接收当前 Agent 草稿、Copilot 模型配置和临时聊天记录 |
-| M20.3 | Copilot 执行服务 | `engine/llm.py` 或独立服务模块：根据 `copilot_llm_config_id` 创建 ChatModel，生成 `assistant_message` 与 `candidate_guidance_prompt` |
+| M20.1 | Copilot 流式协议 Schema | `schemas/agent.py` 或独立 schema：定义 `GuidanceCopilotMessage`、`GuidanceCopilotRequest`、候选草稿结构与流式事件载荷 |
+| M20.2 | 专用流式接口 | `api/agents.py`：新增 `POST /api/agents/guidance-copilot/stream`，接收当前 Agent 草稿、Copilot 模型配置和临时聊天记录 |
+| M20.3 | Copilot 执行服务 | `engine/llm.py` 或独立服务模块：根据 `copilot_llm_config_id` 创建 ChatModel，先流式输出 `assistant_message`，再产出 `candidate_guidance_prompt` |
 | M20.4 | 编辑页工作台布局 | `frontend`：Agent 编辑页升级为左右分栏，左侧保留 `AgentForm`，右侧新增固定 `Guidance Copilot` 聊天栏 |
 | M20.5 | Copilot 模型选择器 | 复用 `llm_configs` 配置池，右侧单独选择 Copilot 使用的模型，并明确提示“仅用于生成工作指导” |
 | M20.6 | 临时会话状态管理 | 前端本地状态维护本次编辑中的聊天记录、候选草稿、错误状态；刷新页面即清空，不入库 |
 | M20.7 | 候选草稿卡片 | Copilot 每轮返回候选 `guidance_prompt` 草稿；用户点击“应用到 Guidance Prompt”后，才写回左侧表单 |
-| M20.8 | 回归测试 | 后端接口测试 + 前端编辑页交互测试：模型选择、聊天请求、草稿回填、用户手动保存 |
+| M20.8 | 回归测试 | 后端接口测试 + 前端编辑页交互测试：模型选择、流式聊天请求、草稿回填、用户手动保存 |
 
 **交付标准**：
 

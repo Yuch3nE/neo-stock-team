@@ -168,14 +168,24 @@ def test_agent_guidance_copilot_component_supports_model_picker_and_draft_apply(
     assert "应用到 Guidance Prompt" in source
     assert "候选草稿" in source
     assert "copilot.isStreaming" in source
+    assert "animate-pulse" in source
+    assert "scrollAreaRef" in source
+    assert '[data-slot="scroll-area-viewport"]' in source
+    assert "viewport.scrollTo({ top: viewport.scrollHeight" in source
+    assert "renderDraftDiffSegments" in source
+    assert "line-through" in source
 
 
 def test_guidance_copilot_uses_stream_endpoint() -> None:
     hook = Path("frontend/src/hooks/use-agents.ts")
     sse_client = Path("frontend/src/lib/sse-client.ts")
+    backend_route = Path("src/neo_stock_team/api/agents.py")
     source = hook.read_text(encoding="utf-8")
     sse_source = sse_client.read_text(encoding="utf-8")
+    backend_source = backend_route.read_text(encoding="utf-8")
 
     assert "useAgentGuidanceCopilot" in source
     assert "streamGuidanceCopilot" in source
     assert '"/api/agents/guidance-copilot/stream"' in sse_source
+    assert '"/guidance-copilot/respond"' not in source
+    assert '"/guidance-copilot/respond"' not in backend_source

@@ -2405,7 +2405,7 @@ async def resolve_tool_sources(
 
 **后端接口**：
 
-`POST /api/agents/guidance-copilot/respond`
+`POST /api/agents/guidance-copilot/stream`
 
 请求体包含：
 
@@ -2414,13 +2414,14 @@ async def resolve_tool_sources(
 - `messages`：当前临时聊天记录（`role` + `content`）
 - `mode`：`chat` / `refine` / `summarize_to_draft`
 
-响应体包含：
+SSE 事件包含：
 
-- `assistant_message`：Copilot 当前轮回复
-- `candidate_guidance_prompt`：基于本轮上下文整理出的候选草稿
-- `suggested_followups`：可选，推荐用户继续细化的问题
+- `assistant.delta`：Copilot 正在生成的文本片段
+- `assistant.completed`：Copilot 当前轮回复已收口
+- `draft.ready`：基于本轮上下文整理出的候选草稿与推荐追问
+- `completed`：本轮完整收口结果，便于前端统一进入完成态
 
-第一阶段接口采用普通 `POST -> JSON` 响应，不强制流式；后续若对话长度和等待时间成为瓶颈，再升级为流式返回。
+第一阶段直接使用流式协议，统一前后端交互面，不再保留并行的非流式接口。
 
 ### 22.7 数据库表汇总
 

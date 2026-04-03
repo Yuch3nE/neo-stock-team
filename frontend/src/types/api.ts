@@ -112,12 +112,6 @@ export interface GuidanceCopilotRequest {
   mode?: "chat" | "refine" | "summarize_to_draft";
 }
 
-export interface GuidanceCopilotResponse {
-  assistant_message: string;
-  candidate_guidance_prompt: string;
-  suggested_followups: string[];
-}
-
 export type GuidanceCopilotStreamEventType =
   | "assistant.delta"
   | "assistant.completed"

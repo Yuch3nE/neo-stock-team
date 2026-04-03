@@ -29,9 +29,9 @@
 - Modify: `src/neo_stock_team/engine/llm.py`
 - Modify: `tests/test_crud.py`
 
-- [ ] **Step 1: 增加 Copilot 请求/响应 schema**
+- [ ] **Step 1: 增加 Copilot 流式协议 schema**
 - [ ] **Step 2: 增加 prompt 组装与 LLM 调用函数**
-- [ ] **Step 3: 暴露 `/api/agents/guidance-copilot/respond`**
+- [ ] **Step 3: 暴露 `/api/agents/guidance-copilot/stream`**
 - [ ] **Step 4: 运行后端测试确认通过**
 
 ### Task 3: 前端 Copilot hook 与类型

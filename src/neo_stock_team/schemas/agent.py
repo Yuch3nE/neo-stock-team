@@ -60,9 +60,3 @@ class GuidanceCopilotRequest(BaseModel):
 class GuidanceCopilotDraft(BaseModel):
     candidate_guidance_prompt: str
     suggested_followups: list[str] = Field(default_factory=list)
-
-
-class GuidanceCopilotResponse(BaseModel):
-    assistant_message: str
-    candidate_guidance_prompt: str
-    suggested_followups: list[str] = Field(default_factory=list)

@@ -576,47 +576,6 @@ async def _generate_guidance_copilot_draft(
     return parsed.model_dump()
 
 
-async def generate_guidance_copilot_response(
-    *,
-    provider: str,
-    model: str,
-    base_url: str | None = None,
-    api_key: str | None = None,
-    api_key_env: str | None = None,
-    temperature: float = 0.3,
-    max_tokens: int = 4096,
-    extra_params: dict | None = None,
-    reasoning: dict | None = None,
-    agent_context: dict[str, Any],
-    messages: list[dict[str, str]],
-    mode: str = "chat",
-) -> dict[str, Any]:
-    chat_model = create_chat_model_from_llm_config(
-        provider=provider,
-        model=model,
-        base_url=base_url,
-        api_key=api_key,
-        api_key_env=api_key_env,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        extra_params=extra_params,
-        reasoning=reasoning,
-    )
-    assistant_message = await _generate_guidance_copilot_assistant_message(
-        chat_model=chat_model,
-        agent_context=agent_context,
-        messages=messages,
-        mode=mode,
-    )
-    draft = await _generate_guidance_copilot_draft(
-        chat_model=chat_model,
-        agent_context=agent_context,
-        messages=[*messages, {"role": "assistant", "content": assistant_message}],
-        mode=mode,
-    )
-    return {"assistant_message": assistant_message, **draft}
-
-
 async def stream_guidance_copilot_response_events(
     *,
     provider: str,
