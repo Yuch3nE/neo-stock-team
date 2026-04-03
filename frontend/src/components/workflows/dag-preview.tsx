@@ -320,8 +320,17 @@ export function DagPreview({ steps, stepStatuses, onNodeClick, onEdgeCreate, sel
     return <div className="flex h-48 items-center justify-center rounded-lg border text-sm text-muted-foreground">添加 Step 后显示 DAG 预览</div>;
   }
 
+  const containerStyle =
+    typeof height === "number"
+      ? { width: "100%", height, minHeight: height }
+      : {
+          width: "100%",
+          height,
+          minHeight: height === "100%" ? 320 : undefined,
+        };
+
   return (
-    <div style={{ width: "100%", height }}>
+    <div style={containerStyle}>
       <ReactFlow
         colorMode={resolvedTheme === "dark" ? "dark" : "light"}
         nodes={nodes}
