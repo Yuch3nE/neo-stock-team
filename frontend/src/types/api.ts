@@ -112,12 +112,7 @@ export interface GuidanceCopilotRequest {
   mode?: "chat" | "refine" | "summarize_to_draft";
 }
 
-export type GuidanceCopilotStreamEventType =
-  | "assistant.delta"
-  | "assistant.completed"
-  | "draft.ready"
-  | "completed"
-  | "error";
+export type GuidanceCopilotStreamEventType = "assistant.delta" | "assistant.completed" | "draft.ready" | "completed" | "error";
 
 export interface GuidanceCopilotStreamEvent {
   event_type: GuidanceCopilotStreamEventType;
@@ -282,8 +277,8 @@ export interface APIError {
 
 export interface ReasoningConfig {
   enabled: boolean;
-  effort?: "low" | "medium" | "high";        // OpenAI / LiteLLM
-  budget_tokens?: number;                     // Anthropic / Gemini
+  effort?: "low" | "medium" | "high"; // OpenAI / LiteLLM
+  budget_tokens?: number; // Anthropic / Gemini
 }
 
 export interface LLMConfigCreate {
@@ -294,7 +289,7 @@ export interface LLMConfigCreate {
   api_key?: string | null;
   temperature?: number;
   max_tokens?: number;
-  extra_params?: Record<string, unknown> | null;  // 对应 extra_body，透传给 LLM 请求
+  extra_params?: Record<string, unknown> | null; // 对应 extra_body，透传给 LLM 请求
   reasoning?: ReasoningConfig | null;
   is_active?: boolean;
 }

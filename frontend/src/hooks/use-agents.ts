@@ -48,11 +48,9 @@ export function useDeleteAgent() {
   });
 }
 
-
 function isAbortError(err: unknown): boolean {
   return err instanceof Error && err.name === "AbortError";
 }
-
 
 export function useAgentGuidanceCopilot() {
   const [isStreaming, setIsStreaming] = useState(false);

@@ -13,11 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAgentGuidanceCopilot } from "@/hooks/use-agents";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { cn } from "@/lib/utils";
-import type {
-  GuidanceCopilotAgentContext,
-  GuidanceCopilotMessage,
-  GuidanceCopilotStreamEvent,
-} from "@/types/api";
+import type { GuidanceCopilotAgentContext, GuidanceCopilotMessage, GuidanceCopilotStreamEvent } from "@/types/api";
 
 interface AgentGuidanceCopilotProps {
   agentContext: GuidanceCopilotAgentContext;
@@ -100,20 +96,14 @@ function renderDraftDiffSegments(segments: DraftDiffSegment[]) {
   return segments.map((segment, index) => {
     if (segment.kind === "add") {
       return (
-        <span
-          key={`diff-${segment.kind}-${index}`}
-          className="rounded-md bg-emerald-500/15 px-1 py-0.5 text-emerald-200"
-        >
+        <span key={`diff-${segment.kind}-${index}`} className="rounded-md bg-emerald-500/15 px-1 py-0.5 text-emerald-200">
           {segment.text}
         </span>
       );
     }
     if (segment.kind === "remove") {
       return (
-        <span
-          key={`diff-${segment.kind}-${index}`}
-          className="rounded-md bg-rose-500/12 px-1 py-0.5 text-rose-200 line-through"
-        >
+        <span key={`diff-${segment.kind}-${index}`} className="rounded-md bg-rose-500/12 px-1 py-0.5 text-rose-200 line-through">
           {segment.text}
         </span>
       );
@@ -127,19 +117,12 @@ function renderDraftDiffSegments(segments: DraftDiffSegment[]) {
 }
 
 function TypingCursor() {
-  return <span className="ml-1 inline-block h-4 w-px rounded-full bg-primary align-middle animate-pulse" />;
+  return <span className="ml-1 inline-block h-4 w-px animate-pulse rounded-full bg-primary align-middle" />;
 }
 
-function MessageBubble({
-  message,
-  isStreaming,
-}: {
-  message: GuidanceCopilotMessage;
-  isStreaming?: boolean;
-}) {
+function MessageBubble({ message, isStreaming }: { message: GuidanceCopilotMessage; isStreaming?: boolean }) {
   const isUser = message.role === "user";
-  const displayContent =
-    !isUser && isStreaming && !message.content.trim() ? "正在生成回复..." : message.content;
+  const displayContent = !isUser && isStreaming && !message.content.trim() ? "正在生成回复..." : message.content;
 
   return (
     <div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
@@ -151,18 +134,11 @@ function MessageBubble({
             : "w-full border-border/50 bg-background/25 text-foreground/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]"
         )}
       >
-        <div className="mb-1 flex items-center gap-2 text-[10px] font-medium tracking-[0.24em] uppercase text-muted-foreground">
+        <div className="mb-1 flex items-center gap-2 text-[10px] font-medium tracking-[0.24em] text-muted-foreground uppercase">
           <span className="font-mono">{isUser ? "You" : "Assistant"}</span>
-          {!isUser ? (
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full",
-                isStreaming ? "bg-primary animate-pulse" : "bg-muted-foreground/60"
-              )}
-            />
-          ) : null}
+          {!isUser ? <span className={cn("h-1.5 w-1.5 rounded-full", isStreaming ? "animate-pulse bg-primary" : "bg-muted-foreground/60")} /> : null}
         </div>
-        <div className="whitespace-pre-wrap break-words">
+        <div className="break-words whitespace-pre-wrap">
           {displayContent}
           {!isUser && isStreaming ? <TypingCursor /> : null}
         </div>
@@ -171,10 +147,7 @@ function MessageBubble({
   );
 }
 
-function updateAssistantMessage(
-  current: GuidanceCopilotMessage[],
-  content: string
-): GuidanceCopilotMessage[] {
+function updateAssistantMessage(current: GuidanceCopilotMessage[], content: string): GuidanceCopilotMessage[] {
   if (!current.length || current[current.length - 1]?.role !== "assistant") {
     return [...current, { role: "assistant", content }];
   }
@@ -199,9 +172,7 @@ function applyDraftFromEvent(
     setCandidateDraft(candidateDraft);
   }
   if (Array.isArray(suggestedFollowups)) {
-    setSuggestedFollowups(
-      suggestedFollowups.filter((followup): followup is string => typeof followup === "string")
-    );
+    setSuggestedFollowups(suggestedFollowups.filter((followup): followup is string => typeof followup === "string"));
   }
 }
 
@@ -224,14 +195,9 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const copilot = useAgentGuidanceCopilot();
   const currentGuidancePrompt = agentContext.guidance_prompt ?? "";
-  const draftDiffSegments = useMemo(
-    () => buildDraftDiffSegments(currentGuidancePrompt, candidateDraft),
-    [currentGuidancePrompt, candidateDraft]
-  );
+  const draftDiffSegments = useMemo(() => buildDraftDiffSegments(currentGuidancePrompt, candidateDraft), [currentGuidancePrompt, candidateDraft]);
   const hasDiff = useMemo(
-    () =>
-      candidateDraft.trim().length > 0 &&
-      draftDiffSegments.some((segment) => segment.kind !== "equal"),
+    () => candidateDraft.trim().length > 0 && draftDiffSegments.some((segment) => segment.kind !== "equal"),
     [candidateDraft, draftDiffSegments]
   );
   const hasCandidateDraft = candidateDraft.trim().length > 0;
@@ -259,9 +225,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
     const previousMessages = messages;
     const previousCandidateDraft = candidateDraft;
     const previousSuggestedFollowups = suggestedFollowups;
-    const nextMessages = promptText
-      ? [...messages, { role: "user", content: promptText } satisfies GuidanceCopilotMessage]
-      : messages;
+    const nextMessages = promptText ? [...messages, { role: "user", content: promptText } satisfies GuidanceCopilotMessage] : messages;
 
     setMessages([...nextMessages, { role: "assistant", content: "" }]);
     setSuggestedFollowups([]);
@@ -353,46 +317,41 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
       <CardContent className="flex h-[calc(100vh-14rem)] min-h-[42rem] flex-col gap-4 pt-4">
         <div className="rounded-[24px] border border-border/50 bg-background/20 px-3 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
           <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-semibold tracking-tight text-foreground">Copilot</div>
-              <div className="mt-1 flex items-center gap-2 text-[10px] uppercase text-muted-foreground">
-                <span className="font-mono">ide</span>
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full",
-                    copilot.isStreaming ? "bg-primary animate-pulse" : "bg-emerald-400/80"
-                  )}
-                />
-                <span className="font-mono">{copilot.isStreaming ? "streaming" : "idle"}</span>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold tracking-tight text-foreground">Copilot</div>
+                <div className="mt-1 flex items-center gap-2 text-[10px] text-muted-foreground uppercase">
+                  <span className="font-mono">ide</span>
+                  <span className={cn("h-1.5 w-1.5 rounded-full", copilot.isStreaming ? "animate-pulse bg-primary" : "bg-emerald-400/80")} />
+                  <span className="font-mono">{copilot.isStreaming ? "streaming" : "idle"}</span>
+                </div>
               </div>
             </div>
+            <div className="flex items-center gap-2">
+              {copilotLlmConfigId ? (
+                <Badge variant="outline" className="rounded-full border-border/60 bg-background/40 px-2.5 font-mono text-[10px] uppercase">
+                  ready
+                </Badge>
+              ) : null}
+              <Link href="/models" target="_blank" title="前往模型管理">
+                <Button variant="ghost" size="icon-sm" type="button" className="rounded-full">
+                  <ExternalLink className="h-4 w-4" />
+                </Button>
+              </Link>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            {copilotLlmConfigId ? (
-              <Badge variant="outline" className="rounded-full border-border/60 bg-background/40 px-2.5 text-[10px] font-mono uppercase">
-                ready
-              </Badge>
-            ) : null}
-            <Link href="/models" target="_blank" title="前往模型管理">
-              <Button variant="ghost" size="icon-sm" type="button" className="rounded-full">
-                <ExternalLink className="h-4 w-4" />
-              </Button>
-            </Link>
-          </div>
-        </div>
         </div>
 
         <div className="rounded-[22px] border border-border/60 bg-background/30 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="font-mono text-[10px] font-medium tracking-[0.24em] uppercase text-muted-foreground">Model</div>
-            <div className="font-mono text-[10px] uppercase text-muted-foreground">{isLlmConfigsLoading ? "loading" : "dedicated"}</div>
+            <div className="font-mono text-[10px] font-medium tracking-[0.24em] text-muted-foreground uppercase">Model</div>
+            <div className="font-mono text-[10px] text-muted-foreground uppercase">{isLlmConfigsLoading ? "loading" : "dedicated"}</div>
           </div>
           <select
-            className="flex h-10 w-full rounded-xl border border-border/60 bg-background/75 px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+            className="flex h-10 w-full rounded-xl border border-border/60 bg-background/75 px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
             value={copilotLlmConfigId}
             onChange={(e) => setCopilotLlmConfigId(e.target.value)}
             disabled={isLlmConfigsLoading}
@@ -409,8 +368,8 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
         <div ref={scrollAreaRef} className="min-h-0 flex-1">
           <ScrollArea className="h-full rounded-[26px] border border-border/50 bg-background/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
             <div className="flex items-center justify-between border-b border-border/40 px-4 py-3">
-              <div className="font-mono text-[10px] font-medium tracking-[0.24em] uppercase text-muted-foreground">Thread</div>
-              <div className="font-mono text-[10px] uppercase text-muted-foreground">{messages.length ? `${messages.length} msg` : "new"}</div>
+              <div className="font-mono text-[10px] font-medium tracking-[0.24em] text-muted-foreground uppercase">Thread</div>
+              <div className="font-mono text-[10px] text-muted-foreground uppercase">{messages.length ? `${messages.length} msg` : "new"}</div>
             </div>
             <div className="space-y-3 p-4">
               {messages.length ? (
@@ -449,8 +408,8 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
 
         <div className="rounded-[24px] border border-border/60 bg-background/30 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="font-mono text-[10px] font-medium tracking-[0.24em] uppercase text-muted-foreground">Compose</div>
-            <div className="flex items-center gap-2 font-mono text-[10px] uppercase text-muted-foreground">
+            <div className="font-mono text-[10px] font-medium tracking-[0.24em] text-muted-foreground uppercase">Compose</div>
+            <div className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground uppercase">
               {copilot.isStreaming ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : null}
               {copilot.isStreaming ? "streaming" : "ready"}
             </div>
@@ -491,7 +450,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
               aria-expanded={draftExpanded}
             >
               <div className="flex items-center gap-2">
-                <div className="font-mono text-[10px] font-medium tracking-[0.24em] uppercase text-muted-foreground">Draft</div>
+                <div className="font-mono text-[10px] font-medium tracking-[0.24em] text-muted-foreground uppercase">Draft</div>
                 <Badge variant="outline" className="rounded-full border-border/60 bg-background/40 px-2 font-mono text-[10px] uppercase">
                   {draftStatusLabel}
                 </Badge>
@@ -521,7 +480,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
             <div className="space-y-3 border-t border-border/60 px-3 py-3">
               <div className="rounded-[20px] bg-muted/15 p-3 text-sm leading-6 text-foreground">
                 {hasCandidateDraft ? (
-                  <div className="whitespace-pre-wrap break-words">{candidateDraft}</div>
+                  <div className="break-words whitespace-pre-wrap">{candidateDraft}</div>
                 ) : (
                   <div className="text-muted-foreground">生成后会在这里出现完整草稿。</div>
                 )}
@@ -529,10 +488,10 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
 
               {hasCandidateDraft ? (
                 <div className="space-y-2">
-                  <div className="font-mono text-[10px] font-medium tracking-[0.24em] uppercase text-muted-foreground">Diff</div>
+                  <div className="font-mono text-[10px] font-medium tracking-[0.24em] text-muted-foreground uppercase">Diff</div>
                   <div className="rounded-[20px] border border-border/60 bg-background/50 p-3 text-sm leading-6">
                     {hasDiff ? (
-                      <div className="whitespace-pre-wrap break-words">{renderDraftDiffSegments(draftDiffSegments)}</div>
+                      <div className="break-words whitespace-pre-wrap">{renderDraftDiffSegments(draftDiffSegments)}</div>
                     ) : (
                       <div className="text-muted-foreground">已和左侧保持一致。</div>
                     )}

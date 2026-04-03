@@ -26,19 +26,13 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
   const [apiKey, setApiKey] = useState("");
   const [temperature, setTemperature] = useState(initial?.temperature?.toString() ?? "0.3");
   const [maxTokens, setMaxTokens] = useState(initial?.max_tokens?.toString() ?? "4096");
-  const [extraParamsStr, setExtraParamsStr] = useState(
-    initial?.extra_params ? JSON.stringify(initial.extra_params, null, 2) : ""
-  );
+  const [extraParamsStr, setExtraParamsStr] = useState(initial?.extra_params ? JSON.stringify(initial.extra_params, null, 2) : "");
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
 
   // Reasoning 配置
   const [reasoningEnabled, setReasoningEnabled] = useState(initial?.reasoning?.enabled ?? false);
-  const [reasoningEffort, setReasoningEffort] = useState<"low" | "medium" | "high">(
-    initial?.reasoning?.effort ?? "medium"
-  );
-  const [reasoningBudget, setReasoningBudget] = useState(
-    initial?.reasoning?.budget_tokens?.toString() ?? "8000"
-  );
+  const [reasoningEffort, setReasoningEffort] = useState<"low" | "medium" | "high">(initial?.reasoning?.effort ?? "medium");
+  const [reasoningBudget, setReasoningBudget] = useState(initial?.reasoning?.budget_tokens?.toString() ?? "8000");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,7 +73,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
+    <form onSubmit={handleSubmit} className="max-w-2xl space-y-6">
       <Card>
         <CardHeader>
           <CardTitle>基本信息</CardTitle>
@@ -87,26 +81,34 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="name">配置名称 <span className="text-red-500">*</span></Label>
+            <Label htmlFor="name">
+              配置名称 <span className="text-red-500">*</span>
+            </Label>
             <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="例如：开发环境专用 OpenAI" />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Provider <span className="text-red-500">*</span></Label>
+              <Label>
+                Provider <span className="text-red-500">*</span>
+              </Label>
               <select
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
                 required
               >
                 {PROVIDERS.map((p) => (
-                  <option key={p} value={p}>{p}</option>
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
                 ))}
               </select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="model">Model ID <span className="text-red-500">*</span></Label>
+              <Label htmlFor="model">
+                Model ID <span className="text-red-500">*</span>
+              </Label>
               <Input id="model" value={model} onChange={(e) => setModel(e.target.value)} required placeholder="例如：gpt-4o" />
             </div>
           </div>
@@ -121,7 +123,12 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
         <CardContent className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="baseUrl">Base URL</Label>
-            <Input id="baseUrl" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="（非必填）通常配合 openai_compatible 使用，例如 https://api.deepseek.com/v1" />
+            <Input
+              id="baseUrl"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder="（非必填）通常配合 openai_compatible 使用，例如 https://api.deepseek.com/v1"
+            />
           </div>
 
           <div className="space-y-2">
@@ -157,11 +164,13 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
           <div className="space-y-2">
             <Label htmlFor="extraParams">
               额外参数 / extra_body（JSON）
-              <span className="ml-2 text-xs text-muted-foreground">透传给 LLM API 请求体，如 <code>{"{ \"stream_options\": { \"include_usage\": true } }"}</code></span>
+              <span className="ml-2 text-xs text-muted-foreground">
+                透传给 LLM API 请求体，如 <code>{'{ "stream_options": { "include_usage": true } }'}</code>
+              </span>
             </Label>
             <Textarea
               id="extraParams"
-              className="font-mono text-sm leading-normal h-24"
+              className="h-24 font-mono text-sm leading-normal"
               value={extraParamsStr}
               onChange={(e) => setExtraParamsStr(e.target.value)}
               placeholder='{"stream_options": {"include_usage": true}}'
@@ -176,7 +185,9 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
             />
-            <Label htmlFor="isActive" className="cursor-pointer font-normal">启用此模型配置</Label>
+            <Label htmlFor="isActive" className="cursor-pointer font-normal">
+              启用此模型配置
+            </Label>
           </div>
         </CardContent>
       </Card>
@@ -195,7 +206,9 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
               checked={reasoningEnabled}
               onChange={(e) => setReasoningEnabled(e.target.checked)}
             />
-            <Label htmlFor="reasoningEnabled" className="cursor-pointer font-normal">启用 Reasoning</Label>
+            <Label htmlFor="reasoningEnabled" className="cursor-pointer font-normal">
+              启用 Reasoning
+            </Label>
           </div>
 
           {reasoningEnabled && (
@@ -208,7 +221,9 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
                   onChange={(e) => setReasoningEffort(e.target.value as "low" | "medium" | "high")}
                 >
                   {EFFORT_OPTIONS.map((o) => (
-                    <option key={o} value={o}>{o}</option>
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
                   ))}
                 </select>
               </div>

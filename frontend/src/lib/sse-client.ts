@@ -128,10 +128,7 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
  * - 通过 POST SSE 直连后端
  * - 一次请求对应一次完整的 Copilot 回复
  */
-export async function streamGuidanceCopilot(
-  body: GuidanceCopilotRequest,
-  options: GuidanceCopilotStreamOptions
-): Promise<void> {
+export async function streamGuidanceCopilot(body: GuidanceCopilotRequest, options: GuidanceCopilotStreamOptions): Promise<void> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };

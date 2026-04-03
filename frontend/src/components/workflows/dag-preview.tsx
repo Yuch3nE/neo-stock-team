@@ -3,7 +3,18 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useTheme } from "next-themes";
 import dagre from "@dagrejs/dagre";
-import { ReactFlow, Background, Controls, useNodesState, useEdgesState, Position, MarkerType, type Connection, type Node, type Edge } from "@xyflow/react";
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  useNodesState,
+  useEdgesState,
+  Position,
+  MarkerType,
+  type Connection,
+  type Node,
+  type Edge,
+} from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { StepConfig } from "@/types/api";
 import { useDepartments } from "@/hooks/use-departments";
@@ -35,7 +46,7 @@ function getStatusStyle(status?: string) {
 }
 
 function buildGraph(
-  steps: StepConfig[], 
+  steps: StepConfig[],
   stepStatuses: Record<string, string> | undefined,
   deptMap: Record<string, string>,
   agentMap: Record<string, string>,
@@ -50,9 +61,9 @@ function buildGraph(
     const statusStyle = getStatusStyle(status);
     const statusText = statusStyle.text;
     const isSelected = step.id === selectedStepId;
-    
-    const deptName = step.department ? (deptMap[step.department] || step.department) : "未分配部门";
-    const agentName = step.agent ? (agentMap[step.agent] || step.agent) : "未分配 Agent";
+
+    const deptName = step.department ? deptMap[step.department] || step.department : "未分配部门";
+    const agentName = step.agent ? agentMap[step.agent] || step.agent : "未分配 Agent";
 
     return {
       id: step.id,
@@ -62,35 +73,44 @@ function buildGraph(
       targetPosition: Position.Left,
       data: {
         label: (
-          <div className="flex flex-col flex-1 h-full w-full bg-white dark:bg-slate-900 rounded-[12px] text-slate-800 dark:text-slate-100 overflow-hidden relative shadow-sm transition-all">
+          <div className="relative flex h-full w-full flex-1 flex-col overflow-hidden rounded-[12px] bg-white text-slate-800 shadow-sm transition-all dark:bg-slate-900 dark:text-slate-100">
             {/* 侧边状态指示条 */}
-            <div className="absolute left-0 top-0 bottom-0 w-[6px]" style={{ backgroundColor: statusStyle.border }} />
-            
-            <div className="flex flex-col p-3 pl-4 h-full">
-              <div className="flex items-start justify-between mb-1 gap-2">
+            <div className="absolute top-0 bottom-0 left-0 w-[6px]" style={{ backgroundColor: statusStyle.border }} />
+
+            <div className="flex h-full flex-col p-3 pl-4">
+              <div className="mb-1 flex items-start justify-between gap-2">
                 <span className="truncate text-base font-bold tracking-wide" title={deptName}>
                   {deptName}
                 </span>
-                <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold px-2 py-0.5 rounded-full" 
-                      style={{ 
-                        backgroundColor: statusStyle.background === "transparent" ? "#f1f5f9" : statusStyle.background, 
-                        color: statusStyle.border === "#cbd5e1" ? "#64748b" : statusStyle.border, 
-                        border: `1px solid ${statusStyle.border}40` 
-                      }}>
+                <span
+                  className="flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap"
+                  style={{
+                    backgroundColor: statusStyle.background === "transparent" ? "#f1f5f9" : statusStyle.background,
+                    color: statusStyle.border === "#cbd5e1" ? "#64748b" : statusStyle.border,
+                    border: `1px solid ${statusStyle.border}40`,
+                  }}
+                >
                   <span className="relative flex h-2 w-2">
-                    {(status === 'running') && <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ backgroundColor: statusStyle.border }}></span>}
-                    <span className="relative inline-flex rounded-full h-2 w-2" style={{ backgroundColor: statusStyle.border }}></span>
+                    {status === "running" && (
+                      <span
+                        className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
+                        style={{ backgroundColor: statusStyle.border }}
+                      ></span>
+                    )}
+                    <span className="relative inline-flex h-2 w-2 rounded-full" style={{ backgroundColor: statusStyle.border }}></span>
                   </span>
-                  <span style={{ transform: 'translateY(0.5px)' }}>{statusText}</span>
+                  <span style={{ transform: "translateY(0.5px)" }}>{statusText}</span>
                 </span>
               </div>
-              
-              <div className="flex flex-col gap-1.5 text-left mt-auto">
+
+              <div className="mt-auto flex flex-col gap-1.5 text-left">
                 <div className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
-                  <span className="opacity-80 text-[14px]">🤖</span>
-                  <span className="truncate font-medium leading-none" title={agentName}>{agentName}</span>
+                  <span className="text-[14px] opacity-80">🤖</span>
+                  <span className="truncate leading-none font-medium" title={agentName}>
+                    {agentName}
+                  </span>
                 </div>
-                <div className="truncate text-[10px] text-slate-400 dark:text-slate-500 font-mono leading-none tracking-tight">
+                <div className="truncate font-mono text-[10px] leading-none tracking-tight text-slate-400 dark:text-slate-500">
                   <span className="opacity-50">#</span> {step.id}
                 </div>
               </div>
@@ -118,17 +138,19 @@ function buildGraph(
   });
 
   const edges: Edge[] = [];
-  
+
   // 为了确保全局视图统一（如运行历史由于服务端剔除了 __start__ 导致断线），
   // 我们在此进行一次防御性的渲染前补全：找出真正的 root 和 leaf
   const rootSteps = steps.filter((s) => s.depends_on.length === 0 || (s.depends_on.length === 1 && s.depends_on[0] === "__start__"));
-  const leafSteps = steps.filter((s) => !steps.some((o) => o.depends_on.includes(s.id)) || (s.depends_on.length === 1 && s.depends_on[0] === "__end__"));
+  const leafSteps = steps.filter(
+    (s) => !steps.some((o) => o.depends_on.includes(s.id)) || (s.depends_on.length === 1 && s.depends_on[0] === "__end__")
+  );
 
   steps.forEach((step) => {
     // 补全缺失的首尾依赖用于视觉呈现
     const displayDepends = [...step.depends_on];
-    if (rootSteps.some(r => r.id === step.id) && !displayDepends.includes("__start__")) displayDepends.push("__start__");
-    if (leafSteps.some(l => l.id === step.id) && !displayDepends.includes("__end__")) displayDepends.push("__end__");
+    if (rootSteps.some((r) => r.id === step.id) && !displayDepends.includes("__start__")) displayDepends.push("__start__");
+    if (leafSteps.some((l) => l.id === step.id) && !displayDepends.includes("__end__")) displayDepends.push("__end__");
 
     displayDepends.forEach((dep) => {
       // 允许 __end__ 被选作依赖，但在视图上展示为 step.id -> __end__
@@ -155,7 +177,7 @@ function buildGraph(
           type: MarkerType.ArrowClosed,
           width: 15,
           height: 15,
-          color: color
+          color: color,
         },
         style: {
           stroke: color,
@@ -189,7 +211,7 @@ function buildGraph(
       width: 72,
       height: 36,
       padding: 0,
-      
+
       cursor: "default",
     },
   };
@@ -212,7 +234,7 @@ function buildGraph(
       width: 72,
       height: 36,
       padding: 0,
-      
+
       cursor: "default",
     },
   };
@@ -277,16 +299,22 @@ export function DagPreview({ steps, stepStatuses, onNodeClick, onEdgeCreate, sel
     rebuild();
   }, [rebuild]);
 
-  const handleNodeClick = useCallback((evt: React.MouseEvent, node: Node) => {
-    if (onNodeClick) {
-      onNodeClick(node.id);
-    }
-  }, [onNodeClick]);
+  const handleNodeClick = useCallback(
+    (evt: React.MouseEvent, node: Node) => {
+      if (onNodeClick) {
+        onNodeClick(node.id);
+      }
+    },
+    [onNodeClick]
+  );
 
-  const handleConnect = useCallback((params: Connection) => {
-    if (!onEdgeCreate || !params.source || !params.target) return;
-    onEdgeCreate(params.source, params.target);
-  }, [onEdgeCreate]);
+  const handleConnect = useCallback(
+    (params: Connection) => {
+      if (!onEdgeCreate || !params.source || !params.target) return;
+      onEdgeCreate(params.source, params.target);
+    },
+    [onEdgeCreate]
+  );
 
   if (!steps.length) {
     return <div className="flex h-48 items-center justify-center rounded-lg border text-sm text-muted-foreground">添加 Step 后显示 DAG 预览</div>;

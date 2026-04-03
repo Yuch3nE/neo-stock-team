@@ -65,68 +65,64 @@ export function DepartmentList() {
 
   return (
     <>
-      <div className="rounded-md border bg-card text-card-foreground shadow-sm"><Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>名称</TableHead>
-          <TableHead>工作模式</TableHead>
-          <TableHead>成员数</TableHead>
-          <TableHead>目标</TableHead>
-          <TableHead className="text-right">操作</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {departments.map((dept) => (
-          <TableRow key={dept.id}>
-            <TableCell className="font-medium">{dept.name}</TableCell>
-            <TableCell>
-              <Badge variant={dept.work_mode === "debate" ? "outline" : "secondary"}>
-                {WORK_MODE_LABELS[dept.work_mode] ?? dept.work_mode}
-              </Badge>
-            </TableCell>
-            <TableCell>{dept.member_agent_ids.length}</TableCell>
-            <TableCell className="max-w-xs truncate text-muted-foreground">{dept.objective ?? "—"}</TableCell>
-            <TableCell className="space-x-1 text-right">
-              <Link href={`/departments/${dept.id}/edit`}>
-                <Button size="icon" variant="ghost" className="h-8 w-8">
-                  <Pencil className="h-3.5 w-3.5" />
-                </Button>
-              </Link>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8 text-destructive hover:text-destructive"
-                onClick={() => setDeleteTarget({ id: dept.id, name: dept.name })}
-                disabled={deleteDept.isPending}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table></div>
+      <div className="rounded-md border bg-card text-card-foreground shadow-sm">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>名称</TableHead>
+              <TableHead>工作模式</TableHead>
+              <TableHead>成员数</TableHead>
+              <TableHead>目标</TableHead>
+              <TableHead className="text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {departments.map((dept) => (
+              <TableRow key={dept.id}>
+                <TableCell className="font-medium">{dept.name}</TableCell>
+                <TableCell>
+                  <Badge variant={dept.work_mode === "debate" ? "outline" : "secondary"}>{WORK_MODE_LABELS[dept.work_mode] ?? dept.work_mode}</Badge>
+                </TableCell>
+                <TableCell>{dept.member_agent_ids.length}</TableCell>
+                <TableCell className="max-w-xs truncate text-muted-foreground">{dept.objective ?? "—"}</TableCell>
+                <TableCell className="space-x-1 text-right">
+                  <Link href={`/departments/${dept.id}/edit`}>
+                    <Button size="icon" variant="ghost" className="h-8 w-8">
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  </Link>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-destructive hover:text-destructive"
+                    onClick={() => setDeleteTarget({ id: dept.id, name: dept.name })}
+                    disabled={deleteDept.isPending}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
 
-    <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>确认删除</AlertDialogTitle>
-          <AlertDialogDescription>
-            即将删除 Department「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={confirmDelete}
-            className="bg-destructive text-white hover:bg-destructive/90"
-            disabled={deleteDept.isPending}
-          >
-            删除
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除</AlertDialogTitle>
+            <AlertDialogDescription>
+              即将删除 Department「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-white hover:bg-destructive/90" disabled={deleteDept.isPending}>
+              删除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

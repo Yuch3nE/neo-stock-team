@@ -41,9 +41,7 @@ export function AgentForm({
   const [systemPrompt, setSystemPrompt] = useState(initial?.system_prompt ?? "");
   const [guidancePrompt, setGuidancePrompt] = useState(initial?.guidance_prompt ?? "");
   const [useModel, setUseModel] = useState(!!initial?.model_config_json);
-  const [llmConfigId, setLlmConfigId] = useState<string>(
-    initial?.model_config_json?.llm_config_id ?? ""
-  );
+  const [llmConfigId, setLlmConfigId] = useState<string>(initial?.model_config_json?.llm_config_id ?? "");
   const [selectedTools, setSelectedTools] = useState<string[]>(
     initial?.tool_sources_json?.filter((t): t is LocalToolSource => t.type === "local").map((t) => t.name) ?? []
   );
@@ -139,7 +137,7 @@ export function AgentForm({
             <Label>从模型配置池选择</Label>
             <div className="flex items-center gap-2">
               <select
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
                 value={llmConfigId}
                 onChange={(e) => setLlmConfigId(e.target.value)}
                 disabled={isLlmConfigsLoading}

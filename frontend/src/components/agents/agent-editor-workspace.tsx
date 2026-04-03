@@ -23,13 +23,7 @@ function buildAgentContext(initial?: Partial<AgentResponse>): GuidanceCopilotAge
   };
 }
 
-export function AgentEditorWorkspace({
-  title,
-  initial,
-  onSubmit,
-  loading,
-  submitLabel,
-}: AgentEditorWorkspaceProps) {
+export function AgentEditorWorkspace({ title, initial, onSubmit, loading, submitLabel }: AgentEditorWorkspaceProps) {
   const [guidancePromptDraft, setGuidancePromptDraft] = useState(initial?.guidance_prompt ?? "");
   const [agentContext, setAgentContext] = useState<GuidanceCopilotAgentContext>(buildAgentContext(initial));
   const hydratedAgentIdRef = useRef<string | null>(null);

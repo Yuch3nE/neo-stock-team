@@ -51,7 +51,6 @@ export function useDeleteLLMConfig() {
 
 export function useTestLLMConfig() {
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body?: LLMTestRequest }) =>
-      apiClient.post<LLMTestResult>(`/api/llm-configs/${id}/test`, body),
+    mutationFn: ({ id, body }: { id: string; body?: LLMTestRequest }) => apiClient.post<LLMTestResult>(`/api/llm-configs/${id}/test`, body),
   });
 }

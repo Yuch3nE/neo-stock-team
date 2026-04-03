@@ -1,6 +1,5 @@
 "use client";
 
-
 import { useRouter } from "next/navigation";
 import type { LLMConfigCreate } from "@/types/api";
 import { ModelForm } from "@/components/models/model-form";

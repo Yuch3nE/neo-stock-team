@@ -17,7 +17,7 @@ interface PageProps {
 export default function EditModelPage({ params }: PageProps) {
   const { id } = use(params);
   const router = useRouter();
-  
+
   const { data: initialData, isLoading, error } = useLLMConfig(id);
   const updateModel = useUpdateLLMConfig(id);
 
@@ -39,7 +39,7 @@ export default function EditModelPage({ params }: PageProps) {
   }
 
   if (isLoading) {
-    return <div className="p-8 text-muted-foreground animate-pulse">加载中...</div>;
+    return <div className="animate-pulse p-8 text-muted-foreground">加载中...</div>;
   }
 
   if (!initialData) return null;
@@ -54,12 +54,7 @@ export default function EditModelPage({ params }: PageProps) {
         </Link>
         <h1 className="text-2xl font-bold">编辑 Model 配置</h1>
       </div>
-      <ModelForm 
-        initial={initialData} 
-        onSubmit={handleSubmit} 
-        loading={updateModel.isPending} 
-        submitLabel="保存更新" 
-      />
+      <ModelForm initial={initialData} onSubmit={handleSubmit} loading={updateModel.isPending} submitLabel="保存更新" />
     </div>
   );
 }

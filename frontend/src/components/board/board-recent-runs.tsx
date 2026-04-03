@@ -17,11 +17,7 @@ interface BoardRecentRunsProps {
   activeRunId?: string | null;
 }
 
-export function BoardRecentRuns({
-  runs,
-  workflowNameMap,
-  activeRunId,
-}: BoardRecentRunsProps) {
+export function BoardRecentRuns({ runs, workflowNameMap, activeRunId }: BoardRecentRunsProps) {
   return (
     <Card className="border-border/60 bg-card/95 shadow-sm">
       <CardHeader className="border-b border-border/50">
@@ -38,8 +34,7 @@ export function BoardRecentRuns({
           </div>
         ) : (
           runs.slice(0, 6).map((run) => {
-            const workflowName =
-              workflowNameMap[run.workflow_id] ?? `${run.workflow_id.slice(0, 8)}…`;
+            const workflowName = workflowNameMap[run.workflow_id] ?? `${run.workflow_id.slice(0, 8)}…`;
             const isActive = activeRunId === run.id;
 
             return (
@@ -47,17 +42,13 @@ export function BoardRecentRuns({
                 key={run.id}
                 className={cn(
                   "rounded-xl border px-4 py-3 transition-colors",
-                  isActive
-                    ? "border-primary/40 bg-primary/[0.06]"
-                    : "border-border/60 bg-background/80",
+                  isActive ? "border-primary/40 bg-primary/[0.06]" : "border-border/60 bg-background/80"
                 )}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {run.id.slice(0, 8)}…
-                      </span>
+                      <span className="font-mono text-xs text-muted-foreground">{run.id.slice(0, 8)}…</span>
                       {isActive && (
                         <Badge variant="outline" className="text-[10px]">
                           当前观察
@@ -75,9 +66,7 @@ export function BoardRecentRuns({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Badge variant={runStatusVariant(run.status)}>
-                      {runStatusLabel(run.status)}
-                    </Badge>
+                    <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status)}</Badge>
                     <Link href={`/runs/${run.id}`}>
                       <Button variant="ghost" size="icon" className="h-8 w-8">
                         <ArrowUpRight className="h-4 w-4" />

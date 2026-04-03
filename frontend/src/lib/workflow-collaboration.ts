@@ -1,10 +1,4 @@
-import type {
-  AgentResponse,
-  DepartmentResponse,
-  SSEEvent,
-  StepConfig,
-  StepRunResponse,
-} from "@/types/api";
+import type { AgentResponse, DepartmentResponse, SSEEvent, StepConfig, StepRunResponse } from "@/types/api";
 
 export type CollaborationRoleKind = "agent" | "member" | "manager" | "judge";
 export type CollaborationStatus = "pending" | "running" | "completed" | "failed";
@@ -79,11 +73,7 @@ function toCollaborationStatus(status?: string): CollaborationStatus {
   return "pending";
 }
 
-function buildRoleBlueprints(
-  step: StepConfig,
-  department: DepartmentResponse | undefined,
-  agentMap: Map<string, AgentResponse>,
-): RoleBlueprint[] {
+function buildRoleBlueprints(step: StepConfig, department: DepartmentResponse | undefined, agentMap: Map<string, AgentResponse>): RoleBlueprint[] {
   if (step.agent) {
     const agent = agentMap.get(step.agent);
     return [
@@ -238,10 +228,7 @@ function resolveFallbackRoleKey(step: WorkflowCollaborationStepModel) {
   return step.roles[0]?.key ?? null;
 }
 
-function ensureActiveRole(
-  step: WorkflowCollaborationStepModel | undefined,
-  activeRoleKeys: Map<string, string | null>,
-) {
+function ensureActiveRole(step: WorkflowCollaborationStepModel | undefined, activeRoleKeys: Map<string, string | null>) {
   if (!step) {
     return null;
   }
@@ -270,10 +257,7 @@ function markRoleStatus(step: WorkflowCollaborationStepModel, roleKey: string, s
   role.isStreaming = status === "running";
 }
 
-function fillRoleContentFromPreview(
-  role: CollaborationRoleModel | undefined,
-  preview: unknown,
-) {
+function fillRoleContentFromPreview(role: CollaborationRoleModel | undefined, preview: unknown) {
   if (!role || role.content || typeof preview !== "string" || !preview) {
     return;
   }
@@ -285,14 +269,10 @@ function createStepModel(
   department: DepartmentResponse | undefined,
   stepRun: StepRunResponse | undefined,
   status: string | undefined,
-  agentMap: Map<string, AgentResponse>,
+  agentMap: Map<string, AgentResponse>
 ): WorkflowCollaborationStepModel {
-  const title =
-    department?.name ??
-    (step.agent ? agentMap.get(step.agent)?.name ?? step.agent : "未分配部门");
-  const subtitle =
-    department?.objective?.trim() ||
-    (department ? "多角色协作执行" : step.agent ? "单 Agent 直连执行" : "等待节点配置");
+  const title = department?.name ?? (step.agent ? (agentMap.get(step.agent)?.name ?? step.agent) : "未分配部门");
+  const subtitle = department?.objective?.trim() || (department ? "多角色协作执行" : step.agent ? "单 Agent 直连执行" : "等待节点配置");
   const workMode = department?.work_mode ?? (step.agent ? "single" : "unassigned");
   const roleBlueprints = buildRoleBlueprints(step, department, agentMap);
 
@@ -314,20 +294,14 @@ function createStepModel(
   };
 }
 
-function applyEventsToSteps(
-  stepModels: Map<string, WorkflowCollaborationStepModel>,
-  departmentToStepId: Map<string, string>,
-  events: SSEEvent[],
-) {
+function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepModel>, departmentToStepId: Map<string, string>, events: SSEEvent[]) {
   const activeRoleKeys = new Map<string, string | null>();
 
   for (const event of events) {
     const { event_type, data } = event;
     const stepId =
       (typeof data.step_id === "string" ? data.step_id : null) ??
-      (typeof data.department_id === "string"
-        ? departmentToStepId.get(data.department_id) ?? null
-        : null);
+      (typeof data.department_id === "string" ? (departmentToStepId.get(data.department_id) ?? null) : null);
 
     if (!stepId) {
       continue;
@@ -392,12 +366,9 @@ function applyEventsToSteps(
     }
 
     if (event_type === "department.manager_start") {
-      const managerId =
-        (typeof data.manager_id === "string" ? data.manager_id : null) ??
-        (typeof data.agent_id === "string" ? data.agent_id : null);
+      const managerId = (typeof data.manager_id === "string" ? data.manager_id : null) ?? (typeof data.agent_id === "string" ? data.agent_id : null);
       const role =
-        step.roles.find((item) => item.kind === "manager" && item.agentId === managerId) ??
-        step.roles.find((item) => item.kind === "manager");
+        step.roles.find((item) => item.kind === "manager" && item.agentId === managerId) ?? step.roles.find((item) => item.kind === "manager");
       if (!role) {
         continue;
       }
@@ -494,10 +465,7 @@ function applyEventsToSteps(
       const finalStatus = step.status === "failed" ? "failed" : "completed";
       const activeKey = activeRoleKeys.get(step.stepId);
       const managerRole = step.roles.find((item) => item.kind === "manager");
-      const fallbackRole =
-        (activeKey ? step.roles.find((item) => item.key === activeKey) : null) ??
-        managerRole ??
-        step.roles[step.roles.length - 1];
+      const fallbackRole = (activeKey ? step.roles.find((item) => item.key === activeKey) : null) ?? managerRole ?? step.roles[step.roles.length - 1];
 
       if (fallbackRole) {
         fallbackRole.status = finalStatus;
@@ -537,13 +505,7 @@ export function buildWorkflowCollaborationModel({
 
   for (const step of steps) {
     const department = step.department ? departmentMap.get(step.department) : undefined;
-    const stepModel = createStepModel(
-      step,
-      department,
-      stepRunMap.get(step.id),
-      stepStatuses?.[step.id],
-      agentMap,
-    );
+    const stepModel = createStepModel(step, department, stepRunMap.get(step.id), stepStatuses?.[step.id], agentMap);
     stepModels.set(step.id, stepModel);
     if (step.department) {
       departmentToStepId.set(step.department, step.id);
@@ -581,7 +543,7 @@ export function buildWorkflowCollaborationModel({
       .map((dependency) => ({
         source: dependency,
         target: step.id,
-      })),
+      }))
   );
 
   return {

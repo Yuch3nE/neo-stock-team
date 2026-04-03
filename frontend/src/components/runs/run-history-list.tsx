@@ -33,39 +33,43 @@ export function RunHistoryList() {
   }
 
   return (
-    <div className="rounded-md border bg-card text-card-foreground shadow-sm"><Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>运行 ID</TableHead>
-          <TableHead>Workflow</TableHead>
-          <TableHead>状态</TableHead>
-          <TableHead>当前 Step</TableHead>
-          <TableHead>创建时间</TableHead>
-          <TableHead className="text-right">操作</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {runs.map((run) => (
-          <TableRow key={run.id}>
-            <TableCell className="font-mono text-xs">{run.id.slice(0, 8)}…</TableCell>
-            <TableCell className="max-w-[160px] truncate text-sm">{workflowNameMap[run.workflow_id] ?? run.workflow_id.slice(0, 8) + "…"}</TableCell>
-            <TableCell>
-              <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status)}</Badge>
-            </TableCell>
-            <TableCell className="text-sm text-muted-foreground">{run.current_step_id ?? "—"}</TableCell>
-            <TableCell className="text-sm text-muted-foreground">
-              {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
-            </TableCell>
-            <TableCell className="text-right">
-              <Link href={`/runs/${run.id}`}>
-                <Button size="icon" variant="ghost" className="h-8 w-8">
-                  <Eye className="h-3.5 w-3.5" />
-                </Button>
-              </Link>
-            </TableCell>
+    <div className="rounded-md border bg-card text-card-foreground shadow-sm">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>运行 ID</TableHead>
+            <TableHead>Workflow</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead>当前 Step</TableHead>
+            <TableHead>创建时间</TableHead>
+            <TableHead className="text-right">操作</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table></div>
+        </TableHeader>
+        <TableBody>
+          {runs.map((run) => (
+            <TableRow key={run.id}>
+              <TableCell className="font-mono text-xs">{run.id.slice(0, 8)}…</TableCell>
+              <TableCell className="max-w-[160px] truncate text-sm">
+                {workflowNameMap[run.workflow_id] ?? run.workflow_id.slice(0, 8) + "…"}
+              </TableCell>
+              <TableCell>
+                <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status)}</Badge>
+              </TableCell>
+              <TableCell className="text-sm text-muted-foreground">{run.current_step_id ?? "—"}</TableCell>
+              <TableCell className="text-sm text-muted-foreground">
+                {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
+              </TableCell>
+              <TableCell className="text-right">
+                <Link href={`/runs/${run.id}`}>
+                  <Button size="icon" variant="ghost" className="h-8 w-8">
+                    <Eye className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }

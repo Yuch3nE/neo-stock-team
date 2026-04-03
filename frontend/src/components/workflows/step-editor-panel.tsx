@@ -25,26 +25,26 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
   const otherStepIds = steps.filter((s) => s.id !== step.id).map((s) => s.id);
 
   // 1. 获取其它 Step 已占用的部门和 Agent
-  const usedAgents = new Set(steps.filter(s => s.id !== step.id && s.agent).map(s => s.agent));
-  const usedDepartments = new Set(steps.filter(s => s.id !== step.id && s.department).map(s => s.department));
+  const usedAgents = new Set(steps.filter((s) => s.id !== step.id && s.agent).map((s) => s.agent));
+  const usedDepartments = new Set(steps.filter((s) => s.id !== step.id && s.department).map((s) => s.department));
 
-  const availableAgents = agents?.filter(a => !usedAgents.has(a.id)) ?? [];
-  const availableDepartments = departments?.filter(d => !usedDepartments.has(d.id)) ?? [];
+  const availableAgents = agents?.filter((a) => !usedAgents.has(a.id)) ?? [];
+  const availableDepartments = departments?.filter((d) => !usedDepartments.has(d.id)) ?? [];
 
   // 获取显示的名称映射
   function getStepName(sid: string) {
     if (sid === "__start__") return "开始节点";
     if (sid === "__end__") return "结束节点";
-    
-    const targetStep = steps.find(s => s.id === sid);
+
+    const targetStep = steps.find((s) => s.id === sid);
     if (!targetStep) return sid;
 
     if (targetStep.department && departments) {
-      const d = departments.find(d => d.id === targetStep.department);
+      const d = departments.find((d) => d.id === targetStep.department);
       if (d) return `部门: ${d.name}`;
     }
     if (targetStep.agent && agents) {
-      const a = agents.find(a => a.id === targetStep.agent);
+      const a = agents.find((a) => a.id === targetStep.agent);
       if (a) return `Agent: ${a.name}`;
     }
     return `节点: ${sid}`;
@@ -74,24 +74,20 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold text-primary">Node {stepIndex + 1}</span>
         <Button type="button" size="sm" variant="destructive" onClick={onRemove} className="h-8">
-          <Trash2 className="h-4 w-4 mr-1" />
+          <Trash2 className="mr-1 h-4 w-4" />
           移除该节点
         </Button>
       </div>
 
       <div className="space-y-3">
         <Label className="text-xs font-semibold">Step ID</Label>
-        <Input 
-          value={step.id} 
-          onChange={(e) => onUpdate({ id: e.target.value })} 
-          className="h-9 text-sm font-mono" 
-        />
+        <Input value={step.id} onChange={(e) => onUpdate({ id: e.target.value })} className="h-9 font-mono text-sm" />
       </div>
 
       <div className="space-y-3">
         <Label className="text-xs font-semibold">分配目标</Label>
         <select
-          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           value={targetType}
           onChange={(e) => handleTargetTypeChange(e.target.value as "agent" | "department")}
         >
@@ -101,7 +97,7 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
 
         {targetType === "agent" ? (
           <select
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
             value={step.agent ?? ""}
             onChange={(e) => onUpdate({ agent: e.target.value || undefined })}
           >
@@ -114,7 +110,7 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
           </select>
         ) : (
           <select
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
             value={step.department ?? ""}
             onChange={(e) => onUpdate({ department: e.target.value || undefined })}
           >
@@ -131,7 +127,7 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
       <div className="space-y-3">
         <Label className="text-xs font-semibold text-orange-600 dark:text-orange-400">异常处理 (on_failure)</Label>
         <select
-          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
           value={step.on_failure ?? ""}
           onChange={(e) => onUpdate({ on_failure: e.target.value || undefined })}
         >
@@ -147,10 +143,10 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
 
       <div className="space-y-3 pt-2">
         <Label className="text-xs font-semibold text-blue-600 dark:text-blue-400">依赖关系 (depends_on)</Label>
-        <p className="text-[10px] text-muted-foreground leading-relaxed">
+        <p className="text-[10px] leading-relaxed text-muted-foreground">
           点击节点标签进行连线，选中表示当前节点依赖于它。选择开始/结束产生可视化连线。
         </p>
-        
+
         <div className="flex flex-wrap gap-2 pt-1">
           {dependOptions.map((sid) => {
             const isSelected = step.depends_on.includes(sid);
@@ -158,7 +154,7 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
               <Badge
                 key={`dep-${sid}`}
                 variant={isSelected ? "default" : "outline"}
-                className={`cursor-pointer transition-all hover:opacity-80 px-2.5 py-1 ${isSelected ? "bg-blue-600 hover:bg-blue-700" : "hover:bg-blue-50"}`}
+                className={`cursor-pointer px-2.5 py-1 transition-all hover:opacity-80 ${isSelected ? "bg-blue-600 hover:bg-blue-700" : "hover:bg-blue-50"}`}
                 onClick={() => toggleDependency(sid)}
               >
                 {getStepName(sid)}

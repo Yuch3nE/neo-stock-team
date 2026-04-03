@@ -37,12 +37,7 @@ const statItems = [
   },
 ] as const;
 
-export function BoardSummaryCards({
-  workflowCount,
-  agentCount,
-  departmentCount,
-  activeRunCount,
-}: BoardSummaryCardsProps) {
+export function BoardSummaryCards({ workflowCount, agentCount, departmentCount, activeRunCount }: BoardSummaryCardsProps) {
   const counts = {
     workflow: workflowCount,
     agent: agentCount,

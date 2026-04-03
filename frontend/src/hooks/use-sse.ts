@@ -30,16 +30,13 @@ export function useSSE({ runId, enabled = true, onComplete }: UseSSEOptions) {
         return;
       }
 
-      qc.setQueryData<WorkflowRunDetail | undefined>(
-        ["runs", runId],
-        (current) => (current ? { ...current, status } : current),
-      );
+      qc.setQueryData<WorkflowRunDetail | undefined>(["runs", runId], (current) => (current ? { ...current, status } : current));
       qc.invalidateQueries({ queryKey: ["runs"] });
       qc.invalidateQueries({ queryKey: ["runs", runId] });
       qc.invalidateQueries({ queryKey: ["runs", runId, "steps"] });
       qc.invalidateQueries({ queryKey: ["runs", runId, "docs"] });
     },
-    [qc, runId],
+    [qc, runId]
   );
 
   const finishRun = useCallback(
@@ -48,7 +45,7 @@ export function useSSE({ runId, enabled = true, onComplete }: UseSSEOptions) {
       refreshRunQueries(status);
       onCompleteRef.current?.();
     },
-    [refreshRunQueries, setRunStatus],
+    [refreshRunQueries, setRunStatus]
   );
 
   useEffect(() => {

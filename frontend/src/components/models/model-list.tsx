@@ -83,7 +83,7 @@ export function ModelList() {
                   <Badge variant="outline">{m.provider}</Badge>
                 </TableCell>
                 <TableCell>{m.model}</TableCell>
-                <TableCell className="text-muted-foreground max-w-[200px] truncate" title={m.base_url || ""}>
+                <TableCell className="max-w-[200px] truncate text-muted-foreground" title={m.base_url || ""}>
                   {m.base_url || "—"}
                 </TableCell>
                 <TableCell>
@@ -97,18 +97,21 @@ export function ModelList() {
                 </TableCell>
                 <TableCell>
                   {m.reasoning?.enabled ? (
-                    <Badge variant="secondary" className="bg-purple-100 text-purple-700 hover:bg-purple-100/80 dark:bg-purple-900 dark:text-purple-300">
+                    <Badge
+                      variant="secondary"
+                      className="bg-purple-100 text-purple-700 hover:bg-purple-100/80 dark:bg-purple-900 dark:text-purple-300"
+                    >
                       {m.reasoning.effort ?? "启用"}
                     </Badge>
                   ) : (
-                    <span className="text-muted-foreground text-sm">—</span>
+                    <span className="text-sm text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell className="text-right space-x-1">
+                <TableCell className="space-x-1 text-right">
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900"
+                    className="h-8 w-8 text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:hover:bg-blue-900"
                     onClick={() => setTestTarget(m.id)}
                     title="测试连接"
                   >
@@ -141,16 +144,13 @@ export function ModelList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              即将删除模型配置「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。如果已有 Agent 在使用该模型，删除可能会被拒绝或导致错误。
+              即将删除模型配置「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。如果已有 Agent
+              在使用该模型，删除可能会被拒绝或导致错误。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDelete}
-              className="bg-destructive text-white hover:bg-destructive/90"
-              disabled={deleteModel.isPending}
-            >
+            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-white hover:bg-destructive/90" disabled={deleteModel.isPending}>
               删除
             </AlertDialogAction>
           </AlertDialogFooter>

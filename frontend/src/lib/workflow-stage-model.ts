@@ -1,15 +1,6 @@
-import type {
-  WorkflowCollaborationEdgeModel,
-  WorkflowCollaborationModel,
-  WorkflowCollaborationStepModel,
-} from "@/lib/workflow-collaboration";
+import type { WorkflowCollaborationEdgeModel, WorkflowCollaborationModel, WorkflowCollaborationStepModel } from "@/lib/workflow-collaboration";
 
-export type WorkflowStageType =
-  | "parallel"
-  | "debate"
-  | "decision"
-  | "single"
-  | "collaboration";
+export type WorkflowStageType = "parallel" | "debate" | "decision" | "single" | "collaboration";
 
 export interface WorkflowStageModel {
   id: string;
@@ -51,10 +42,7 @@ function computeStepDepths(model: WorkflowCollaborationModel) {
     }
 
     const upstream = parents.get(stepId) ?? [];
-    const depth =
-      upstream.length === 0
-        ? 0
-        : Math.max(...upstream.map((parentId) => resolveDepth(parentId))) + 1;
+    const depth = upstream.length === 0 ? 0 : Math.max(...upstream.map((parentId) => resolveDepth(parentId))) + 1;
 
     depthMap.set(stepId, depth);
     return depth;
@@ -132,9 +120,7 @@ function buildStageSubtitle(stageTitle: string, steps: WorkflowCollaborationStep
   return `${stageTitle} · ${steps.length} 个步骤等待执行`;
 }
 
-export function buildWorkflowStageModel(
-  model: WorkflowCollaborationModel,
-): WorkflowStageCollection {
+export function buildWorkflowStageModel(model: WorkflowCollaborationModel): WorkflowStageCollection {
   const depthMap = computeStepDepths(model);
   const layerMap = new Map<number, WorkflowCollaborationStepModel[]>();
 
@@ -147,9 +133,7 @@ export function buildWorkflowStageModel(
   const stepToStageId: Record<string, string> = {};
 
   const stages = sortedDepths.map((depth, index) => {
-    const steps = (layerMap.get(depth) ?? []).sort(
-      (left, right) => right.outputUpdatedAtSeq - left.outputUpdatedAtSeq,
-    );
+    const steps = (layerMap.get(depth) ?? []).sort((left, right) => right.outputUpdatedAtSeq - left.outputUpdatedAtSeq);
     const type = inferStageType(steps);
     const stageTitle = inferStageTitle(type);
     const currentStepId = steps.find((step) => step.status === "running")?.stepId ?? null;
@@ -181,17 +165,11 @@ export function buildWorkflowStageModel(
   return { stages, stepToStageId };
 }
 
-export function filterWorkflowCollaborationModel(
-  model: WorkflowCollaborationModel,
-  stepIds: string[],
-): WorkflowCollaborationModel {
+export function filterWorkflowCollaborationModel(model: WorkflowCollaborationModel, stepIds: string[]): WorkflowCollaborationModel {
   const visibleStepIds = new Set(stepIds);
 
   return {
     steps: model.steps.filter((step) => visibleStepIds.has(step.stepId)),
-    edges: model.edges.filter(
-      (edge: WorkflowCollaborationEdgeModel) =>
-        visibleStepIds.has(edge.source) && visibleStepIds.has(edge.target),
-    ),
+    edges: model.edges.filter((edge: WorkflowCollaborationEdgeModel) => visibleStepIds.has(edge.source) && visibleStepIds.has(edge.target)),
   };
 }
