@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
-import type { AgentCreate, AgentResponse, AgentUpdate } from "@/types/api";
+import type { AgentCreate, AgentResponse, AgentUpdate, GuidanceCopilotRequest, GuidanceCopilotResponse } from "@/types/api";
 
 const AGENTS_KEY = ["agents"] as const;
 
@@ -43,5 +43,13 @@ export function useDeleteAgent() {
   return useMutation({
     mutationFn: (id: string) => apiClient.del(`/api/agents/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: AGENTS_KEY }),
+  });
+}
+
+
+export function useAgentGuidanceCopilot() {
+  return useMutation({
+    mutationFn: (body: GuidanceCopilotRequest) =>
+      apiClient.post<GuidanceCopilotResponse>("/api/agents/guidance-copilot/respond", body),
   });
 }

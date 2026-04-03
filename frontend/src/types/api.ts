@@ -93,6 +93,31 @@ export interface AgentResponse {
   updated_at: string;
 }
 
+export interface GuidanceCopilotMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface GuidanceCopilotAgentContext {
+  name: string;
+  role_description?: string;
+  system_prompt?: string;
+  guidance_prompt?: string;
+}
+
+export interface GuidanceCopilotRequest {
+  copilot_llm_config_id: string;
+  agent_context: GuidanceCopilotAgentContext;
+  messages: GuidanceCopilotMessage[];
+  mode?: "chat" | "refine" | "summarize_to_draft";
+}
+
+export interface GuidanceCopilotResponse {
+  assistant_message: string;
+  candidate_guidance_prompt: string;
+  suggested_followups: string[];
+}
+
 // ---------------------- Department ----------------------
 
 export interface DepartmentCreate {

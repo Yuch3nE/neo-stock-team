@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 from enum import StrEnum
@@ -437,3 +438,103 @@ async def resolve_model_config(
     # 内联模式（向后兼容）
     mc = ModelConfig(**{k: v for k, v in resolved_config.items() if k != "llm_config_id"})
     return create_chat_model(mc)
+
+
+def _stringify_llm_content(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and isinstance(item.get("text"), str):
+                parts.append(item["text"])
+            else:
+                parts.append(str(item))
+        return "".join(parts)
+    return str(content)
+
+
+def _build_guidance_copilot_instruction(mode: str) -> str:
+    mode_hints = {
+        "chat": "结合用户当前诉求，继续追问或收敛出更清晰的 Agent 工作指导。",
+        "refine": "基于已有草稿进一步打磨措辞、结构和执行约束。",
+        "summarize_to_draft": "优先收敛出一版可直接写入 guidance_prompt 的成稿。",
+    }
+    current_mode_hint = mode_hints.get(mode, mode_hints["chat"])
+
+    return (
+        "你是 Neo Stock Team 的 Agent Guidance Copilot，负责帮助用户为 Agent 编写 guidance_prompt。\n"
+        "你的目标是把用户的自然语言想法整理成可执行、可落地、可直接贴入 Agent 配置的工作指导。\n"
+        "请始终使用简体中文回复。\n"
+        "请区分 system_prompt 与 guidance_prompt：system_prompt 定义身份，"
+        "guidance_prompt 定义具体工作要求、分析边界、输出要求、风险约束与协作要求。\n"
+        "你当前的任务重点是："
+        f"{current_mode_hint}\n"
+        "返回内容必须是 JSON 对象，且只能包含以下字段："
+        'assistant_message、candidate_guidance_prompt、suggested_followups。\n'
+        "candidate_guidance_prompt 必须是一段可直接应用到 guidance_prompt 的正文，不要解释这是什么。\n"
+        "suggested_followups 最多给 3 条简短追问，没有就返回空数组。\n"
+        "不要输出 markdown 代码块，不要输出 JSON 以外的任何文字。"
+    )
+
+
+async def generate_guidance_copilot_response(
+    *,
+    provider: str,
+    model: str,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    api_key_env: str | None = None,
+    temperature: float = 0.3,
+    max_tokens: int = 4096,
+    extra_params: dict | None = None,
+    reasoning: dict | None = None,
+    agent_context: dict[str, Any],
+    messages: list[dict[str, str]],
+    mode: str = "chat",
+) -> dict[str, Any]:
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+    from neo_stock_team.schemas.agent import GuidanceCopilotResponse
+
+    chat_model = create_chat_model_from_llm_config(
+        provider=provider,
+        model=model,
+        base_url=base_url,
+        api_key=api_key,
+        api_key_env=api_key_env,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        extra_params=extra_params,
+        reasoning=reasoning,
+    )
+
+    agent_context_json = json.dumps(agent_context, ensure_ascii=False, indent=2)
+    prompt_messages = [
+        SystemMessage(content=_build_guidance_copilot_instruction(mode)),
+        HumanMessage(
+            content=(
+                "这是当前正在编辑的 Agent 草稿，请在整个对话中都以此为准：\n"
+                f"{agent_context_json}"
+            )
+        ),
+    ]
+
+    for message in messages:
+        if message["role"] == "assistant":
+            prompt_messages.append(AIMessage(content=message["content"]))
+        else:
+            prompt_messages.append(HumanMessage(content=message["content"]))
+
+    response = await chat_model.ainvoke(prompt_messages)
+    raw_content = _stringify_llm_content(response.content)
+
+    try:
+        parsed = GuidanceCopilotResponse.model_validate_json(raw_content)
+    except Exception as exc:
+        msg = "Copilot 模型返回了无法解析的结构化结果，请调整提示或更换模型后重试"
+        raise ValueError(msg) from exc
+
+    return parsed.model_dump()

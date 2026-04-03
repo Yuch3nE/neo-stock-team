@@ -172,7 +172,7 @@ npm run dev
 - `model_config`
 - `tool_sources`
 
-> 二期规划中，Agent 编辑页会补充 `Guidance Copilot`：用户可在右侧固定聊天栏中通过多轮对话生成候选 `guidance_prompt`，确认后再一键回填到表单。
+> Agent 编辑页现已提供 `Guidance Copilot` 第一版：用户可在右侧固定聊天栏中通过多轮对话生成候选 `guidance_prompt`，确认后再一键回填到表单。
 
 ### 3. 创建 Department
 
@@ -270,6 +270,7 @@ workflow:
 - `GET /api/agents/{agent_id}`
 - `PUT /api/agents/{agent_id}`
 - `DELETE /api/agents/{agent_id}`
+- `POST /api/agents/guidance-copilot/respond`
 
 ### Department
 
@@ -351,7 +352,7 @@ src/neo_stock_team/
 ## 当前限制
 
 - 前端页面覆盖核心管理场景，Agent 执行详情视图（工具调用时间线）在二期 M16 中补充。
-- Agent 编辑页尚未提供 Guidance Copilot；当前 `guidance_prompt` 仍需手工编写，计划在 M20 中补充“多轮对话生成 + 候选草稿回填”能力。
+- Guidance Copilot 当前仅提供编辑页第一版：会话不持久化、创建页暂未接入、响应仍采用普通 `POST -> JSON` 而非流式。
 - 生产环境建议切换 PostgreSQL，并在 M14 中接入 Redis 支持多实例 SSE 广播。
 - 当前不支持 Workflow 中途断点恢复，计划在 M11 中通过 LangGraph 子图迁移实现。
 

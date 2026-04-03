@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -35,3 +36,28 @@ class AgentResponse(TimezoneResponseModel):
     owner_id: str
     created_at: datetime
     updated_at: datetime
+
+
+class GuidanceCopilotMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=8000)
+
+
+class GuidanceCopilotAgentContext(BaseModel):
+    name: str = ""
+    role_description: str | None = None
+    system_prompt: str = ""
+    guidance_prompt: str | None = None
+
+
+class GuidanceCopilotRequest(BaseModel):
+    copilot_llm_config_id: str = Field(min_length=1)
+    agent_context: GuidanceCopilotAgentContext
+    messages: list[GuidanceCopilotMessage] = Field(default_factory=list)
+    mode: Literal["chat", "refine", "summarize_to_draft"] = "chat"
+
+
+class GuidanceCopilotResponse(BaseModel):
+    assistant_message: str
+    candidate_guidance_prompt: str
+    suggested_followups: list[str] = Field(default_factory=list)

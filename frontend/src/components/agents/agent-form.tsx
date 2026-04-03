@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,20 +8,34 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { X, Plus, ExternalLink } from "lucide-react";
-import type { AgentCreate, AgentResponse, LocalToolSource } from "@/types/api";
+import type { AgentCreate, AgentResponse, GuidanceCopilotAgentContext, LocalToolSource } from "@/types/api";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 
 interface AgentFormProps {
   initial?: Partial<AgentResponse>;
   onSubmit: (data: AgentCreate) => Promise<void>;
   loading?: boolean;
   submitLabel?: string;
+  className?: string;
+  guidancePromptValue?: string;
+  onGuidancePromptChange?: (value: string) => void;
+  onContextChange?: (context: GuidanceCopilotAgentContext) => void;
 }
 
 const LOCAL_TOOLS = ["web_search", "code_executor", "file_reader"];
 
-export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }: AgentFormProps) {
+export function AgentForm({
+  initial,
+  onSubmit,
+  loading,
+  submitLabel = "保存",
+  className,
+  guidancePromptValue,
+  onGuidancePromptChange,
+  onContextChange,
+}: AgentFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [roleDescription, setRoleDescription] = useState(initial?.role_description ?? "");
   const [systemPrompt, setSystemPrompt] = useState(initial?.system_prompt ?? "");
@@ -35,9 +49,30 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
   );
 
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
+  const currentGuidancePrompt = guidancePromptValue ?? guidancePrompt;
+
+  useEffect(() => {
+    if (guidancePromptValue !== undefined) {
+      setGuidancePrompt(guidancePromptValue);
+    }
+  }, [guidancePromptValue]);
+
+  useEffect(() => {
+    onContextChange?.({
+      name,
+      role_description: roleDescription || undefined,
+      system_prompt: systemPrompt,
+      guidance_prompt: currentGuidancePrompt || undefined,
+    });
+  }, [currentGuidancePrompt, name, onContextChange, roleDescription, systemPrompt]);
 
   function toggleTool(tool: string) {
     setSelectedTools((prev) => (prev.includes(tool) ? prev.filter((t) => t !== tool) : [...prev, tool]));
+  }
+
+  function handleGuidancePromptChange(value: string) {
+    setGuidancePrompt(value);
+    onGuidancePromptChange?.(value);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -46,14 +81,14 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
       name,
       role_description: roleDescription || undefined,
       system_prompt: systemPrompt,
-      guidance_prompt: guidancePrompt || undefined,
+      guidance_prompt: currentGuidancePrompt || undefined,
       model_config_json: useModel && llmConfigId ? { llm_config_id: llmConfigId } : undefined,
       tool_sources_json: selectedTools.length ? selectedTools.map((name) => ({ type: "local" as const, name })) : undefined,
     });
   }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-2xl space-y-6">
+    <form onSubmit={handleSubmit} className={cn("max-w-2xl space-y-6", className)}>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">基本信息</CardTitle>
@@ -81,8 +116,8 @@ export function AgentForm({ initial, onSubmit, loading, submitLabel = "保存" }
             <Label htmlFor="guidance-prompt">Guidance Prompt</Label>
             <Textarea
               id="guidance-prompt"
-              value={guidancePrompt}
-              onChange={(e) => setGuidancePrompt(e.target.value)}
+              value={currentGuidancePrompt}
+              onChange={(e) => handleGuidancePromptChange(e.target.value)}
               rows={3}
               placeholder="可选，任务引导提示词…"
             />
