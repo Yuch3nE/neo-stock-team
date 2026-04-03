@@ -173,10 +173,11 @@ def test_agent_guidance_copilot_component_supports_model_picker_and_draft_apply(
     source = component.read_text(encoding="utf-8")
 
     assert "Copilot" in source
-    assert "选择模型" in source
+    assert "Model" in source
+    assert "Compose" in source
+    assert "Draft" in source
     assert 'const [draftExpanded, setDraftExpanded] = useState(false)' in source
-    assert "应用草稿" in source
-    assert "草稿" in source
+    assert "Apply" in source
     assert "copilot.isStreaming" in source
     assert "animate-pulse" in source
     assert "scrollAreaRef" in source
@@ -184,6 +185,8 @@ def test_agent_guidance_copilot_component_supports_model_picker_and_draft_apply(
     assert "viewport.scrollTo({ top: viewport.scrollHeight" in source
     assert "renderDraftDiffSegments" in source
     assert "line-through" in source
+    assert "backdrop-blur-xl" in source
+    assert "font-mono" in source
     assert "通过多轮对话生成和优化 Agent 的工作指导。" not in source
     assert "仅用于生成工作指导，不影响 Agent 运行模型" not in source
     assert "当前上下文会实时读取左侧编辑内容" not in source
