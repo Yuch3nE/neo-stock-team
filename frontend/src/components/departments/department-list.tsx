@@ -1,12 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Building2, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { Pencil, Trash2 } from "lucide-react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useState } from "react";
+import { toast } from "sonner";
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,8 +15,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useDepartments, useDeleteDepartment } from "@/hooks/use-departments";
-import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useDeleteDepartment, useDepartments } from "@/hooks/use-departments";
 
 const WORK_MODE_LABELS: Record<string, string> = {
   sequential: "顺序",
@@ -27,16 +29,16 @@ const WORK_MODE_LABELS: Record<string, string> = {
 
 export function DepartmentList() {
   const { data: departments, isLoading } = useDepartments();
-  const deleteDept = useDeleteDepartment();
+  const deleteDepartment = useDeleteDepartment();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
   async function confirmDelete() {
     if (!deleteTarget) return;
     try {
-      await deleteDept.mutateAsync(deleteTarget.id);
+      await deleteDepartment.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "删除失败");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "删除失败");
     } finally {
       setDeleteTarget(null);
     }
@@ -44,9 +46,9 @@ export function DepartmentList() {
 
   if (isLoading) {
     return (
-      <div className="space-y-2">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-10 w-full" />
+      <div className="flex flex-col gap-2">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <Skeleton key={index} className="h-10 w-full" />
         ))}
       </div>
     );
@@ -54,12 +56,20 @@ export function DepartmentList() {
 
   if (!departments?.length) {
     return (
-      <div className="py-12 text-center text-muted-foreground">
-        暂无 Department，
-        <Link href="/departments/new" className="text-primary hover:underline">
-          创建第一个
-        </Link>
-      </div>
+      <Empty className="border border-dashed border-border/70 bg-muted/20 py-12">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Building2 className="size-4" />
+          </EmptyMedia>
+          <EmptyTitle>暂无 Department</EmptyTitle>
+          <EmptyDescription>
+            先创建 Department，后续 Workflow 才能复用多 Agent 协作单元。
+            <Link href="/departments/new" className="ml-1 text-primary underline underline-offset-4">
+              创建第一个
+            </Link>
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 
@@ -77,29 +87,34 @@ export function DepartmentList() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {departments.map((dept) => (
-              <TableRow key={dept.id}>
-                <TableCell className="font-medium">{dept.name}</TableCell>
+            {departments.map((department) => (
+              <TableRow key={department.id}>
+                <TableCell className="font-medium">{department.name}</TableCell>
                 <TableCell>
-                  <Badge variant={dept.work_mode === "debate" ? "outline" : "secondary"}>{WORK_MODE_LABELS[dept.work_mode] ?? dept.work_mode}</Badge>
+                  <Badge variant={department.work_mode === "debate" ? "outline" : "secondary"}>
+                    {WORK_MODE_LABELS[department.work_mode] ?? department.work_mode}
+                  </Badge>
                 </TableCell>
-                <TableCell>{dept.member_agent_ids.length}</TableCell>
-                <TableCell className="max-w-xs truncate text-muted-foreground">{dept.objective ?? "—"}</TableCell>
-                <TableCell className="space-x-1 text-right">
-                  <Link href={`/departments/${dept.id}/edit`}>
-                    <Button size="icon" variant="ghost" className="h-8 w-8">
-                      <Pencil className="h-3.5 w-3.5" />
+                <TableCell>{department.member_agent_ids.length}</TableCell>
+                <TableCell className="max-w-xs truncate text-muted-foreground">{department.objective ?? "—"}</TableCell>
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-1">
+                    <Link href={`/departments/${department.id}/edit`}>
+                      <Button size="icon-sm" variant="ghost" title="编辑">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    </Link>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => setDeleteTarget({ id: department.id, name: department.name })}
+                      disabled={deleteDepartment.isPending}
+                      title="删除"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
                     </Button>
-                  </Link>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 text-destructive hover:text-destructive"
-                    onClick={() => setDeleteTarget({ id: dept.id, name: dept.name })}
-                    disabled={deleteDept.isPending}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -117,7 +132,11 @@ export function DepartmentList() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-white hover:bg-destructive/90" disabled={deleteDept.isPending}>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={deleteDepartment.isPending}
+            >
               删除
             </AlertDialogAction>
           </AlertDialogFooter>

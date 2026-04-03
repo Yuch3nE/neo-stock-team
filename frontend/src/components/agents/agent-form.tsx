@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { X, Plus, ExternalLink } from "lucide-react";
-import type { AgentCreate, AgentResponse, GuidanceCopilotAgentContext, LocalToolSource } from "@/types/api";
-import { useLLMConfigs } from "@/hooks/use-llm-configs";
+import { Bot, ExternalLink } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { cn } from "@/lib/utils";
+import type { AgentCreate, AgentResponse, GuidanceCopilotAgentContext, LocalToolSource } from "@/types/api";
 
 interface AgentFormProps {
   initial?: Partial<AgentResponse>;
@@ -43,7 +46,7 @@ export function AgentForm({
   const [useModel, setUseModel] = useState(!!initial?.model_config_json);
   const [llmConfigId, setLlmConfigId] = useState<string>(initial?.model_config_json?.llm_config_id ?? "");
   const [selectedTools, setSelectedTools] = useState<string[]>(
-    initial?.tool_sources_json?.filter((t): t is LocalToolSource => t.type === "local").map((t) => t.name) ?? []
+    initial?.tool_sources_json?.filter((tool): tool is LocalToolSource => tool.type === "local").map((tool) => tool.name) ?? []
   );
 
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
@@ -64,100 +67,124 @@ export function AgentForm({
     });
   }, [currentGuidancePrompt, name, onContextChange, roleDescription, systemPrompt]);
 
-  function toggleTool(tool: string) {
-    setSelectedTools((prev) => (prev.includes(tool) ? prev.filter((t) => t !== tool) : [...prev, tool]));
-  }
-
   function handleGuidancePromptChange(value: string) {
     setGuidancePrompt(value);
     onGuidancePromptChange?.(value);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
     await onSubmit({
       name,
       role_description: roleDescription || undefined,
       system_prompt: systemPrompt,
       guidance_prompt: currentGuidancePrompt || undefined,
       model_config_json: useModel && llmConfigId ? { llm_config_id: llmConfigId } : undefined,
-      tool_sources_json: selectedTools.length ? selectedTools.map((name) => ({ type: "local" as const, name })) : undefined,
+      tool_sources_json: selectedTools.length ? selectedTools.map((toolName) => ({ type: "local" as const, name: toolName })) : undefined,
     });
   }
 
   return (
-    <form onSubmit={handleSubmit} className={cn("max-w-2xl space-y-6", className)}>
+    <form onSubmit={handleSubmit} className={cn("flex max-w-2xl flex-col gap-6", className)}>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">基本信息</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="name">名称 *</Label>
-            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="role">角色描述</Label>
-            <Input id="role" value={roleDescription} onChange={(e) => setRoleDescription(e.target.value)} placeholder="如：资深量化分析师" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="system-prompt">System Prompt *</Label>
-            <Textarea
-              id="system-prompt"
-              value={systemPrompt}
-              onChange={(e) => setSystemPrompt(e.target.value)}
-              rows={5}
-              placeholder="输入系统提示词…"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="guidance-prompt">Guidance Prompt</Label>
-            <Textarea
-              id="guidance-prompt"
-              value={currentGuidancePrompt}
-              onChange={(e) => handleGuidancePromptChange(e.target.value)}
-              rows={3}
-              placeholder="可选，任务引导提示词…"
-            />
-          </div>
+        <CardContent>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="name">名称 *</FieldLabel>
+              <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="role">角色描述</FieldLabel>
+              <Input
+                id="role"
+                value={roleDescription}
+                onChange={(event) => setRoleDescription(event.target.value)}
+                placeholder="如：资深量化分析师"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="system-prompt">System Prompt *</FieldLabel>
+              <Textarea
+                id="system-prompt"
+                value={systemPrompt}
+                onChange={(event) => setSystemPrompt(event.target.value)}
+                rows={5}
+                placeholder="输入系统提示词…"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="guidance-prompt">Guidance Prompt</FieldLabel>
+              <Textarea
+                id="guidance-prompt"
+                value={currentGuidancePrompt}
+                onChange={(event) => handleGuidancePromptChange(event.target.value)}
+                rows={3}
+                placeholder="可选，任务引导提示词…"
+              />
+            </Field>
+          </FieldGroup>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-base">LLM 模型配置</CardTitle>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setUseModel((v) => !v)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setUseModel((value) => !value)}>
               {useModel ? "使用全局默认模型" : "指定具体模型"}
             </Button>
           </div>
         </CardHeader>
-        {useModel && (
-          <CardContent className="space-y-3">
-            <Label>从模型配置池选择</Label>
-            <div className="flex items-center gap-2">
-              <select
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
-                value={llmConfigId}
-                onChange={(e) => setLlmConfigId(e.target.value)}
-                disabled={isLlmConfigsLoading}
-                required
-              >
-                <option value="">-- 请选择模型配置 --</option>
-                {llmConfigs?.map((config) => (
-                  <option key={config.id} value={config.id}>
-                    {config.name}（{config.provider} / {config.model}）
-                  </option>
-                ))}
-              </select>
-              <Link href="/models" target="_blank" title="前往模型管理新增配置">
-                <Button variant="outline" size="icon" type="button">
-                  <ExternalLink className="h-4 w-4" />
-                </Button>
-              </Link>
-            </div>
+        {useModel ? (
+          <CardContent>
+            <FieldGroup>
+              <Field>
+                <FieldContent>
+                  <FieldLabel>从模型配置池选择</FieldLabel>
+                  <FieldDescription>如果不指定，Agent 会回退到全局默认模型配置。</FieldDescription>
+                </FieldContent>
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={llmConfigId || "__none__"}
+                    onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)}
+                    disabled={isLlmConfigsLoading}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="请选择模型配置" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">-- 请选择模型配置 --</SelectItem>
+                      {llmConfigs?.map((config) => (
+                        <SelectItem key={config.id} value={config.id}>
+                          {config.name}（{config.provider} / {config.model}）
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Link href="/models" target="_blank" title="前往模型管理新增配置">
+                    <Button variant="outline" size="icon" type="button">
+                      <ExternalLink className="h-4 w-4" />
+                    </Button>
+                  </Link>
+                </div>
+              </Field>
+              {!llmConfigs?.length && !isLlmConfigsLoading ? (
+                <Empty className="border border-dashed border-border/70 bg-muted/20">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Bot className="size-4" />
+                    </EmptyMedia>
+                    <EmptyTitle>还没有模型配置</EmptyTitle>
+                    <EmptyDescription>先去模型管理创建配置，再回来为 Agent 绑定。</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : null}
+            </FieldGroup>
           </CardContent>
-        )}
+        ) : null}
       </Card>
 
       <Card>
@@ -165,19 +192,21 @@ export function AgentForm({
           <CardTitle className="text-base">工具选择</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-wrap gap-2">
-            {LOCAL_TOOLS.map((tool) => (
-              <Badge
-                key={tool}
-                variant={selectedTools.includes(tool) ? "default" : "outline"}
-                className="cursor-pointer select-none"
-                onClick={() => toggleTool(tool)}
-              >
-                {selectedTools.includes(tool) ? <X className="mr-1 h-3 w-3" /> : <Plus className="mr-1 h-3 w-3" />}
-                {tool}
-              </Badge>
-            ))}
-          </div>
+          <FieldGroup>
+            <Field>
+              <FieldContent>
+                <FieldLabel>本地工具源</FieldLabel>
+                <FieldDescription>可以多选，当前只展示项目内置的本地工具。</FieldDescription>
+              </FieldContent>
+              <ToggleGroup multiple variant="outline" value={selectedTools} onValueChange={setSelectedTools} className="flex w-full flex-wrap gap-2">
+                {LOCAL_TOOLS.map((tool) => (
+                  <ToggleGroupItem key={tool} value={tool} className="rounded-lg">
+                    {tool}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </Field>
+          </FieldGroup>
         </CardContent>
       </Card>
 

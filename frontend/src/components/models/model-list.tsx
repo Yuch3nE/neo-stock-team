@@ -1,12 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Bot, Edit2, Play, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { Edit2, Play, Trash2 } from "lucide-react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useState } from "react";
+import { toast } from "sonner";
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,8 +15,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useLLMConfigs, useDeleteLLMConfig } from "@/hooks/use-llm-configs";
-import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useDeleteLLMConfig, useLLMConfigs } from "@/hooks/use-llm-configs";
+
 import { ModelTestDialog } from "./model-test-dialog";
 
 export function ModelList() {
@@ -32,8 +35,8 @@ export function ModelList() {
     try {
       await deleteModel.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "删除失败");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "删除失败");
     } finally {
       setDeleteTarget(null);
     }
@@ -41,9 +44,9 @@ export function ModelList() {
 
   if (isLoading) {
     return (
-      <div className="space-y-2">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-10 w-full" />
+      <div className="flex flex-col gap-2">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <Skeleton key={index} className="h-10 w-full" />
         ))}
       </div>
     );
@@ -51,12 +54,20 @@ export function ModelList() {
 
   if (!models?.length) {
     return (
-      <div className="py-12 text-center text-muted-foreground">
-        暂无 Model 配置，
-        <Link href="/models/new" className="text-primary hover:underline">
-          立即新建
-        </Link>
-      </div>
+      <Empty className="border border-dashed border-border/70 bg-muted/20 py-12">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Bot className="size-4" />
+          </EmptyMedia>
+          <EmptyTitle>暂无 Model 配置</EmptyTitle>
+          <EmptyDescription>
+            先创建一个模型配置，后续 Agent 才能直接复用。
+            <Link href="/models/new" className="ml-1 text-primary underline underline-offset-4">
+              立即新建
+            </Link>
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 
@@ -76,62 +87,47 @@ export function ModelList() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {models.map((m) => (
-              <TableRow key={m.id}>
-                <TableCell className="font-medium">{m.name}</TableCell>
+            {models.map((model) => (
+              <TableRow key={model.id}>
+                <TableCell className="font-medium">{model.name}</TableCell>
                 <TableCell>
-                  <Badge variant="outline">{m.provider}</Badge>
+                  <Badge variant="outline">{model.provider}</Badge>
                 </TableCell>
-                <TableCell>{m.model}</TableCell>
-                <TableCell className="max-w-[200px] truncate text-muted-foreground" title={m.base_url || ""}>
-                  {m.base_url || "—"}
-                </TableCell>
-                <TableCell>
-                  {m.is_active ? (
-                    <Badge variant="secondary" className="bg-green-100 text-green-700 hover:bg-green-100/80 dark:bg-green-900 dark:text-green-300">
-                      启用
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary">禁用</Badge>
-                  )}
+                <TableCell>{model.model}</TableCell>
+                <TableCell className="max-w-[200px] truncate text-muted-foreground" title={model.base_url || ""}>
+                  {model.base_url || "—"}
                 </TableCell>
                 <TableCell>
-                  {m.reasoning?.enabled ? (
-                    <Badge
-                      variant="secondary"
-                      className="bg-purple-100 text-purple-700 hover:bg-purple-100/80 dark:bg-purple-900 dark:text-purple-300"
-                    >
-                      {m.reasoning.effort ?? "启用"}
-                    </Badge>
+                  <Badge variant={model.is_active ? "default" : "outline"}>{model.is_active ? "启用" : "禁用"}</Badge>
+                </TableCell>
+                <TableCell>
+                  {model.reasoning?.enabled ? (
+                    <Badge variant="secondary">{model.reasoning.effort ?? "启用"}</Badge>
                   ) : (
                     <span className="text-sm text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell className="space-x-1 text-right">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:hover:bg-blue-900"
-                    onClick={() => setTestTarget(m.id)}
-                    title="测试连接"
-                  >
-                    <Play className="h-4 w-4" />
-                  </Button>
-                  <Link href={`/models/${m.id}/edit`}>
-                    <Button size="icon" variant="ghost" className="h-8 w-8" title="编辑">
-                      <Edit2 className="h-4 w-4" />
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-1">
+                    <Button size="icon-sm" variant="outline" onClick={() => setTestTarget(model.id)} title="测试连接">
+                      <Play className="h-3.5 w-3.5" />
                     </Button>
-                  </Link>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 text-destructive hover:text-destructive"
-                    onClick={() => setDeleteTarget({ id: m.id, name: m.name })}
-                    disabled={deleteModel.isPending}
-                    title="删除"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                    <Link href={`/models/${model.id}/edit`}>
+                      <Button size="icon-sm" variant="ghost" title="编辑">
+                        <Edit2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </Link>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => setDeleteTarget({ id: model.id, name: model.name })}
+                      disabled={deleteModel.isPending}
+                      title="删除"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -157,7 +153,6 @@ export function ModelList() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* 测试弹窗 */}
       <ModelTestDialog configId={testTarget} onClose={() => setTestTarget(null)} />
     </>
   );

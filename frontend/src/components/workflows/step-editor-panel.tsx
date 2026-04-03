@@ -1,10 +1,13 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAgents } from "@/hooks/use-agents";
 import { useDepartments } from "@/hooks/use-departments";
 import type { StepConfig } from "@/types/api";
@@ -22,147 +25,158 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
   const { data: departments } = useDepartments();
 
   const targetType = step.department ? "department" : "agent";
-  const otherStepIds = steps.filter((s) => s.id !== step.id).map((s) => s.id);
+  const otherStepIds = steps.filter((candidate) => candidate.id !== step.id).map((candidate) => candidate.id);
+  const usedAgents = new Set(steps.filter((candidate) => candidate.id !== step.id && candidate.agent).map((candidate) => candidate.agent));
+  const usedDepartments = new Set(
+    steps.filter((candidate) => candidate.id !== step.id && candidate.department).map((candidate) => candidate.department)
+  );
+  const availableAgents = agents?.filter((agent) => !usedAgents.has(agent.id)) ?? [];
+  const availableDepartments = departments?.filter((department) => !usedDepartments.has(department.id)) ?? [];
+  const dependencyOptions = ["__start__", ...otherStepIds, "__end__"];
 
-  // 1. 获取其它 Step 已占用的部门和 Agent
-  const usedAgents = new Set(steps.filter((s) => s.id !== step.id && s.agent).map((s) => s.agent));
-  const usedDepartments = new Set(steps.filter((s) => s.id !== step.id && s.department).map((s) => s.department));
+  function getStepName(stepId: string) {
+    if (stepId === "__start__") return "开始节点";
+    if (stepId === "__end__") return "结束节点";
 
-  const availableAgents = agents?.filter((a) => !usedAgents.has(a.id)) ?? [];
-  const availableDepartments = departments?.filter((d) => !usedDepartments.has(d.id)) ?? [];
-
-  // 获取显示的名称映射
-  function getStepName(sid: string) {
-    if (sid === "__start__") return "开始节点";
-    if (sid === "__end__") return "结束节点";
-
-    const targetStep = steps.find((s) => s.id === sid);
-    if (!targetStep) return sid;
+    const targetStep = steps.find((candidate) => candidate.id === stepId);
+    if (!targetStep) return stepId;
 
     if (targetStep.department && departments) {
-      const d = departments.find((d) => d.id === targetStep.department);
-      if (d) return `部门: ${d.name}`;
+      const department = departments.find((candidate) => candidate.id === targetStep.department);
+      if (department) return `部门: ${department.name}`;
     }
     if (targetStep.agent && agents) {
-      const a = agents.find((a) => a.id === targetStep.agent);
-      if (a) return `Agent: ${a.name}`;
+      const agent = agents.find((candidate) => candidate.id === targetStep.agent);
+      if (agent) return `Agent: ${agent.name}`;
     }
-    return `节点: ${sid}`;
+    return `节点: ${stepId}`;
   }
 
-  function handleTargetTypeChange(type: "agent" | "department") {
-    if (type === "agent") {
+  function handleTargetTypeChange(values: string[]) {
+    const nextType = values[0] as "agent" | "department" | undefined;
+    if (!nextType) {
+      return;
+    }
+    if (nextType === "agent") {
       onUpdate({ agent: undefined, department: undefined });
-    } else {
-      onUpdate({ department: undefined, agent: undefined });
+      return;
     }
+    onUpdate({ department: undefined, agent: undefined });
   }
-
-  function toggleDependency(depId: string) {
-    if (step.depends_on.includes(depId)) {
-      onUpdate({ depends_on: step.depends_on.filter((id) => id !== depId) });
-    } else {
-      onUpdate({ depends_on: [...step.depends_on, depId] });
-    }
-  }
-
-  // 包含前置节点的候选项，加入特殊的 Start 和 End 控制项
-  const dependOptions = ["__start__", ...otherStepIds, "__end__"];
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold text-primary">Node {stepIndex + 1}</span>
-        <Button type="button" size="sm" variant="destructive" onClick={onRemove} className="h-8">
-          <Trash2 className="mr-1 h-4 w-4" />
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between gap-3">
+        <Badge variant="outline">Node {stepIndex + 1}</Badge>
+        <Button type="button" size="sm" variant="destructive" onClick={onRemove}>
+          <Trash2 className="h-4 w-4" />
           移除该节点
         </Button>
       </div>
 
-      <div className="space-y-3">
-        <Label className="text-xs font-semibold">Step ID</Label>
-        <Input value={step.id} onChange={(e) => onUpdate({ id: e.target.value })} className="h-9 font-mono text-sm" />
-      </div>
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="step-id">Step ID</FieldLabel>
+          <Input id="step-id" value={step.id} onChange={(event) => onUpdate({ id: event.target.value })} className="font-mono text-sm" />
+        </Field>
 
-      <div className="space-y-3">
-        <Label className="text-xs font-semibold">分配目标</Label>
-        <select
-          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-          value={targetType}
-          onChange={(e) => handleTargetTypeChange(e.target.value as "agent" | "department")}
-        >
-          <option value="agent">单个 Agent</option>
-          <option value="department">整个 Department</option>
-        </select>
+        <Field>
+          <FieldContent>
+            <FieldLabel>分配目标</FieldLabel>
+            <FieldDescription>一个 Step 只能绑定单个 Agent 或单个 Department。</FieldDescription>
+          </FieldContent>
+          <ToggleGroup variant="outline" value={[targetType]} onValueChange={handleTargetTypeChange}>
+            <ToggleGroupItem value="agent">单个 Agent</ToggleGroupItem>
+            <ToggleGroupItem value="department">整个 Department</ToggleGroupItem>
+          </ToggleGroup>
+        </Field>
 
         {targetType === "agent" ? (
-          <select
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-            value={step.agent ?? ""}
-            onChange={(e) => onUpdate({ agent: e.target.value || undefined })}
-          >
-            <option value="">— 选择 Agent (已过滤被占用的) —</option>
-            {availableAgents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
+          <Field>
+            <FieldLabel>选择 Agent</FieldLabel>
+            <Select
+              value={step.agent ?? "__none__"}
+              onValueChange={(value) => onUpdate({ agent: !value || value === "__none__" ? undefined : value })}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="选择 Agent" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">— 选择 Agent（已过滤被占用的）—</SelectItem>
+                {availableAgents.map((agent) => (
+                  <SelectItem key={agent.id} value={agent.id}>
+                    {agent.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
         ) : (
-          <select
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-            value={step.department ?? ""}
-            onChange={(e) => onUpdate({ department: e.target.value || undefined })}
-          >
-            <option value="">— 选择 Department (已过滤被占用的) —</option>
-            {availableDepartments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+          <Field>
+            <FieldLabel>选择 Department</FieldLabel>
+            <Select
+              value={step.department ?? "__none__"}
+              onValueChange={(value) => onUpdate({ department: !value || value === "__none__" ? undefined : value })}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="选择 Department" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">— 选择 Department（已过滤被占用的）—</SelectItem>
+                {availableDepartments.map((department) => (
+                  <SelectItem key={department.id} value={department.id}>
+                    {department.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
         )}
-      </div>
 
-      <div className="space-y-3">
-        <Label className="text-xs font-semibold text-orange-600 dark:text-orange-400">异常处理 (on_failure)</Label>
-        <select
-          className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-          value={step.on_failure ?? ""}
-          onChange={(e) => onUpdate({ on_failure: e.target.value || undefined })}
-        >
-          <option value="">— 默认: 立即停止整个 Workflow —</option>
-          <option value="continue">Continue: 忽略错误并继续</option>
-          {otherStepIds.map((sid) => (
-            <option key={`fail-${sid}`} value={sid}>
-              跳至: {getStepName(sid)}
-            </option>
-          ))}
-        </select>
-      </div>
+        <Field>
+          <FieldContent>
+            <FieldLabel>异常处理 (on_failure)</FieldLabel>
+            <FieldDescription>默认会立即停止整个 Workflow，也可以忽略错误或跳转到下一个节点。</FieldDescription>
+          </FieldContent>
+          <Select
+            value={step.on_failure ?? "__stop__"}
+            onValueChange={(value) => onUpdate({ on_failure: !value || value === "__stop__" ? undefined : value })}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="选择失败处理方式" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__stop__">— 默认：立即停止整个 Workflow —</SelectItem>
+              <SelectItem value="continue">Continue：忽略错误并继续</SelectItem>
+              {otherStepIds.map((stepId) => (
+                <SelectItem key={`fail-${stepId}`} value={stepId}>
+                  跳至：{getStepName(stepId)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
 
-      <div className="space-y-3 pt-2">
-        <Label className="text-xs font-semibold text-blue-600 dark:text-blue-400">依赖关系 (depends_on)</Label>
-        <p className="text-[10px] leading-relaxed text-muted-foreground">
-          点击节点标签进行连线，选中表示当前节点依赖于它。选择开始/结束产生可视化连线。
-        </p>
-
-        <div className="flex flex-wrap gap-2 pt-1">
-          {dependOptions.map((sid) => {
-            const isSelected = step.depends_on.includes(sid);
-            return (
-              <Badge
-                key={`dep-${sid}`}
-                variant={isSelected ? "default" : "outline"}
-                className={`cursor-pointer px-2.5 py-1 transition-all hover:opacity-80 ${isSelected ? "bg-blue-600 hover:bg-blue-700" : "hover:bg-blue-50"}`}
-                onClick={() => toggleDependency(sid)}
-              >
-                {getStepName(sid)}
-              </Badge>
-            );
-          })}
-        </div>
-      </div>
+        <Field>
+          <FieldContent>
+            <FieldLabel>依赖关系 (depends_on)</FieldLabel>
+            <FieldDescription>选中的标签表示当前节点依赖于它，也会同步生成对应的可视化连线。</FieldDescription>
+          </FieldContent>
+          <ToggleGroup
+            multiple
+            variant="outline"
+            value={step.depends_on}
+            onValueChange={(values) => onUpdate({ depends_on: values })}
+            className="flex w-full flex-wrap gap-2"
+          >
+            {dependencyOptions.map((stepId) => (
+              <ToggleGroupItem key={`dep-${stepId}`} value={stepId} className="rounded-lg">
+                {getStepName(stepId)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </Field>
+      </FieldGroup>
     </div>
   );
 }
