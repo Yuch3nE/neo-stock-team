@@ -1,18 +1,27 @@
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { useAuthStore } from "@/stores/auth-store";
-import type { SSEEvent } from "@/types/api";
+import type { GuidanceCopilotRequest, GuidanceCopilotStreamEvent, SSEEvent } from "@/types/api";
 
 // SSE 直连后端，绕过 Next.js 代理（rewrites 会缓冲 SSE 流）
 const SSE_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const GUIDANCE_COPILOT_STREAM_PATH = "/api/agents/guidance-copilot/stream";
 
 export type SSEEventCallback = (event: SSEEvent) => void;
 export type SSECloseCallback = () => void;
 export type SSEErrorCallback = (err: unknown) => void;
+export type GuidanceCopilotEventCallback = (event: GuidanceCopilotStreamEvent) => void;
 
 interface SSEOptions {
   lastSeq?: number;
   getLastSeq?: () => number;
   onEvent: SSEEventCallback;
+  onClose?: SSECloseCallback;
+  onError?: SSEErrorCallback;
+  signal?: AbortSignal;
+}
+
+interface GuidanceCopilotStreamOptions {
+  onEvent: GuidanceCopilotEventCallback;
   onClose?: SSECloseCallback;
   onError?: SSEErrorCallback;
   signal?: AbortSignal;
@@ -77,4 +86,63 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
   });
 
   return controller;
+}
+
+/**
+ * Guidance Copilot 流式对话
+ * - 通过 POST SSE 直连后端
+ * - 一次请求对应一次完整的 Copilot 回复
+ */
+export async function streamGuidanceCopilot(
+  body: GuidanceCopilotRequest,
+  options: GuidanceCopilotStreamOptions
+): Promise<void> {
+  const token = useAuthStore.getState().accessToken;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  await fetchEventSource(`${SSE_BASE_URL}${GUIDANCE_COPILOT_STREAM_PATH}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal: options.signal,
+    openWhenHidden: true,
+    async onopen(response) {
+      if (response.ok) {
+        return;
+      }
+      let detail = `Guidance Copilot 请求失败（${response.status}）`;
+      try {
+        const payload = (await response.json()) as { detail?: string };
+        if (typeof payload.detail === "string" && payload.detail) {
+          detail = payload.detail;
+        }
+      } catch {
+        // 保持默认错误文案
+      }
+      throw new Error(detail);
+    },
+    onmessage(msg) {
+      if (!msg.event || !msg.data) return;
+      const data = JSON.parse(msg.data) as Record<string, unknown>;
+      if (msg.event === "error") {
+        throw new Error(typeof data.detail === "string" ? data.detail : "Guidance Copilot 调用失败");
+      }
+      options.onEvent({
+        event_type: msg.event as GuidanceCopilotStreamEvent["event_type"],
+        data,
+      });
+    },
+    onclose() {
+      options.onClose?.();
+    },
+    onerror(err) {
+      options.onError?.(err);
+      throw err;
+    },
+  });
 }

@@ -57,6 +57,11 @@ class GuidanceCopilotRequest(BaseModel):
     mode: Literal["chat", "refine", "summarize_to_draft"] = "chat"
 
 
+class GuidanceCopilotDraft(BaseModel):
+    candidate_guidance_prompt: str
+    suggested_followups: list[str] = Field(default_factory=list)
+
+
 class GuidanceCopilotResponse(BaseModel):
     assistant_message: str
     candidate_guidance_prompt: str

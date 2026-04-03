@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { apiClient } from "@/lib/api-client";
-import type { AgentCreate, AgentResponse, AgentUpdate, GuidanceCopilotRequest, GuidanceCopilotResponse } from "@/types/api";
+import { streamGuidanceCopilot } from "@/lib/sse-client";
+import type { AgentCreate, AgentResponse, AgentUpdate, GuidanceCopilotRequest, GuidanceCopilotStreamEvent } from "@/types/api";
 
 const AGENTS_KEY = ["agents"] as const;
 
@@ -48,8 +50,26 @@ export function useDeleteAgent() {
 
 
 export function useAgentGuidanceCopilot() {
-  return useMutation({
-    mutationFn: (body: GuidanceCopilotRequest) =>
-      apiClient.post<GuidanceCopilotResponse>("/api/agents/guidance-copilot/respond", body),
-  });
+  const [isStreaming, setIsStreaming] = useState(false);
+
+  async function stream(
+    body: GuidanceCopilotRequest,
+    handlers: {
+      onEvent: (event: GuidanceCopilotStreamEvent) => void;
+    }
+  ) {
+    setIsStreaming(true);
+    try {
+      await streamGuidanceCopilot(body, {
+        onEvent: handlers.onEvent,
+      });
+    } finally {
+      setIsStreaming(false);
+    }
+  }
+
+  return {
+    isStreaming,
+    stream,
+  };
 }

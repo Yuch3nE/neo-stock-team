@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { AgentForm } from "@/components/agents/agent-form";
+import { AgentEditorWorkspace } from "@/components/agents/agent-editor-workspace";
 import { useCreateAgent } from "@/hooks/use-agents";
 import { toast } from "sonner";
 import type { AgentCreate } from "@/types/api";
@@ -20,10 +20,5 @@ export default function NewAgentPage() {
     }
   }
 
-  return (
-    <div className="p-8">
-      <h1 className="mb-6 text-2xl font-bold">创建 Agent</h1>
-      <AgentForm onSubmit={handleSubmit} loading={createAgent.isPending} submitLabel="创建" />
-    </div>
-  );
+  return <AgentEditorWorkspace title="创建 Agent" onSubmit={handleSubmit} loading={createAgent.isPending} submitLabel="创建" />;
 }

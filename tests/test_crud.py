@@ -199,3 +199,77 @@ async def test_agent_guidance_copilot_respond(client: AsyncClient, auth_headers:
     assert data["assistant_message"] == "我先帮你把分析边界和输出约束收紧。"
     assert data["candidate_guidance_prompt"] == "请优先引用可验证数据，并在结论前补充风险提示。"
     assert data["suggested_followups"] == ["需要偏短线还是中线？"]
+
+
+@pytest.mark.asyncio
+async def test_agent_guidance_copilot_stream(client: AsyncClient, auth_headers: dict[str, str], monkeypatch):
+    config_resp = await client.post(
+        "/api/llm-configs",
+        json={
+            "name": "Copilot Stream Model",
+            "provider": "openai",
+            "model": "gpt-4o",
+            "api_key": "sk-test-key-0000",
+        },
+        headers=auth_headers,
+    )
+    assert config_resp.status_code == 201
+    llm_config_id = config_resp.json()["id"]
+
+    async def mock_stream_guidance_copilot_response_events(**kwargs):
+        assert kwargs["agent_context"]["name"] == "趋势跟踪分析师"
+        assert kwargs["messages"][-1]["content"] == "请提高对回撤风险的敏感度"
+        yield {"event": "assistant.delta", "data": {"delta": "先把"}}
+        yield {"event": "assistant.delta", "data": {"delta": "风险阈值收紧。"}}
+        yield {
+            "event": "draft.ready",
+            "data": {
+                "candidate_guidance_prompt": "请优先识别趋势破坏信号，并在结论前明确回撤风险。",
+                "suggested_followups": ["是否需要限制仓位建议？"],
+            },
+        }
+        yield {
+            "event": "completed",
+            "data": {
+                "assistant_message": "先把风险阈值收紧。",
+                "candidate_guidance_prompt": "请优先识别趋势破坏信号，并在结论前明确回撤风险。",
+                "suggested_followups": ["是否需要限制仓位建议？"],
+            },
+        }
+
+    monkeypatch.setattr(
+        "neo_stock_team.api.agents.stream_guidance_copilot_response_events",
+        mock_stream_guidance_copilot_response_events,
+    )
+
+    async with client.stream(
+        "POST",
+        "/api/agents/guidance-copilot/stream",
+        json={
+            "copilot_llm_config_id": llm_config_id,
+            "agent_context": {
+                "name": "趋势跟踪分析师",
+                "role_description": "关注趋势延续与止损纪律",
+                "system_prompt": "你是一名趋势跟踪分析师。",
+                "guidance_prompt": "",
+            },
+            "messages": [
+                {"role": "user", "content": "这个 Agent 主要负责趋势股跟踪"},
+                {"role": "assistant", "content": "收到，我会聚焦趋势延续和风险纪律。"},
+                {"role": "user", "content": "请提高对回撤风险的敏感度"},
+            ],
+            "mode": "chat",
+        },
+        headers=auth_headers,
+    ) as resp:
+        assert resp.status_code == 200
+        body = ""
+        async for chunk in resp.aiter_text():
+            body += chunk
+
+    assert "event: assistant.delta" in body
+    assert '"delta": "先把"' in body
+    assert "event: draft.ready" in body
+    assert '"candidate_guidance_prompt": "请优先识别趋势破坏信号，并在结论前明确回撤风险。"' in body
+    assert "event: completed" in body
+    assert '"assistant_message": "先把风险阈值收紧。"' in body

@@ -118,6 +118,18 @@ export interface GuidanceCopilotResponse {
   suggested_followups: string[];
 }
 
+export type GuidanceCopilotStreamEventType =
+  | "assistant.delta"
+  | "assistant.completed"
+  | "draft.ready"
+  | "completed"
+  | "error";
+
+export interface GuidanceCopilotStreamEvent {
+  event_type: GuidanceCopilotStreamEventType;
+  data: Record<string, unknown>;
+}
+
 // ---------------------- Department ----------------------
 
 export interface DepartmentCreate {

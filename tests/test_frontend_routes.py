@@ -136,13 +136,18 @@ def test_board_workbench_filters_graph_and_stream_by_active_stage() -> None:
 
 def test_agent_edit_page_uses_guidance_copilot_workspace() -> None:
     edit_page = Path("frontend/src/app/(dashboard)/agents/[id]/edit/page.tsx")
-    copilot_component = Path("frontend/src/components/agents/agent-guidance-copilot.tsx")
+    workspace_component = Path("frontend/src/components/agents/agent-editor-workspace.tsx")
     source = edit_page.read_text(encoding="utf-8")
 
-    assert copilot_component.exists()
-    assert "AgentGuidanceCopilot" in source
-    assert "setGuidancePromptDraft" in source
-    assert "onApplyDraft={setGuidancePromptDraft}" in source
+    assert workspace_component.exists()
+    assert "AgentEditorWorkspace" in source
+
+
+def test_agent_new_page_uses_guidance_copilot_workspace() -> None:
+    new_page = Path("frontend/src/app/(dashboard)/agents/new/page.tsx")
+    source = new_page.read_text(encoding="utf-8")
+
+    assert "AgentEditorWorkspace" in source
 
 
 def test_agent_form_supports_controlled_guidance_prompt() -> None:
@@ -162,11 +167,15 @@ def test_agent_guidance_copilot_component_supports_model_picker_and_draft_apply(
     assert "仅用于生成工作指导，不影响 Agent 运行模型" in source
     assert "应用到 Guidance Prompt" in source
     assert "候选草稿" in source
+    assert "copilot.isStreaming" in source
 
 
-def test_use_agents_exposes_guidance_copilot_mutation() -> None:
+def test_guidance_copilot_uses_stream_endpoint() -> None:
     hook = Path("frontend/src/hooks/use-agents.ts")
+    sse_client = Path("frontend/src/lib/sse-client.ts")
     source = hook.read_text(encoding="utf-8")
+    sse_source = sse_client.read_text(encoding="utf-8")
 
     assert "useAgentGuidanceCopilot" in source
-    assert '"/api/agents/guidance-copilot/respond"' in source
+    assert "streamGuidanceCopilot" in source
+    assert '"/api/agents/guidance-copilot/stream"' in sse_source

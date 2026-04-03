@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import AsyncIterator
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -456,7 +457,7 @@ def _stringify_llm_content(content: Any) -> str:
     return str(content)
 
 
-def _build_guidance_copilot_instruction(mode: str) -> str:
+def _build_guidance_copilot_reply_instruction(mode: str) -> str:
     mode_hints = {
         "chat": "结合用户当前诉求，继续追问或收敛出更清晰的 Agent 工作指导。",
         "refine": "基于已有草稿进一步打磨措辞、结构和执行约束。",
@@ -472,12 +473,107 @@ def _build_guidance_copilot_instruction(mode: str) -> str:
         "guidance_prompt 定义具体工作要求、分析边界、输出要求、风险约束与协作要求。\n"
         "你当前的任务重点是："
         f"{current_mode_hint}\n"
+        "请直接像一名专业 Copilot 一样，用自然语言回复用户。\n"
+        "回复要具体、可执行，必要时可以补充追问，但不要把回答写成 JSON。\n"
+        "不要输出 markdown 代码块。"
+    )
+
+
+def _build_guidance_copilot_draft_instruction(mode: str) -> str:
+    mode_hints = {
+        "chat": "结合用户当前诉求，总结出一版更清晰的 Agent 工作指导草稿。",
+        "refine": "基于已有草稿进一步打磨措辞、结构和执行约束。",
+        "summarize_to_draft": "优先输出一版可直接写入 guidance_prompt 的成稿。",
+    }
+    current_mode_hint = mode_hints.get(mode, mode_hints["chat"])
+
+    return (
+        "你是 Neo Stock Team 的 Agent Guidance Copilot，负责帮助用户为 Agent 编写 guidance_prompt。\n"
+        "请始终使用简体中文回复。\n"
+        "请区分 system_prompt 与 guidance_prompt：system_prompt 定义身份，"
+        "guidance_prompt 定义具体工作要求、分析边界、输出要求、风险约束与协作要求。\n"
+        "你当前的任务重点是："
+        f"{current_mode_hint}\n"
         "返回内容必须是 JSON 对象，且只能包含以下字段："
-        'assistant_message、candidate_guidance_prompt、suggested_followups。\n'
+        'candidate_guidance_prompt、suggested_followups。\n'
         "candidate_guidance_prompt 必须是一段可直接应用到 guidance_prompt 的正文，不要解释这是什么。\n"
         "suggested_followups 最多给 3 条简短追问，没有就返回空数组。\n"
         "不要输出 markdown 代码块，不要输出 JSON 以外的任何文字。"
     )
+
+
+def _build_guidance_copilot_prompt_messages(
+    *,
+    agent_context: dict[str, Any],
+    messages: list[dict[str, str]],
+    system_instruction: str,
+):
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+    agent_context_json = json.dumps(agent_context, ensure_ascii=False, indent=2)
+    prompt_messages = [
+        SystemMessage(content=system_instruction),
+        HumanMessage(
+            content=(
+                "这是当前正在编辑的 Agent 草稿，请在整个对话中都以此为准：\n"
+                f"{agent_context_json}"
+            )
+        ),
+    ]
+
+    for message in messages:
+        if message["role"] == "assistant":
+            prompt_messages.append(AIMessage(content=message["content"]))
+        else:
+            prompt_messages.append(HumanMessage(content=message["content"]))
+
+    return prompt_messages
+
+
+async def _generate_guidance_copilot_assistant_message(
+    *,
+    chat_model: BaseChatModel,
+    agent_context: dict[str, Any],
+    messages: list[dict[str, str]],
+    mode: str,
+) -> str:
+    prompt_messages = _build_guidance_copilot_prompt_messages(
+        agent_context=agent_context,
+        messages=messages,
+        system_instruction=_build_guidance_copilot_reply_instruction(mode),
+    )
+    response = await chat_model.ainvoke(prompt_messages)
+    assistant_message = _stringify_llm_content(response.content).strip()
+    if not assistant_message:
+        msg = "Copilot 模型没有返回可展示的回复，请调整提示或更换模型后重试"
+        raise ValueError(msg)
+    return assistant_message
+
+
+async def _generate_guidance_copilot_draft(
+    *,
+    chat_model: BaseChatModel,
+    agent_context: dict[str, Any],
+    messages: list[dict[str, str]],
+    mode: str,
+) -> dict[str, Any]:
+    from neo_stock_team.schemas.agent import GuidanceCopilotDraft
+
+    prompt_messages = _build_guidance_copilot_prompt_messages(
+        agent_context=agent_context,
+        messages=messages,
+        system_instruction=_build_guidance_copilot_draft_instruction(mode),
+    )
+    response = await chat_model.ainvoke(prompt_messages)
+    raw_content = _stringify_llm_content(response.content)
+
+    try:
+        parsed = GuidanceCopilotDraft.model_validate_json(raw_content)
+    except Exception as exc:
+        msg = "Copilot 模型返回了无法解析的结构化结果，请调整提示或更换模型后重试"
+        raise ValueError(msg) from exc
+
+    return parsed.model_dump()
 
 
 async def generate_guidance_copilot_response(
@@ -495,10 +591,6 @@ async def generate_guidance_copilot_response(
     messages: list[dict[str, str]],
     mode: str = "chat",
 ) -> dict[str, Any]:
-    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-
-    from neo_stock_team.schemas.agent import GuidanceCopilotResponse
-
     chat_model = create_chat_model_from_llm_config(
         provider=provider,
         model=model,
@@ -510,31 +602,72 @@ async def generate_guidance_copilot_response(
         extra_params=extra_params,
         reasoning=reasoning,
     )
+    assistant_message = await _generate_guidance_copilot_assistant_message(
+        chat_model=chat_model,
+        agent_context=agent_context,
+        messages=messages,
+        mode=mode,
+    )
+    draft = await _generate_guidance_copilot_draft(
+        chat_model=chat_model,
+        agent_context=agent_context,
+        messages=[*messages, {"role": "assistant", "content": assistant_message}],
+        mode=mode,
+    )
+    return {"assistant_message": assistant_message, **draft}
 
-    agent_context_json = json.dumps(agent_context, ensure_ascii=False, indent=2)
-    prompt_messages = [
-        SystemMessage(content=_build_guidance_copilot_instruction(mode)),
-        HumanMessage(
-            content=(
-                "这是当前正在编辑的 Agent 草稿，请在整个对话中都以此为准：\n"
-                f"{agent_context_json}"
-            )
-        ),
-    ]
 
-    for message in messages:
-        if message["role"] == "assistant":
-            prompt_messages.append(AIMessage(content=message["content"]))
-        else:
-            prompt_messages.append(HumanMessage(content=message["content"]))
+async def stream_guidance_copilot_response_events(
+    *,
+    provider: str,
+    model: str,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    api_key_env: str | None = None,
+    temperature: float = 0.3,
+    max_tokens: int = 4096,
+    extra_params: dict | None = None,
+    reasoning: dict | None = None,
+    agent_context: dict[str, Any],
+    messages: list[dict[str, str]],
+    mode: str = "chat",
+) -> AsyncIterator[dict[str, Any]]:
+    chat_model = create_chat_model_from_llm_config(
+        provider=provider,
+        model=model,
+        base_url=base_url,
+        api_key=api_key,
+        api_key_env=api_key_env,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        extra_params=extra_params,
+        reasoning=reasoning,
+    )
+    prompt_messages = _build_guidance_copilot_prompt_messages(
+        agent_context=agent_context,
+        messages=messages,
+        system_instruction=_build_guidance_copilot_reply_instruction(mode),
+    )
 
-    response = await chat_model.ainvoke(prompt_messages)
-    raw_content = _stringify_llm_content(response.content)
+    assistant_parts: list[str] = []
+    async for chunk in chat_model.astream(prompt_messages):
+        delta = _stringify_llm_content(getattr(chunk, "content", ""))
+        if not delta.strip():
+            continue
+        assistant_parts.append(delta)
+        yield {"event": "assistant.delta", "data": {"delta": delta}}
 
-    try:
-        parsed = GuidanceCopilotResponse.model_validate_json(raw_content)
-    except Exception as exc:
-        msg = "Copilot 模型返回了无法解析的结构化结果，请调整提示或更换模型后重试"
-        raise ValueError(msg) from exc
+    assistant_message = "".join(assistant_parts).strip()
+    if not assistant_message:
+        msg = "Copilot 模型没有返回可展示的回复，请调整提示或更换模型后重试"
+        raise ValueError(msg)
 
-    return parsed.model_dump()
+    yield {"event": "assistant.completed", "data": {"assistant_message": assistant_message}}
+    draft = await _generate_guidance_copilot_draft(
+        chat_model=chat_model,
+        agent_context=agent_context,
+        messages=[*messages, {"role": "assistant", "content": assistant_message}],
+        mode=mode,
+    )
+    yield {"event": "draft.ready", "data": draft}
+    yield {"event": "completed", "data": {"assistant_message": assistant_message, **draft}}

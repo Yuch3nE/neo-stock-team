@@ -2,13 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ExternalLink, Sparkles } from "lucide-react";
+import { ExternalLink, LoaderCircle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAgentGuidanceCopilot } from "@/hooks/use-agents";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { cn } from "@/lib/utils";
-import type { GuidanceCopilotAgentContext, GuidanceCopilotMessage } from "@/types/api";
+import type {
+  GuidanceCopilotAgentContext,
+  GuidanceCopilotMessage,
+  GuidanceCopilotStreamEvent,
+} from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,8 +25,16 @@ interface AgentGuidanceCopilotProps {
   onApplyDraft: (draft: string) => void;
 }
 
-function MessageBubble({ message }: { message: GuidanceCopilotMessage }) {
+function MessageBubble({
+  message,
+  isStreaming,
+}: {
+  message: GuidanceCopilotMessage;
+  isStreaming?: boolean;
+}) {
   const isUser = message.role === "user";
+  const displayContent =
+    !isUser && isStreaming && !message.content.trim() ? "正在生成回复..." : message.content;
 
   return (
     <div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
@@ -37,10 +49,44 @@ function MessageBubble({ message }: { message: GuidanceCopilotMessage }) {
         <div className="mb-1 text-[11px] font-medium tracking-[0.24em] uppercase text-muted-foreground">
           {isUser ? "你" : "Copilot"}
         </div>
-        <div className="whitespace-pre-wrap break-words">{message.content}</div>
+        <div className="whitespace-pre-wrap break-words">{displayContent}</div>
       </div>
     </div>
   );
+}
+
+function updateAssistantMessage(
+  current: GuidanceCopilotMessage[],
+  content: string
+): GuidanceCopilotMessage[] {
+  if (!current.length || current[current.length - 1]?.role !== "assistant") {
+    return [...current, { role: "assistant", content }];
+  }
+
+  const next = [...current];
+  next[next.length - 1] = {
+    ...next[next.length - 1],
+    content,
+  };
+  return next;
+}
+
+function applyDraftFromEvent(
+  event: GuidanceCopilotStreamEvent,
+  setCandidateDraft: (draft: string) => void,
+  setSuggestedFollowups: (followups: string[]) => void
+) {
+  const candidateDraft = event.data.candidate_guidance_prompt;
+  const suggestedFollowups = event.data.suggested_followups;
+
+  if (typeof candidateDraft === "string") {
+    setCandidateDraft(candidateDraft);
+  }
+  if (Array.isArray(suggestedFollowups)) {
+    setSuggestedFollowups(
+      suggestedFollowups.filter((followup): followup is string => typeof followup === "string")
+    );
+  }
 }
 
 export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidanceCopilotProps) {
@@ -59,28 +105,70 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
     }
 
     const previousMessages = messages;
+    const previousCandidateDraft = candidateDraft;
+    const previousSuggestedFollowups = suggestedFollowups;
     const nextMessages = promptText
       ? [...messages, { role: "user", content: promptText } satisfies GuidanceCopilotMessage]
       : messages;
 
+    setMessages([...nextMessages, { role: "assistant", content: "" }]);
+    setSuggestedFollowups([]);
     if (promptText) {
-      setMessages(nextMessages);
       setInput("");
     }
 
     try {
-      const response = await copilot.mutateAsync({
+      let assistantMessage = "";
+
+      await copilot.stream(
+        {
         copilot_llm_config_id: copilotLlmConfigId,
         agent_context: agentContext,
         messages: nextMessages,
         mode,
-      });
+        },
+        {
+          onEvent(event) {
+            if (event.event_type === "assistant.delta") {
+              const delta = event.data.delta;
+              if (typeof delta !== "string") {
+                return;
+              }
+              assistantMessage += delta;
+              setMessages((current) => updateAssistantMessage(current, assistantMessage));
+              return;
+            }
 
-      setMessages([...nextMessages, { role: "assistant", content: response.assistant_message }]);
-      setCandidateDraft(response.candidate_guidance_prompt);
-      setSuggestedFollowups(response.suggested_followups ?? []);
+            if (event.event_type === "assistant.completed") {
+              const completedMessage = event.data.assistant_message;
+              if (typeof completedMessage !== "string") {
+                return;
+              }
+              assistantMessage = completedMessage;
+              setMessages((current) => updateAssistantMessage(current, assistantMessage));
+              return;
+            }
+
+            if (event.event_type === "draft.ready") {
+              applyDraftFromEvent(event, setCandidateDraft, setSuggestedFollowups);
+              return;
+            }
+
+            if (event.event_type === "completed") {
+              const completedMessage = event.data.assistant_message;
+              if (typeof completedMessage === "string") {
+                assistantMessage = completedMessage;
+                setMessages((current) => updateAssistantMessage(current, assistantMessage));
+              }
+              applyDraftFromEvent(event, setCandidateDraft, setSuggestedFollowups);
+            }
+          },
+        }
+      );
     } catch (err: unknown) {
       setMessages(previousMessages);
+      setCandidateDraft(previousCandidateDraft);
+      setSuggestedFollowups(previousSuggestedFollowups);
       if (promptText) {
         setInput(promptText);
       }
@@ -119,7 +207,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
             </CardTitle>
             <CardDescription>通过多轮对话生成和优化 Agent 的工作指导。</CardDescription>
           </div>
-          <Badge variant="outline">编辑页专属</Badge>
+          <Badge variant="outline">临时会话</Badge>
         </div>
       </CardHeader>
 
@@ -160,7 +248,13 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
         <ScrollArea className="min-h-0 flex-1 rounded-xl border border-border/60 bg-background/60">
           <div className="space-y-3 p-4">
             {messages.length ? (
-              messages.map((message, index) => <MessageBubble key={`${message.role}-${index}`} message={message} />)
+              messages.map((message, index) => (
+                <MessageBubble
+                  key={`${message.role}-${index}`}
+                  message={message}
+                  isStreaming={copilot.isStreaming && index === messages.length - 1 && message.role === "assistant"}
+                />
+              ))
             ) : (
               <div className="rounded-2xl border border-dashed border-border/60 bg-muted/20 px-4 py-10 text-center text-sm text-muted-foreground">
                 从右侧开始描述这个 Agent 的研究风格、输出要求、风险边界和协作方式，Copilot 会帮你收敛成可直接使用的 guidance_prompt。
@@ -191,19 +285,20 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
             placeholder="例如：请强调不要只看单一利好；必须引用可验证数据；结论要保守一些。"
           />
           <div className="flex items-center justify-between gap-3">
-            <div className="text-xs text-muted-foreground">
-              {copilot.isPending ? "Copilot 正在整理本轮工作指导..." : "支持多轮对话，候选草稿会持续更新。"}
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              {copilot.isStreaming ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : null}
+              {copilot.isStreaming ? "Copilot 正在流式整理本轮工作指导..." : "支持多轮对话，候选草稿会持续更新。"}
             </div>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleSummarizeDraft}
-                disabled={copilot.isPending || !copilotLlmConfigId}
+                disabled={copilot.isStreaming || !copilotLlmConfigId}
               >
                 整理草稿
               </Button>
-              <Button type="button" onClick={handleSend} disabled={copilot.isPending || !input.trim()}>
+              <Button type="button" onClick={handleSend} disabled={copilot.isStreaming || !input.trim()}>
                 发送
               </Button>
             </div>
