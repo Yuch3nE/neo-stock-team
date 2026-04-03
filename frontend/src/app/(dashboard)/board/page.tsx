@@ -1,29 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  GitFork,
-  Layers3,
-  Loader2,
-  Play,
-  Sparkles,
-  Target,
-} from "lucide-react";
+import { GitFork, Layers3, Play, Sparkles, Target } from "lucide-react";
+
+import { RunProgressBanner } from "@/components/board/run-progress-banner";
+import { WorkflowCollaborationWorkbench } from "@/components/board/workflow-collaboration-workbench";
+import { WorkflowSelector } from "@/components/workspace/workflow-selector";
+import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
+import { WorkspaceMetricCard } from "@/components/workspace/workspace-metric-card";
+import { WorkspacePanel } from "@/components/workspace/workspace-panel";
+import { WorkspaceShell } from "@/components/workspace/workspace-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAgents } from "@/hooks/use-agents";
 import { useDepartments } from "@/hooks/use-departments";
 import { useRun, useRunSteps, useStartRun } from "@/hooks/use-runs";
 import { useSSE } from "@/hooks/use-sse";
 import { useWorkflows } from "@/hooks/use-workflows";
-import { RunProgressBanner } from "@/components/board/run-progress-banner";
-import { WorkflowCollaborationWorkbench } from "@/components/board/workflow-collaboration-workbench";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "sonner";
 import { useRunStore } from "@/stores/run-store";
+import { toast } from "sonner";
 import type { WorkflowResponse } from "@/types/api";
 
 export default function BoardPage() {
@@ -32,8 +29,6 @@ export default function BoardPage() {
   const { data: agents } = useAgents();
 
   const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowResponse | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [isSearching, setIsSearching] = useState(false);
   const [userInput, setUserInput] = useState("");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
 
@@ -73,11 +68,6 @@ export default function BoardPage() {
     runId: activeRunId ?? "",
     enabled: Boolean(activeRunId),
   });
-
-  const filteredWorkflows =
-    workflows?.filter((workflow) =>
-      workflow.name.toLowerCase().includes(searchQuery.toLowerCase()),
-    ) ?? [];
 
   const selectedDepartmentIds = useMemo(
     () =>
@@ -133,14 +123,7 @@ export default function BoardPage() {
     selectedWorkflow?.description?.trim() ||
     "围绕当前选中的 Workflow 发起一次运行，并在下方实时观察协作舞台与角色输出。";
 
-  const isRunExecuting =
-    runDetail?.status === "pending" || runDetail?.status === "running";
-
-  const handleWorkflowSelect = (workflow: WorkflowResponse) => {
-    setSelectedWorkflow(workflow);
-    setSearchQuery("");
-    setIsSearching(false);
-  };
+  const isRunExecuting = runDetail?.status === "pending" || runDetail?.status === "running";
 
   const handleStartRun = async () => {
     if (!selectedWorkflow) {
@@ -163,176 +146,93 @@ export default function BoardPage() {
   };
 
   return (
-    <div className="space-y-6 p-8">
-      <div className="space-y-3">
-        <Badge variant="outline" className="w-fit">
-          工作台型
-        </Badge>
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">看板</h1>
-            <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-              选择 Workflow，直接从这里发起运行，实时查看阶段进度、协作舞台和角色输出。
-            </p>
+    <WorkspaceShell
+      badge="工作台型"
+      title="看板"
+      description="选择 Workflow，直接从这里发起运行，实时查看阶段进度、协作舞台和角色输出。"
+      meta={
+        selectedWorkflow ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="secondary">{selectedWorkflow.name}</Badge>
+            <span>{selectedWorkflow.steps.length} 个步骤</span>
+            <span>·</span>
+            <span>{selectedDepartmentIds.length} 个部门</span>
           </div>
-          {selectedWorkflow && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <Badge variant="secondary">{selectedWorkflow.name}</Badge>
-              <span>{selectedWorkflow.steps.length} 个步骤</span>
-              <span>·</span>
-              <span>{selectedDepartmentIds.length} 个部门</span>
+        ) : null
+      }
+    >
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
+        <WorkspacePanel
+          title="工作流控制台"
+          description="在看板内完成选择、输入和启动，右侧会同步展示当前运行阶段。"
+          action={
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Sparkles className="size-4" />
+            </div>
+          }
+          contentClassName="flex flex-col gap-4 pt-4"
+        >
+          {workflowsLoading ? (
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-32" />
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <div className="flex flex-col gap-2">
+                <div className="text-sm font-medium text-muted-foreground">选择 Workflow</div>
+                <WorkflowSelector
+                  workflows={workflows ?? []}
+                  value={selectedWorkflow}
+                  onChange={setSelectedWorkflow}
+                  disabled={isRunExecuting || workflowsLoading}
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="text-sm font-medium text-muted-foreground">运行输入</div>
+                <Input
+                  placeholder="例如：分析贵州茅台，重点关注近期资金流与风险点"
+                  value={userInput}
+                  onChange={(event) => setUserInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !startRunMutation.isPending) {
+                      void handleStartRun();
+                    }
+                  }}
+                  disabled={!selectedWorkflow || startRunMutation.isPending || isRunExecuting}
+                />
+              </div>
+
+              <div className="flex items-end">
+                <Button
+                  onClick={() => void handleStartRun()}
+                  disabled={!selectedWorkflow || workflowsLoading || startRunMutation.isPending || isRunExecuting}
+                >
+                  <Play data-icon="inline-start" />
+                  {startRunMutation.isPending ? "启动中..." : isRunExecuting ? "运行中" : "启动工作流"}
+                </Button>
+              </div>
             </div>
           )}
-        </div>
-      </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
-        <Card className="border-border/60 bg-card/95 shadow-sm">
-          <CardHeader className="border-b border-border/50">
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <Sparkles className="h-4 w-4" />
-              <CardTitle className="text-base">工作流控制台</CardTitle>
-            </div>
-            <CardDescription>在看板内完成选择、输入和启动，右侧会同步展示当前运行阶段。</CardDescription>
-          </CardHeader>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <WorkspaceMetricCard icon={GitFork} label="步骤数" value={selectedWorkflow?.steps.length ?? 0} />
+            <WorkspaceMetricCard icon={Layers3} label="涉及部门" value={selectedDepartmentIds.length} />
+            <WorkspaceMetricCard icon={Target} label="当前目标" value={selectedWorkflow?.name ?? "等待选择 Workflow"} />
+          </div>
 
-          <CardContent className="space-y-4 pt-4">
-            {workflowsLoading ? (
-              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-32" />
-              </div>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-muted-foreground">选择 Workflow</label>
-                  <div className="relative">
-                    <Input
-                      placeholder="搜索或选择 Workflow..."
-                      value={
-                        isSearching ? searchQuery : selectedWorkflow?.name ?? ""
-                      }
-                      onChange={(event) => {
-                        setSearchQuery(event.target.value);
-                        setIsSearching(true);
-                      }}
-                      onFocus={() => setIsSearching(true)}
-                      onBlur={() => {
-                        window.setTimeout(() => setIsSearching(false), 150);
-                      }}
-                      disabled={isRunExecuting || workflowsLoading}
-                    />
-
-                    {isSearching && filteredWorkflows.length > 0 && (
-                      <div className="absolute left-0 right-0 top-full z-20 mt-1 rounded-md border bg-popover shadow-md">
-                        <ScrollArea className="h-48">
-                          <div className="p-1">
-                            {filteredWorkflows.map((workflow) => (
-                              <button
-                                key={workflow.id}
-                                type="button"
-                                onClick={() => handleWorkflowSelect(workflow)}
-                                className="w-full rounded-sm px-3 py-2 text-left text-sm transition-colors hover:bg-accent"
-                              >
-                                <div className="truncate font-medium">{workflow.name}</div>
-                                <div className="truncate text-xs text-muted-foreground">
-                                  {workflow.steps.length} 个步骤
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        </ScrollArea>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-muted-foreground">运行输入</label>
-                  <Input
-                    placeholder="例如：分析贵州茅台，重点关注近期资金流与风险点"
-                    value={userInput}
-                    onChange={(event) => setUserInput(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && !startRunMutation.isPending) {
-                        void handleStartRun();
-                      }
-                    }}
-                    disabled={
-                      !selectedWorkflow || startRunMutation.isPending || isRunExecuting
-                    }
-                  />
-                </div>
-
-                <div className="flex items-end">
-                  <Button
-                    onClick={() => void handleStartRun()}
-                    disabled={
-                      !selectedWorkflow ||
-                      workflowsLoading ||
-                      startRunMutation.isPending ||
-                      isRunExecuting
-                    }
-                    className="w-full gap-2 md:w-auto"
-                  >
-                    {startRunMutation.isPending ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        启动中...
-                      </>
-                    ) : isRunExecuting ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        运行中
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-4 w-4" />
-                        启动工作流
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-border/60 bg-background/80 px-4 py-3">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <GitFork className="h-3.5 w-3.5" />
-                  <span>步骤数</span>
-                </div>
-                <div className="mt-2 text-xl font-semibold">
-                  {selectedWorkflow?.steps.length ?? 0}
-                </div>
-              </div>
-              <div className="rounded-xl border border-border/60 bg-background/80 px-4 py-3">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Layers3 className="h-3.5 w-3.5" />
-                  <span>涉及部门</span>
-                </div>
-                <div className="mt-2 text-xl font-semibold">{selectedDepartmentIds.length}</div>
-              </div>
-              <div className="rounded-xl border border-border/60 bg-background/80 px-4 py-3">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Target className="h-3.5 w-3.5" />
-                  <span>当前目标</span>
-                </div>
-                <div className="mt-2 text-sm font-medium text-foreground">
-                  {selectedWorkflow?.name ?? "等待选择 Workflow"}
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-dashed border-border/70 bg-muted/20 px-4 py-4">
-              <div className="text-sm font-medium">工作流简介</div>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                {workflowDescription}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+          <WorkspacePanel
+            tone="muted"
+            title="工作流简介"
+            description={workflowDescription}
+            size="sm"
+            contentClassName="pt-0"
+          >
+            <div />
+          </WorkspacePanel>
+        </WorkspacePanel>
 
         <RunProgressBanner
           runId={activeRunId}
@@ -348,32 +248,27 @@ export default function BoardPage() {
         />
       </div>
 
-      <Card className="border-border/60 bg-card/95 shadow-sm">
-        <CardHeader className="border-b border-border/50">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <GitFork className="h-4 w-4" />
-            <CardTitle className="text-base">实时协作工作台</CardTitle>
-          </div>
-          <CardDescription>左侧查看 Workflow 协作舞台，右侧查看按角色分段的输出流。</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-4">
-          {selectedWorkflow ? (
-            <WorkflowCollaborationWorkbench
-              steps={selectedWorkflow.steps}
-              departments={departments ?? []}
-              agents={agents ?? []}
-              stepStatuses={mergedStepStatuses}
-              stepRuns={runSteps}
-            />
-          ) : (
-            <div className="pb-4">
-              <div className="flex h-[360px] items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/20 text-sm text-muted-foreground">
-                等待加载 Workflow...
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+      <WorkspacePanel
+        title="实时协作工作台"
+        description="左侧查看 Workflow 协作舞台，右侧查看按角色分段的输出流。"
+      >
+        {selectedWorkflow ? (
+          <WorkflowCollaborationWorkbench
+            steps={selectedWorkflow.steps}
+            departments={departments ?? []}
+            agents={agents ?? []}
+            stepStatuses={mergedStepStatuses}
+            stepRuns={runSteps}
+          />
+        ) : (
+          <WorkspaceEmptyState
+            icon={Play}
+            title="等待加载 Workflow"
+            description="选择可执行的 Workflow 后，这里会展示完整的协作舞台。"
+            className="h-[360px]"
+          />
+        )}
+      </WorkspacePanel>
+    </WorkspaceShell>
   );
 }

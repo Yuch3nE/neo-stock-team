@@ -1,22 +1,24 @@
 "use client";
 
-import { use, useState, useEffect } from "react";
+import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { Play, Square, ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useWorkflow } from "@/hooks/use-workflows";
-import { useStartRun, useCancelRun } from "@/hooks/use-runs";
-import { useDepartments } from "@/hooks/use-departments";
-import { useSSE } from "@/hooks/use-sse";
-import { useRunStore } from "@/stores/run-store";
+import { ArrowLeft, Play, Square } from "lucide-react";
+
 import { RunSplitView } from "@/components/runs/run-split-view";
 import { RunTimelineView } from "@/components/runs/run-timeline-view";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WorkspacePanel } from "@/components/workspace/workspace-panel";
+import { WorkspaceShell } from "@/components/workspace/workspace-shell";
+import { useDepartments } from "@/hooks/use-departments";
+import { useCancelRun, useStartRun } from "@/hooks/use-runs";
+import { useSSE } from "@/hooks/use-sse";
+import { useWorkflow } from "@/hooks/use-workflows";
 import { runStatusLabel, runStatusVariant } from "@/lib/status";
+import { useRunStore } from "@/stores/run-store";
 import { toast } from "sonner";
 
 export default function RunWorkflowPage({ params }: { params: Promise<{ id: string }> }) {
@@ -32,7 +34,6 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
 
   const { startRun: storeStartRun, runStatus, clearRun } = useRunStore();
 
-  // 组件挂载时清除旧的运行状态，卸载时也清除
   useEffect(() => {
     clearRun();
     return () => clearRun();
@@ -44,9 +45,8 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
     onComplete: () => setSseEnabled(false),
   });
 
-  // 获取 Workflow 中引用到的 Department 信息
-  const usedDeptIds = workflow?.steps.filter((s) => s.department).map((s) => s.department!) ?? [];
-  const usedDepts = departments?.filter((d) => usedDeptIds.includes(d.id)) ?? [];
+  const usedDeptIds = workflow?.steps.filter((step) => step.department).map((step) => step.department!) ?? [];
+  const usedDepts = departments?.filter((department) => usedDeptIds.includes(department.id)) ?? [];
 
   async function handleStart() {
     try {
@@ -75,7 +75,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
 
   if (isLoading) {
     return (
-      <div className="space-y-4 p-8">
+      <div className="flex flex-col gap-4 p-8">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-24 w-full" />
       </div>
@@ -86,55 +86,51 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
   const isDone = runStatus && ["completed", "failed", "cancelled", "interrupted"].includes(runStatus);
 
   return (
-    <div className="w-full p-8">
-      {/* 标题 */}
-      <div className="mb-6 flex items-center gap-3">
+    <WorkspaceShell
+      title={workflow?.name ?? "Workflow 运行"}
+      description={workflow?.description ?? "从这里发起运行，并在分栏视图和时间线视图中观察执行过程。"}
+      actions={
         <Link href="/workflows">
-          <Button variant="ghost" size="icon" className="h-8 w-8">
-            <ArrowLeft className="h-4 w-4" />
+          <Button variant="outline" size="sm">
+            <ArrowLeft data-icon="inline-start" />
+            返回 Workflow
           </Button>
         </Link>
-        <div>
-          <h1 className="text-2xl font-bold">{workflow?.name}</h1>
-          {workflow?.description && <p className="mt-0.5 text-sm text-muted-foreground">{workflow.description}</p>}
-        </div>
-        {runStatus && (
-          <Badge variant={runStatusVariant(runStatus)}>{runStatusLabel(runStatus)}</Badge>
-        )}
-      </div>
-
-      {/* 输入区 */}
-      <div className="mb-6 space-y-3">
-        <Label htmlFor="user-input">用户输入（User Input）</Label>
-        <Textarea
+      }
+      meta={runStatus ? <Badge variant={runStatusVariant(runStatus)}>{runStatusLabel(runStatus)}</Badge> : null}
+    >
+      <WorkspacePanel
+        title="运行输入"
+        description="输入任务描述、问题或背景信息，然后启动本次 Workflow 运行。"
+        contentClassName="flex flex-col gap-3 pt-4"
+      >
+        <Input
           id="user-input"
           value={userInput}
-          onChange={(e) => setUserInput(e.target.value)}
-          rows={3}
+          onChange={(event) => setUserInput(event.target.value)}
           placeholder="输入任务描述、问题或背景信息…"
           disabled={isRunning}
         />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={handleStart} disabled={isRunning || startRun.isPending}>
-            <Play className="mr-2 h-4 w-4" />
+            <Play data-icon="inline-start" />
             {isRunning ? "运行中…" : "启动运行"}
           </Button>
-          {isRunning && (
+          {isRunning ? (
             <Button variant="destructive" onClick={handleCancel} disabled={cancelRun.isPending}>
-              <Square className="mr-2 h-4 w-4" />
+              <Square data-icon="inline-start" />
               取消
             </Button>
-          )}
-          {isDone && runId && (
+          ) : null}
+          {isDone && runId ? (
             <Link href={`/runs/${runId}`}>
               <Button variant="outline">查看报告</Button>
             </Link>
-          )}
+          ) : null}
         </div>
-      </div>
+      </WorkspacePanel>
 
-      {/* 流式展示 — 双视图 */}
-      <Tabs defaultValue="split" className="space-y-3">
+      <Tabs defaultValue="split" className="flex flex-col gap-3">
         <TabsList>
           <TabsTrigger value="split">分栏视图</TabsTrigger>
           <TabsTrigger value="timeline">时间线视图</TabsTrigger>
@@ -150,6 +146,6 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
           </div>
         </TabsContent>
       </Tabs>
-    </div>
+    </WorkspaceShell>
   );
 }

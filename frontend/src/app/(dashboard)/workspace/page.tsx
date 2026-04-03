@@ -3,18 +3,25 @@
 import { useEffect, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { zhCN } from "date-fns/locale";
-import { Play, Loader2, AlertCircle, CheckCircle2, Clock } from "lucide-react";
-import { useWorkflows } from "@/hooks/use-workflows";
-import { useStartRun, useRun } from "@/hooks/use-runs";
-import { useDepartments } from "@/hooks/use-departments";
+import { Play } from "lucide-react";
+
 import { DagPreview } from "@/components/workflows/dag-preview";
 import { StreamingPanel } from "@/components/runs/streaming-panel";
-import { useSSE } from "@/hooks/use-sse";
-import { useRunStore } from "@/stores/run-store";
+import { WorkflowSelector } from "@/components/workspace/workflow-selector";
+import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
+import { WorkspacePanel } from "@/components/workspace/workspace-panel";
+import { WorkspaceShell } from "@/components/workspace/workspace-shell";
+import { WorkspaceMetricCard } from "@/components/workspace/workspace-metric-card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useDepartments } from "@/hooks/use-departments";
+import { useRun, useStartRun } from "@/hooks/use-runs";
+import { useSSE } from "@/hooks/use-sse";
+import { useWorkflows } from "@/hooks/use-workflows";
+import { useRunStore } from "@/stores/run-store";
+import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
 import { toast } from "sonner";
 import type { WorkflowResponse } from "@/types/api";
 
@@ -25,15 +32,10 @@ export default function WorkspacePage() {
   const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowResponse | null>(null);
   const [userInput, setUserInput] = useState("");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
 
   const { data: runDetail } = useRun(activeRunId ?? "");
-
-  // 启动运行的mutation
   const startRun = useStartRun(selectedWorkflow?.id ?? "");
 
-  // SSE hook 用于实时更新
   useSSE({
     runId: activeRunId ?? "",
     enabled: !!activeRunId,
@@ -42,27 +44,14 @@ export default function WorkspacePage() {
     },
   });
 
-  // 获取运行状态和步骤状态
   const stepStatuses = useRunStore((s) => s.stepStatuses);
   const discoveredDepartments = useRunStore((s) => s.discoveredDepartments);
 
-  // 初始化时选择第一个工作流
   useEffect(() => {
     if (!selectedWorkflow && workflows && workflows.length > 0) {
       setSelectedWorkflow(workflows[0]);
     }
   }, [workflows, selectedWorkflow]);
-
-  // 过滤工作流
-  const filteredWorkflows = workflows?.filter((wf) =>
-    wf.name.toLowerCase().includes(searchQuery.toLowerCase())
-  ) ?? [];
-
-  const handleWorkflowSelect = (workflow: WorkflowResponse) => {
-    setSelectedWorkflow(workflow);
-    setSearchQuery("");
-    setIsSearching(false);
-  };
 
   const handleStartRun = async () => {
     if (!selectedWorkflow) {
@@ -84,206 +73,149 @@ export default function WorkspacePage() {
     }
   };
 
-  // 部门映射
-  const deptMap = Object.fromEntries(
-    (departments ?? []).map((d) => [d.id, d.name])
-  );
-
-  // 合并发现的部门
-  const allDeptIds = new Set((departments ?? []).map((d) => d.id));
+  const allDeptIds = new Set((departments ?? []).map((department) => department.id));
   const mergedDepartments = [
     ...(departments ?? []),
-    ...discoveredDepartments.filter((d) => !allDeptIds.has(d.id)),
+    ...discoveredDepartments.filter((department) => !allDeptIds.has(department.id)),
   ];
+  const selectedStepCount = selectedWorkflow?.steps.length ?? 0;
+  const selectedDeptCount = new Set((selectedWorkflow?.steps ?? []).map((step) => step.department).filter(Boolean)).size;
+  const runStatusMeta = getWorkspaceStatusMeta(runDetail?.status);
+  const RunStatusIcon = runStatusMeta.icon;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
-      {/* 顶部控制栏 */}
-      <div className="border-b bg-card p-4 shadow-sm">
-        <div className="mx-auto max-w-full space-y-4">
-          <div className="flex items-end gap-3">
-            {/* 工作流选择器 */}
-            <div className="flex-1 space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">选择工作流</label>
-              <div className="relative">
-                <Input
-                  placeholder="搜索或选择工作流..."
-                  value={isSearching ? searchQuery : selectedWorkflow?.name ?? ""}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setIsSearching(true);
-                  }}
-                  onFocus={() => setIsSearching(true)}
-                  onBlur={() => {
-                    setTimeout(() => setIsSearching(false), 150);
-                  }}
-                  disabled={workflowsLoading}
-                  className="pr-2"
-                />
-                
-                {/* 工作流下拉列表 */}
-                {isSearching && filteredWorkflows.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 z-50 mt-1 border rounded-md bg-popover shadow-md">
-                    <ScrollArea className="h-48">
-                      <div className="p-1">
-                        {filteredWorkflows.map((wf) => (
-                          <button
-                            key={wf.id}
-                            onClick={() => handleWorkflowSelect(wf)}
-                            className="w-full text-left px-3 py-2 rounded-sm hover:bg-accent text-sm transition-colors"
-                          >
-                            <div className="font-medium truncate">{wf.name}</div>
-                            <div className="text-xs text-muted-foreground truncate">
-                              {wf.steps.length} steps
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </ScrollArea>
-                  </div>
-                )}
-              </div>
-            </div>
+    <WorkspaceShell
+      badge="实时工作空间"
+      title="工作空间"
+      description="选择工作流、补充输入并实时查看 DAG 与各部门输出，适合快速试跑与观察执行状态。"
+      meta={
+        selectedWorkflow ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="secondary">{selectedWorkflow.name}</Badge>
+            <span>{selectedStepCount} 个步骤</span>
+            <span>·</span>
+            <span>{selectedDeptCount} 个部门</span>
+          </div>
+        ) : null
+      }
+    >
+      <WorkspacePanel
+        title="运行控制台"
+        description="通过统一的工作流选择器和输入框启动运行，当前运行状态会在下方即时回显。"
+        contentClassName="flex flex-col gap-4 pt-4"
+      >
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <div className="flex flex-col gap-2">
+            <div className="text-sm font-medium text-muted-foreground">选择工作流</div>
+            <WorkflowSelector
+              workflows={workflows ?? []}
+              value={selectedWorkflow}
+              onChange={setSelectedWorkflow}
+              disabled={workflowsLoading || startRun.isPending}
+            />
+          </div>
 
-            {/* 用户输入 */}
-            <div className="flex-1 space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">用户输入（可选）</label>
-              <Input
-                placeholder="输入工作流参数或指令..."
-                value={userInput}
-                onChange={(e) => setUserInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !startRun.isPending) {
-                    handleStartRun();
-                  }
-                }}
-                disabled={startRun.isPending || !selectedWorkflow}
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <div className="text-sm font-medium text-muted-foreground">用户输入（可选）</div>
+            <Input
+              placeholder="输入工作流参数或指令..."
+              value={userInput}
+              onChange={(event) => setUserInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !startRun.isPending) {
+                  void handleStartRun();
+                }
+              }}
+              disabled={startRun.isPending || !selectedWorkflow}
+            />
+          </div>
 
-            {/* 启动按钮 */}
+          <div className="flex items-end">
             <Button
-              onClick={handleStartRun}
+              onClick={() => void handleStartRun()}
               disabled={startRun.isPending || !selectedWorkflow || workflowsLoading}
-              className="gap-2"
             >
-              {startRun.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  启动中...
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4" />
-                  启动工作流
-                </>
-              )}
+              <Play data-icon="inline-start" />
+              {startRun.isPending ? "启动中..." : "启动工作流"}
             </Button>
           </div>
+        </div>
 
-          {/* 当前运行信息 */}
-          {activeRunId && runDetail && (
-            <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
-              <div className="flex flex-1 items-center gap-3">
-                <div className="flex items-center gap-2">
-                  {runDetail.status === "running" && (
-                    <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
-                  )}
-                  {runDetail.status === "completed" && (
-                    <CheckCircle2 className="h-4 w-4 text-green-500" />
-                  )}
-                  {runDetail.status === "failed" && (
-                    <AlertCircle className="h-4 w-4 text-red-500" />
-                  )}
-                  {runDetail.status === "pending" && (
-                    <Clock className="h-4 w-4 text-yellow-500" />
-                  )}
-                </div>
-                <div>
-                  <div className="text-sm font-medium">运行 ID: {activeRunId.slice(0, 8)}…</div>
-                  <div className="text-xs text-muted-foreground">
-                    {runDetail.started_at && (
-                      <>
-                        启动于 {formatDistanceToNow(new Date(runDetail.started_at), { addSuffix: true, locale: zhCN })}
-                      </>
-                    )}
-                  </div>
+        {activeRunId && runDetail ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/20 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-9 items-center justify-center rounded-xl bg-background">
+                <RunStatusIcon className={runDetail.status === "running" ? "animate-spin" : undefined} />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">运行 ID: {activeRunId.slice(0, 8)}…</div>
+                <div className="text-xs text-muted-foreground">
+                  {runDetail.started_at
+                    ? `启动于 ${formatDistanceToNow(new Date(runDetail.started_at), { addSuffix: true, locale: zhCN })}`
+                    : "等待启动时间"}
                 </div>
               </div>
-              <Badge variant={runDetail.status === "completed" ? "default" : runDetail.status === "failed" ? "destructive" : "secondary"}>
-                {runDetail.status}
-              </Badge>
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* 主内容区域 */}
-      <div className="flex flex-1 overflow-hidden gap-4 p-4">
-        {/* 左侧面板：工作流图 */}
-        <div className="flex flex-col rounded-lg border bg-card shadow-sm overflow-hidden" style={{ width: "35%" }}>
-          <div className="border-b bg-muted/30 px-4 py-3">
-            <h3 className="text-sm font-semibold">工作流 DAG</h3>
-            {selectedWorkflow && (
-              <p className="text-xs text-muted-foreground mt-1">{selectedWorkflow.name}</p>
-            )}
+            <Badge variant={runStatusMeta.badgeVariant}>{runStatusMeta.label}</Badge>
           </div>
-          
+        ) : null}
+      </WorkspacePanel>
+
+      <div className="grid flex-1 gap-4 xl:grid-cols-[minmax(360px,0.9fr)_minmax(0,1.1fr)]">
+        <WorkspacePanel
+          title="工作流 DAG"
+          description={selectedWorkflow?.name ?? "选择工作流后查看结构与执行状态。"}
+          className="overflow-hidden"
+          contentClassName="flex flex-1 flex-col pt-0"
+        >
           {selectedWorkflow && selectedWorkflow.steps.length > 0 ? (
-            <div className="flex-1 overflow-hidden bg-slate-50 dark:bg-slate-900/50">
-              <DagPreview
-                steps={selectedWorkflow.steps}
-                stepStatuses={stepStatuses}
-                height="100%"
-              />
+            <div className="flex-1 overflow-hidden rounded-lg bg-muted/30">
+              <DagPreview steps={selectedWorkflow.steps} stepStatuses={stepStatuses} height="100%" />
             </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-muted-foreground">
-              <div className="text-center">
-                <AlertCircle className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">暂无步骤信息</p>
-              </div>
-            </div>
+            <WorkspaceEmptyState
+              icon={Play}
+              title="暂无步骤信息"
+              description="选择一个可运行的工作流后，这里会展示它的 DAG 结构。"
+              className="flex-1"
+            />
           )}
-        </div>
+        </WorkspacePanel>
 
-        {/* 右侧面板：执行日志 */}
-        <div className="flex-1 flex flex-col rounded-lg border bg-card shadow-sm overflow-hidden">
-          <div className="border-b bg-muted/30 px-4 py-3">
-            <h3 className="text-sm font-semibold">节点执行日志</h3>
-            <p className="text-xs text-muted-foreground mt-1">
-              {activeRunId ? "实时输出流" : "执行工作流后显示日志"}
-            </p>
-          </div>
-
+        <WorkspacePanel
+          title="节点执行日志"
+          description={activeRunId ? "实时输出流" : "执行工作流后显示日志"}
+          className="overflow-hidden"
+          contentClassName="flex flex-1 flex-col pt-0"
+        >
           {!activeRunId ? (
-            <div className="flex-1 flex items-center justify-center text-muted-foreground">
-              <div className="text-center">
-                <Play className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">点击"启动工作流"开始执行</p>
-              </div>
-            </div>
+            <WorkspaceEmptyState
+              icon={Play}
+              title="点击启动工作流"
+              description="执行开始后，这里会按部门显示实时输出。"
+              className="flex-1"
+            />
           ) : mergedDepartments.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center">
-              <div className="text-center text-muted-foreground">
-                <Loader2 className="h-8 w-8 mx-auto mb-2 animate-spin" />
-                <p className="text-sm">等待执行中...</p>
-              </div>
-            </div>
+            <WorkspaceEmptyState
+              icon={runStatusMeta.icon}
+              title="等待执行中"
+              description="运行刚刚启动，系统还没有发现可展示的部门输出。"
+              className="flex-1"
+            />
           ) : (
             <ScrollArea className="flex-1">
-              <div className="space-y-3 p-4">
-                {mergedDepartments.map((dept) => {
-                  const step = selectedWorkflow?.steps.find((s) => s.department === dept.id);
+              <div className="flex flex-col gap-3 p-4">
+                {mergedDepartments.map((department) => {
+                  const step = selectedWorkflow?.steps.find((item) => item.department === department.id);
                   return (
                     <div
-                      key={dept.id}
-                      className="rounded-lg border bg-background overflow-hidden min-h-48"
+                      key={department.id}
+                      className="min-h-48 overflow-hidden rounded-lg border border-border/60 bg-background"
                     >
                       <StreamingPanel
-                        departmentId={dept.id}
+                        departmentId={department.id}
                         stepId={step?.id}
-                        title={deptMap[dept.id] || dept.name}
+                        title={department.name}
                       />
                     </div>
                   );
@@ -291,8 +223,14 @@ export default function WorkspacePage() {
               </div>
             </ScrollArea>
           )}
-        </div>
+        </WorkspacePanel>
       </div>
-    </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <WorkspaceMetricCard icon={Play} label="已选工作流" value={selectedWorkflow?.name ?? "未选择"} />
+        <WorkspaceMetricCard icon={Play} label="步骤数" value={selectedStepCount} />
+        <WorkspaceMetricCard icon={Play} label="涉及部门" value={selectedDeptCount} />
+      </div>
+    </WorkspaceShell>
   );
 }
