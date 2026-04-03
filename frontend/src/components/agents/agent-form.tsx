@@ -59,7 +59,6 @@ export function AgentForm({
   const [roleDescription, setRoleDescription] = useState(initial?.role_description ?? "");
   const [systemPrompt, setSystemPrompt] = useState(initial?.system_prompt ?? "");
   const [guidancePrompt, setGuidancePrompt] = useState(initial?.guidance_prompt ?? "");
-  const [useModel, setUseModel] = useState(!!initial?.model_config_json);
   const [llmConfigId, setLlmConfigId] = useState<string>(initial?.model_config_json?.llm_config_id ?? "");
   const [selectedTools, setSelectedTools] = useState<string[]>(
     initial?.tool_sources_json?.filter((tool): tool is LocalToolSource => tool.type === "local").map((tool) => tool.name) ?? []
@@ -99,7 +98,7 @@ export function AgentForm({
       role_description: roleDescription || undefined,
       system_prompt: systemPrompt,
       guidance_prompt: currentGuidancePrompt || undefined,
-      model_config_json: useModel && llmConfigId ? { llm_config_id: llmConfigId } : undefined,
+      model_config_json: llmConfigId ? { llm_config_id: llmConfigId } : undefined,
       tool_sources_json: selectedTools.length ? selectedTools.map((toolName) => ({ type: "local" as const, name: toolName })) : undefined,
     });
   }
@@ -112,10 +111,36 @@ export function AgentForm({
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="name">名称 *</FieldLabel>
-              <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required />
-            </Field>
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem] md:items-start">
+              <Field>
+                <FieldLabel htmlFor="name">名称 *</FieldLabel>
+                <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required />
+              </Field>
+              <Field>
+                <FieldLabel>LLM 模型配置</FieldLabel>
+                <FieldDescription>不指定时使用全局默认模型。</FieldDescription>
+                <div className="flex items-center gap-2">
+                  <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)} disabled={isLlmConfigsLoading}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder={isLlmConfigsLoading ? "加载模型..." : "全局默认模型"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">全局默认模型</SelectItem>
+                      {llmConfigs?.map((config) => (
+                        <SelectItem key={config.id} value={config.id}>
+                          {config.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Link href="/models" target="_blank" title="前往模型管理">
+                    <Button variant="outline" size="icon" type="button">
+                      <ExternalLink className="h-4 w-4" />
+                    </Button>
+                  </Link>
+                </div>
+              </Field>
+            </div>
             <Field>
               <FieldLabel htmlFor="role">角色描述</FieldLabel>
               <Input
@@ -149,63 +174,17 @@ export function AgentForm({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-base">LLM 模型配置</CardTitle>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setUseModel((value) => !value)}>
-              {useModel ? "使用全局默认模型" : "指定具体模型"}
-            </Button>
-          </div>
-        </CardHeader>
-        {useModel ? (
-          <CardContent>
-            <FieldGroup>
-              <Field>
-                <FieldContent>
-                  <FieldLabel>从模型配置池选择</FieldLabel>
-                  <FieldDescription>如果不指定，Agent 会回退到全局默认模型配置。</FieldDescription>
-                </FieldContent>
-                <div className="flex items-center gap-2">
-                  <Select
-                    value={llmConfigId || "__none__"}
-                    onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)}
-                    disabled={isLlmConfigsLoading}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="请选择模型配置" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">-- 请选择模型配置 --</SelectItem>
-                      {llmConfigs?.map((config) => (
-                        <SelectItem key={config.id} value={config.id}>
-                          {config.name}（{config.provider} / {config.model}）
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Link href="/models" target="_blank" title="前往模型管理新增配置">
-                    <Button variant="outline" size="icon" type="button">
-                      <ExternalLink className="h-4 w-4" />
-                    </Button>
-                  </Link>
-                </div>
-              </Field>
-              {!llmConfigs?.length && !isLlmConfigsLoading ? (
-                <Empty className="border border-dashed border-border/70 bg-muted/20">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <Bot className="size-4" />
-                    </EmptyMedia>
-                    <EmptyTitle>还没有模型配置</EmptyTitle>
-                    <EmptyDescription>先去模型管理创建配置，再回来为 Agent 绑定。</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : null}
-            </FieldGroup>
-          </CardContent>
-        ) : null}
-      </Card>
+      {!llmConfigs?.length && !isLlmConfigsLoading ? (
+        <Empty className="border border-dashed border-border/70 bg-muted/20">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Bot className="size-4" />
+            </EmptyMedia>
+            <EmptyTitle>还没有模型配置</EmptyTitle>
+            <EmptyDescription>先去模型管理创建配置，再回来为 Agent 绑定。</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -250,7 +229,7 @@ export function AgentForm({
         <Button type="button" variant="outline" onClick={() => history.back()}>
           取消
         </Button>
-        <Button type="submit" disabled={loading || (useModel && !llmConfigId)}>
+        <Button type="submit" disabled={loading}>
           {loading ? "保存中…" : submitLabel}
         </Button>
       </div>
