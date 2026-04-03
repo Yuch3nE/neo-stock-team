@@ -32,13 +32,25 @@ async def test_yaml_import_dry_run(client: AsyncClient, auth_headers: dict[str, 
 async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[str, str]):
     yaml_data = {
         "version": "1",
+        "mcp_servers": [
+            {
+                "id": "yaml_finance_mcp",
+                "name": "YAML 财报 MCP",
+                "transport_type": "streamable_http",
+                "uri": "http://localhost:3001/mcp",
+                "headers": {"Authorization": "Bearer secret-token"},
+            }
+        ],
         "agents": [
             {
                 "id": "yaml_agent_1",
                 "name": "YAML分析师",
                 "system_prompt": "你是测试分析师",
                 "model": {"provider": "openai", "model": "gpt-4o"},
-                "tool_sources": [{"type": "local", "name": "search"}],
+                "tool_sources": [
+                    {"type": "local", "name": "search"},
+                    {"type": "mcp", "mcp_server_id": "yaml_finance_mcp", "tools": None},
+                ],
             }
         ],
         "departments": [
@@ -82,6 +94,9 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
     exported = yaml.safe_load(resp.content)
     assert exported["version"] == "1"
     assert exported["workflow"]["name"] == "YAML测试流程"
+    assert exported["mcp_servers"][0]["id"] == "yaml_finance_mcp"
+    assert "headers" not in exported["mcp_servers"][0]
+    assert exported["agents"][0]["tool_sources"][1]["mcp_server_id"] == "yaml_finance_mcp"
 
 
 @pytest.mark.asyncio

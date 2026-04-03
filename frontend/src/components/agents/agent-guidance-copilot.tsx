@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronsUpDown, ExternalLink, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -96,6 +96,31 @@ function getStatusLabel(isStreaming: boolean, hasModel: boolean) {
   return "就绪";
 }
 
+function renderDraftDiffSegments(
+  segments: Array<{
+    type: "unchanged" | "removed" | "added";
+    text: string;
+  }>
+) {
+  return segments.map((segment, index) => {
+    if (segment.type === "removed") {
+      return (
+        <span key={`${segment.type}-${index}`} className="text-muted-foreground line-through">
+          {segment.text}
+        </span>
+      );
+    }
+    if (segment.type === "added") {
+      return (
+        <span key={`${segment.type}-${index}`} className="text-foreground">
+          {segment.text}
+        </span>
+      );
+    }
+    return <Fragment key={`${segment.type}-${index}`}>{segment.text}</Fragment>;
+  });
+}
+
 export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidanceCopilotProps) {
   const [copilotLlmConfigId, setCopilotLlmConfigId] = useState("");
   const [messages, setMessages] = useState<GuidanceCopilotMessage[]>([]);
@@ -104,6 +129,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
   const [suggestedFollowups, setSuggestedFollowups] = useState<string[]>([]);
   const [draftExpanded, setDraftExpanded] = useState(false);
   const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
 
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const copilot = useAgentGuidanceCopilot();
@@ -112,6 +138,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
   const draftStatusLabel = copilot.isStreaming ? "生成中" : hasCandidateDraft ? "已更新" : "待生成";
   const hasModelOptions = !!llmConfigs?.length;
   const selectedModel = llmConfigs?.find((config) => config.id === copilotLlmConfigId) ?? null;
+  const currentGuidancePrompt = agentContext.guidance_prompt?.trim() ?? "";
   const groupedConfigs = (llmConfigs ?? []).reduce<Record<string, typeof llmConfigs>>((groups, config) => {
     const key = config.provider;
     if (!groups[key]) {
@@ -120,6 +147,27 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
     groups[key]!.push(config);
     return groups;
   }, {});
+  const draftDiffSegments = useMemo(() => {
+    const nextDraft = candidateDraft.trim();
+
+    if (!nextDraft) {
+      return [];
+    }
+
+    if (!currentGuidancePrompt || currentGuidancePrompt === nextDraft) {
+      return [{ type: "unchanged" as const, text: nextDraft }];
+    }
+
+    return [
+      { type: "removed" as const, text: currentGuidancePrompt },
+      { type: "unchanged" as const, text: "\n\n↓ Draft ↓\n\n" },
+      { type: "added" as const, text: nextDraft },
+    ];
+  }, [currentGuidancePrompt, candidateDraft]);
+  const hasDiff = useMemo(() => {
+    const nextDraft = candidateDraft.trim();
+    return !!nextDraft && currentGuidancePrompt !== nextDraft;
+  }, [currentGuidancePrompt, candidateDraft]);
 
   useEffect(() => {
     if (!llmConfigs?.length) {
@@ -133,6 +181,14 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
 
     setCopilotLlmConfigId(llmConfigs[0]!.id);
   }, [llmConfigs, copilotLlmConfigId]);
+
+  useEffect(() => {
+    const viewport = scrollAreaRef.current?.querySelector('[data-slot="scroll-area-viewport"]');
+    if (!(viewport instanceof HTMLElement)) {
+      return;
+    }
+    viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
+  }, [messages, draftExpanded, candidateDraft]);
 
   async function runCopilot(mode: "chat" | "summarize_to_draft", promptText?: string) {
     if (!copilotLlmConfigId) {
@@ -249,7 +305,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
           <div className="flex items-center gap-2">
             <Badge variant={copilot.isStreaming ? "secondary" : "outline"}>{statusLabel}</Badge>
             <Link href="/models" target="_blank" title="前往模型管理">
-              <Button variant="ghost" size="icon-sm" type="button">
+              <Button variant="ghost" size="icon-sm" type="button" title="Model">
                 <ExternalLink />
               </Button>
             </Link>
@@ -258,7 +314,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
       </CardHeader>
 
       <CardContent className="flex h-[calc(100vh-14rem)] min-h-[40rem] flex-col gap-4 pt-4">
-        <Conversation>
+        <Conversation ref={scrollAreaRef}>
           <ConversationContent>
             {messages.length ? (
               messages.map((message, index) => {
@@ -371,11 +427,18 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
             </button>
 
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={handleGenerateDraft} disabled={copilot.isStreaming || !copilotLlmConfigId}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleGenerateDraft}
+                disabled={copilot.isStreaming || !copilotLlmConfigId}
+                title="Compose Draft"
+              >
                 <Sparkles data-icon="inline-start" />
                 生成草稿
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={handleApplyDraft} disabled={!hasCandidateDraft}>
+              <Button type="button" variant="outline" size="sm" onClick={handleApplyDraft} disabled={!hasCandidateDraft} title="Apply Draft">
                 应用到表单
               </Button>
               <Button
@@ -392,10 +455,12 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
           </div>
 
           {draftExpanded ? (
-            <div className="border-t border-border/50 px-3 py-3">
+            <div className="border-t border-border/50 px-3 py-3 backdrop-blur-xl">
               {hasCandidateDraft ? (
                 <ScrollArea className="max-h-64 rounded-lg border border-border/60 bg-background">
-                  <div className="p-3 text-sm leading-6 whitespace-pre-wrap text-foreground">{candidateDraft}</div>
+                  <div className="p-3 font-mono text-sm leading-6 whitespace-pre-wrap text-foreground">
+                    {hasDiff ? renderDraftDiffSegments(draftDiffSegments) : candidateDraft}
+                  </div>
                 </ScrollArea>
               ) : (
                 <Empty className="min-h-[180px] border border-dashed border-border/70 bg-background/70">

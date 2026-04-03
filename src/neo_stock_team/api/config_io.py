@@ -3,12 +3,16 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from neo_stock_team.api.deps import get_current_user
+from neo_stock_team.config import get_settings
 from neo_stock_team.db.session import get_session
+from neo_stock_team.models.mcp_server import MCPServer
 from neo_stock_team.models.user import User
 from neo_stock_team.repositories import agent as agent_repo
 from neo_stock_team.repositories import department as dept_repo
+from neo_stock_team.repositories import mcp_server as mcp_repo
 from neo_stock_team.repositories import workflow as wf_repo
 from neo_stock_team.schemas.yaml_config import YAMLConfig
+from neo_stock_team.tools.mcp_manager import encrypt_mcp_payload
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
@@ -34,12 +38,38 @@ async def import_config(
     if dry_run:
         return {
             "status": "valid",
+            "mcp_servers": len(config.mcp_servers or []),
             "agents": len(config.agents or []),
             "departments": len(config.departments or []),
             "workflow": config.workflow is not None,
         }
 
-    created = {"agents": [], "departments": [], "workflow": None}
+    created = {"mcp_servers": [], "agents": [], "departments": [], "workflow": None}
+
+    if config.mcp_servers:
+        settings = get_settings()
+        for item in config.mcp_servers:
+            existing = await mcp_repo.get_mcp_server(session, item.id, owner_id=current_user.id)
+            data = {
+                "name": item.name,
+                "description": item.description,
+                "transport_type": item.transport_type,
+                "uri": item.uri,
+                "command": item.command,
+                "args_json": item.args,
+                "headers_encrypted": encrypt_mcp_payload(item.headers, settings.auth.secret_key),
+                "env_encrypted": encrypt_mcp_payload(item.env, settings.auth.secret_key),
+                "is_active": item.is_active,
+            }
+            if existing:
+                await mcp_repo.update_mcp_server(session, existing, **data)
+                created["mcp_servers"].append({"id": item.id, "action": "updated"})
+            else:
+                server = MCPServer(id=item.id, owner_id=current_user.id, **data)
+                session.add(server)
+                await session.commit()
+                await session.refresh(server)
+                created["mcp_servers"].append({"id": item.id, "action": "created"})
 
     # 导入 Agents
     if config.agents:
@@ -130,6 +160,19 @@ async def export_config(
                 dept_ids.add(step["department"])
 
         # 导出 Agents
+        dept_map = {}
+        if dept_ids:
+            for did in dept_ids:
+                dp = await dept_repo.get_department(session, did, owner_id=owner_id)
+                if dp:
+                    dept_map[did] = dp
+                    agent_ids.update(dp.member_agent_ids or [])
+                    if dp.manager_agent_id:
+                        agent_ids.add(dp.manager_agent_id)
+                    if dp.judge_agent_id:
+                        agent_ids.add(dp.judge_agent_id)
+
+        mcp_server_ids: set[str] = set()
         if agent_ids:
             agents_out = []
             for aid in agent_ids:
@@ -146,6 +189,9 @@ async def export_config(
                         entry["model"] = ag.model_config_json
                     if ag.tool_sources_json:
                         entry["tool_sources"] = ag.tool_sources_json
+                        for source in ag.tool_sources_json:
+                            if source.get("type") == "mcp" and source.get("mcp_server_id"):
+                                mcp_server_ids.add(source["mcp_server_id"])
                     agents_out.append(entry)
             result["agents"] = agents_out
 
@@ -153,7 +199,7 @@ async def export_config(
         if dept_ids:
             depts_out = []
             for did in dept_ids:
-                dp = await dept_repo.get_department(session, did, owner_id=owner_id)
+                dp = dept_map.get(did) or await dept_repo.get_department(session, did, owner_id=owner_id)
                 if dp:
                     entry = {
                         "id": dp.id,
@@ -171,6 +217,30 @@ async def export_config(
                         entry["debate_rounds"] = dp.debate_rounds
                     depts_out.append(entry)
             result["departments"] = depts_out
+
+        if mcp_server_ids:
+            servers_out = []
+            for server_id in mcp_server_ids:
+                server = await mcp_repo.get_mcp_server(session, server_id, owner_id=owner_id)
+                if server is None:
+                    continue
+                entry = {
+                    "id": server.id,
+                    "name": server.name,
+                    "transport_type": server.transport_type,
+                    "is_active": server.is_active,
+                }
+                if server.description:
+                    entry["description"] = server.description
+                if server.uri:
+                    entry["uri"] = server.uri
+                if server.command:
+                    entry["command"] = server.command
+                if server.args_json:
+                    entry["args"] = server.args_json
+                servers_out.append(entry)
+            if servers_out:
+                result["mcp_servers"] = servers_out
 
         # 导出 Workflow
         result["workflow"] = {
@@ -197,6 +267,34 @@ async def export_config(
             entry["agents"][0]["model"] = ag.model_config_json
         if ag.tool_sources_json:
             entry["agents"][0]["tool_sources"] = ag.tool_sources_json
+            mcp_server_ids = [
+                source["mcp_server_id"]
+                for source in ag.tool_sources_json
+                if source.get("type") == "mcp" and source.get("mcp_server_id")
+            ]
+            if mcp_server_ids:
+                servers_out = []
+                for server_id in mcp_server_ids:
+                    server = await mcp_repo.get_mcp_server(session, server_id, owner_id=owner_id)
+                    if server is None:
+                        continue
+                    server_entry = {
+                        "id": server.id,
+                        "name": server.name,
+                        "transport_type": server.transport_type,
+                        "is_active": server.is_active,
+                    }
+                    if server.description:
+                        server_entry["description"] = server.description
+                    if server.uri:
+                        server_entry["uri"] = server.uri
+                    if server.command:
+                        server_entry["command"] = server.command
+                    if server.args_json:
+                        server_entry["args"] = server.args_json
+                    servers_out.append(server_entry)
+                if servers_out:
+                    entry["mcp_servers"] = servers_out
         yaml_str = yaml.dump(entry, allow_unicode=True, default_flow_style=False, sort_keys=False)
         from fastapi.responses import Response
 

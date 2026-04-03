@@ -21,8 +21,9 @@ export interface LocalToolSource {
 
 export interface MCPServerSource {
   type: "mcp";
-  uri: string;
-  tools: string[] | null;
+  mcp_server_id?: string;
+  uri?: string;
+  tools?: string[] | null;
 }
 
 export interface SkillPackSource {
@@ -31,6 +32,72 @@ export interface SkillPackSource {
 }
 
 export type ToolSource = LocalToolSource | MCPServerSource | SkillPackSource;
+
+export interface MCPDiscoveredTool {
+  name: string;
+  description?: string | null;
+  input_schema?: Record<string, unknown> | null;
+}
+
+export interface MCPServerCreate {
+  name: string;
+  description?: string;
+  transport_type: "sse" | "streamable_http" | "stdio";
+  uri?: string;
+  command?: string;
+  args?: string[];
+  headers?: Record<string, string>;
+  env?: Record<string, string>;
+  is_active?: boolean;
+}
+
+export interface MCPServerUpdate {
+  name?: string;
+  description?: string;
+  transport_type?: "sse" | "streamable_http" | "stdio";
+  uri?: string;
+  command?: string;
+  args?: string[];
+  headers?: Record<string, string>;
+  env?: Record<string, string>;
+  is_active?: boolean;
+}
+
+export interface MCPServerResponse {
+  id: string;
+  name: string;
+  description: string | null;
+  transport_type: "sse" | "streamable_http" | "stdio";
+  uri: string | null;
+  command: string | null;
+  args: string[] | null;
+  discovered_tools: MCPDiscoveredTool[] | null;
+  last_tested_at: string | null;
+  last_test_success: boolean | null;
+  has_headers: boolean;
+  has_env: boolean;
+  is_active: boolean;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MCPServerTestResult {
+  success: boolean;
+  tools: MCPDiscoveredTool[];
+  error_message: string | null;
+}
+
+export interface MCPToolInvokeRequest {
+  args: Record<string, unknown>;
+}
+
+export interface MCPToolInvokeResult {
+  success: boolean;
+  duration_ms: number;
+  result: unknown;
+  error_message: string | null;
+}
 
 // ---------------------- Auth ----------------------
 

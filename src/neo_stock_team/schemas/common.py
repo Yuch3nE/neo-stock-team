@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 if TYPE_CHECKING:
     from neo_stock_team.config import ReasoningConfig
@@ -30,8 +30,16 @@ class LocalToolSource(BaseModel):
 
 class MCPServerSource(BaseModel):
     type: Literal["mcp"] = "mcp"
-    uri: str
+    mcp_server_id: str | None = None
+    uri: str | None = None
     tools: list[str] | None = None
+
+    @model_validator(mode="after")
+    def validate_source(self) -> "MCPServerSource":
+        if bool(self.mcp_server_id) == bool(self.uri):
+            msg = "mcp 工具源必须且只能提供 mcp_server_id 或 uri 其中之一"
+            raise ValueError(msg)
+        return self
 
 
 class SkillPackSource(BaseModel):

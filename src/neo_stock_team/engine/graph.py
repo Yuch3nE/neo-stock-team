@@ -44,6 +44,7 @@ def snapshot_workflow_config(
     workflow: Any,
     agents: list[Any],
     departments: list[Any],
+    mcp_servers: list[Any] | None = None,
 ) -> tuple[dict[str, Any], str]:
     """序列化完整运行时配置并计算 SHA-256 哈希。
 
@@ -75,6 +76,8 @@ def snapshot_workflow_config(
         "agents": {a.id: _to_jsonable(a) for a in agents if hasattr(a, "id")},
         "departments": {d.id: _to_jsonable(d) for d in departments if hasattr(d, "id")},
     }
+    if mcp_servers is not None:
+        config["mcp_servers"] = {item.id: _to_jsonable(item) for item in mcp_servers if hasattr(item, "id")}
     config_str = json.dumps(config, sort_keys=True)
     config_hash = hashlib.sha256(config_str.encode()).hexdigest()[:16]
     return config, config_hash

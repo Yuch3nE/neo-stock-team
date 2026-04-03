@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import logging
+import inspect
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.tools import BaseTool
+
+from neo_stock_team.tools.mcp_manager import get_mcp_source_server_name, strip_mcp_tool_prefix
 
 if TYPE_CHECKING:
     from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -41,7 +44,7 @@ async def resolve_tool_sources(
     """
     tools: list[BaseTool] = []
 
-    for source in tool_sources:
+    for index, source in enumerate(tool_sources):
         source_type = source.get("type")
 
         if source_type == "local":
@@ -54,14 +57,21 @@ async def resolve_tool_sources(
 
         elif source_type == "mcp":
             if mcp_client is None:
-                logger.warning("MCP 工具源需要 mcp_client，但未提供，跳过: %s", source.get("uri"))
+                logger.warning(
+                    "MCP 工具源需要 mcp_client，但未提供，跳过: %s",
+                    source.get("mcp_server_id") or source.get("uri"),
+                )
                 continue
-            mcp_tools = mcp_client.get_tools()
-            # 按 tools 字段过滤
+            server_name = get_mcp_source_server_name(source, index=index)
+            mcp_tools = mcp_client.get_tools(server_name=server_name)
+            if inspect.isawaitable(mcp_tools):
+                mcp_tools = await mcp_tools
             allowed = source.get("tools")
             if allowed is not None:
                 allowed_set = set(allowed)
-                mcp_tools = [t for t in mcp_tools if t.name in allowed_set]
+                mcp_tools = [
+                    t for t in mcp_tools if strip_mcp_tool_prefix(server_name, t.name) in allowed_set
+                ]
             tools.extend(mcp_tools)
 
         elif source_type == "skill":

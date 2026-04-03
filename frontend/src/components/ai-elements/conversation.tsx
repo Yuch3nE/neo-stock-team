@@ -27,7 +27,10 @@ function isNearBottom(node: HTMLDivElement) {
   return node.scrollHeight - node.scrollTop - node.clientHeight < 120;
 }
 
-function Conversation({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+const Conversation = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(function Conversation(
+  { className, children, ...props },
+  ref
+) {
   const [viewport, setViewport] = React.useState<HTMLDivElement | null>(null);
   const [showScrollButton, setShowScrollButton] = React.useState(false);
 
@@ -67,12 +70,13 @@ function Conversation({ className, children, ...props }: React.HTMLAttributes<HT
 
   return (
     <ConversationContext.Provider value={contextValue}>
-      <div className={cn("relative min-h-0 flex-1", className)} {...props}>
+      <div ref={ref} className={cn("relative min-h-0 flex-1", className)} {...props}>
         {children}
       </div>
     </ConversationContext.Provider>
   );
-}
+});
+Conversation.displayName = "Conversation";
 
 function ConversationContent({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   const { setViewport, viewport, scrollToBottom } = useConversationContext();

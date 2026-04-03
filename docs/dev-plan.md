@@ -455,16 +455,16 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 | ID | 任务 | 说明 |
 |----|------|------|
-| M18.1 | MCPServer 数据模型 | `models/mcp_server.py`：MCPServer SQLAlchemy 模型，字段含 transport_type、uri、command、args、env、headers（JSONType）、discovered_tools（JSONType）、last_tested_at、owner_id |
+| M18.1 | MCPServer 数据模型 | `models/mcp_server.py`：MCPServer SQLAlchemy 模型，字段含 transport_type、uri、command、args_json、env_encrypted、headers_encrypted、discovered_tools_json、last_tested_at、owner_id |
 | M18.2 | Alembic 迁移 | 新增 `mcp_servers` 表迁移脚本 |
 | M18.3 | Repository 层 | `repositories/mcp_server.py`：CRUD + owner_id 过滤 + 引用检查 |
 | M18.4 | Pydantic Schema | `schemas/mcp_server.py`：MCPServerCreate / MCPServerUpdate / MCPServerResponse / MCPTestResult / MCPToolInfo |
-| M18.5 | MCP 连接测试与工具发现 | `tools/mcp_manager.py`：连接 MCP Server → `list_tools()` → 缓存已发现工具到 `discovered_tools` 字段；支持 sse / streamable_http / stdio 三种 transport |
+| M18.5 | MCP 连接测试与工具发现 | `tools/mcp_manager.py`：连接 MCP Server → `list_tools()` → 缓存已发现工具到 `discovered_tools_json` 字段；支持 sse / streamable_http / stdio 三种 transport，敏感配置加密存储 |
 | M18.6 | MCP 单工具调试 | `tools/mcp_manager.py`：`invoke_mcp_tool(server_id, tool_name, args)` 函数，建立短连接调用指定工具并返回结果 |
 | M18.7 | CRUD API | `api/mcp_servers.py`：POST / GET / GET{id} / PUT / DELETE + `POST /{id}/test` 测试端点 + `GET /{id}/tools` 工具列表 + `POST /{id}/tools/{tool_name}/invoke` 单工具调试 |
 | M18.8 | Agent tool_sources 扩展 | `tool_sources` 的 MCP 类型支持 `mcp_server_id` 字段引用已注册 MCP Server；`resolve_tool_sources()` 扩展支持从 DB 查询 MCP Server 配置 |
 | M18.9 | 前端 MCP 管理页 | 列表+创建/编辑表单（transport 类型切换 UI）+测试按钮+工具发现展示+单工具调试面板；Agent 创建表单 MCP 工具选择改为 Server 列表 + 工具勾选 |
-| M18.10 | YAML 扩展 | YAML 配置支持 `mcp_servers` 区段，import/export 支持 |
+| M18.10 | YAML 扩展 | YAML 配置支持 `mcp_servers` 区段，import/export 支持，默认导出不包含密钥明文 |
 
 **交付标准**：
 

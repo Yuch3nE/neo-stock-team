@@ -145,3 +145,71 @@ async def test_resolve_tool_sources_mcp_without_client():
     """MCP 类型但未提供 client 时跳过。"""
     tools = await resolve_tool_sources([{"type": "mcp", "uri": "http://localhost:3001"}])
     assert len(tools) == 0
+
+
+class _FakeTool:
+    def __init__(self, name: str):
+        self.name = name
+
+
+class _FakeMCPClient:
+    def __init__(self, mapping: dict[str, list[_FakeTool]]):
+        self.mapping = mapping
+
+    def get_tools(self, server_name: str | None = None):
+        if server_name is None:
+            tools: list[_FakeTool] = []
+            for values in self.mapping.values():
+                tools.extend(values)
+            return tools
+        return list(self.mapping.get(server_name, []))
+
+
+async def test_resolve_tool_sources_mcp_server_ref_all_tools():
+    from neo_stock_team.tools.mcp_manager import get_mcp_source_server_name
+
+    source = {"type": "mcp", "mcp_server_id": "server-123", "tools": None}
+    server_name = get_mcp_source_server_name(source, index=0)
+    client = _FakeMCPClient(
+        {
+            server_name: [
+                _FakeTool(f"{server_name}_get_quote"),
+                _FakeTool(f"{server_name}_get_news"),
+            ]
+        }
+    )
+
+    tools = await resolve_tool_sources([source], mcp_client=client)
+    assert [tool.name for tool in tools] == [
+        f"{server_name}_get_quote",
+        f"{server_name}_get_news",
+    ]
+
+
+async def test_resolve_tool_sources_mcp_server_ref_filters_raw_tool_names():
+    from neo_stock_team.tools.mcp_manager import get_mcp_source_server_name
+
+    source = {"type": "mcp", "mcp_server_id": "server-123", "tools": ["get_news"]}
+    server_name = get_mcp_source_server_name(source, index=0)
+    client = _FakeMCPClient(
+        {
+            server_name: [
+                _FakeTool(f"{server_name}_get_quote"),
+                _FakeTool(f"{server_name}_get_news"),
+            ]
+        }
+    )
+
+    tools = await resolve_tool_sources([source], mcp_client=client)
+    assert [tool.name for tool in tools] == [f"{server_name}_get_news"]
+
+
+async def test_resolve_tool_sources_mcp_inline_uri_still_supported():
+    from neo_stock_team.tools.mcp_manager import get_mcp_source_server_name
+
+    source = {"type": "mcp", "uri": "http://localhost:3001/mcp", "tools": ["get_quote"]}
+    server_name = get_mcp_source_server_name(source, index=0)
+    client = _FakeMCPClient({server_name: [_FakeTool(f"{server_name}_get_quote")]})
+
+    tools = await resolve_tool_sources([source], mcp_client=client)
+    assert [tool.name for tool in tools] == [f"{server_name}_get_quote"]

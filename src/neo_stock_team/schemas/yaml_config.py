@@ -6,6 +6,19 @@ from neo_stock_team.schemas.common import ModelConfig, ToolSource
 from neo_stock_team.schemas.workflow import StepConfig
 
 
+class YAMLMCPServerConfig(BaseModel):
+    id: str
+    name: str
+    description: str | None = None
+    transport_type: str
+    uri: str | None = None
+    command: str | None = None
+    args: list[str] | None = None
+    headers: dict[str, str] | None = None
+    env: dict[str, str] | None = None
+    is_active: bool = True
+
+
 class YAMLAgentConfig(BaseModel):
     id: str
     name: str
@@ -35,6 +48,7 @@ class YAMLWorkflowConfig(BaseModel):
 
 class YAMLConfig(BaseModel):
     version: str = "1"
+    mcp_servers: list[YAMLMCPServerConfig] | None = None
     agents: list[YAMLAgentConfig] | None = None
     departments: list[YAMLDepartmentConfig] | None = None
     workflow: YAMLWorkflowConfig | None = None

@@ -13,6 +13,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from neo_stock_team.config import get_settings
 from neo_stock_team.db.session import async_session_factory
 from neo_stock_team.engine.events import (
     AGENT_COMPLETED,
@@ -36,10 +37,12 @@ from neo_stock_team.engine.graph import build_workflow_graph, run_workflow_graph
 from neo_stock_team.engine.state import RunInfo
 from neo_stock_team.repositories.agent import list_agents
 from neo_stock_team.repositories.department import list_departments
+from neo_stock_team.repositories.mcp_server import get_mcp_server
 from neo_stock_team.repositories.observability import insert_observability_event
 from neo_stock_team.repositories.run import get_workflow_run, update_run_status
 from neo_stock_team.repositories.workflow import get_workflow
 from neo_stock_team.schemas.workflow import StepConfig
+from neo_stock_team.tools.mcp_manager import build_workflow_mcp_client
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +95,80 @@ def cancel_run(workflow_run_id: str) -> bool:
         task.cancel()
         return True
     return False
+
+
+def _collect_workflow_agent_ids(workflow: Any, agents: list[Any], departments: list[Any]) -> set[str]:
+    agent_ids: set[str] = set()
+    department_map = {department.id: department for department in departments}
+
+    for step in workflow.steps or []:
+        agent_id = step.get("agent")
+        department_id = step.get("department")
+        if agent_id:
+            agent_ids.add(agent_id)
+        if not department_id:
+            continue
+        department = department_map.get(department_id)
+        if department is None:
+            continue
+        agent_ids.update(department.member_agent_ids or [])
+        if department.manager_agent_id:
+            agent_ids.add(department.manager_agent_id)
+        if department.judge_agent_id:
+            agent_ids.add(department.judge_agent_id)
+    return {agent_id for agent_id in agent_ids if agent_id}
+
+
+def _collect_workflow_mcp_sources(workflow: Any, agents: list[Any], departments: list[Any]) -> list[dict[str, Any]]:
+    agent_map = {agent.id: agent for agent in agents}
+    sources: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+
+    for agent_id in _collect_workflow_agent_ids(workflow, agents, departments):
+        agent = agent_map.get(agent_id)
+        if agent is None:
+            continue
+        for source in agent.tool_sources_json or []:
+            if source.get("type") != "mcp":
+                continue
+            source_key = source.get("mcp_server_id") or source.get("uri") or repr(source)
+            dedupe_key = ("mcp", source_key)
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+            sources.append(source)
+    return sources
+
+
+async def _collect_snapshot_mcp_servers(session, owner_id: str, tool_sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    snapshot: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for source in tool_sources:
+        server_id = source.get("mcp_server_id")
+        if not server_id or server_id in seen:
+            continue
+        seen.add(server_id)
+        server = await get_mcp_server(session, server_id, owner_id=owner_id)
+        if server is None:
+            continue
+        snapshot.append(
+            {
+                "id": server.id,
+                "name": server.name,
+                "description": server.description,
+                "transport_type": server.transport_type,
+                "uri": server.uri,
+                "command": server.command,
+                "args_json": server.args_json,
+                "discovered_tools_json": server.discovered_tools_json,
+                "last_tested_at": server.last_tested_at,
+                "last_test_success": server.last_test_success,
+                "has_headers": bool(server.headers_encrypted),
+                "has_env": bool(server.env_encrypted),
+                "is_active": server.is_active,
+            }
+        )
+    return snapshot
 
 
 # ---------------------------------------------------------------------------
@@ -225,7 +302,16 @@ async def execute_workflow(
         if workflow is None:
             raise RuntimeError(f"Workflow {workflow_id} disappeared after initial load")
 
-        config_snapshot, config_hash = snapshot_workflow_config(workflow, agents, departments)
+        workflow_mcp_sources = _collect_workflow_mcp_sources(workflow, agents, departments)
+        async with async_session_factory() as session:
+            snapshot_mcp_servers = await _collect_snapshot_mcp_servers(session, user_id, workflow_mcp_sources)
+
+        config_snapshot, config_hash = snapshot_workflow_config(
+            workflow,
+            agents,
+            departments,
+            snapshot_mcp_servers,
+        )
 
         # 保存配置快照到 workflow_runs 记录
         async with async_session_factory() as session:
@@ -254,12 +340,29 @@ async def execute_workflow(
 
         # 8. 执行 graph（使用独立 session）
         async with async_session_factory() as session:
-            final_state = await run_workflow_graph(
-                compiled_graph,
-                run_info=run_info,
-                session=session,
-                event_emitter=event_emitter,
+            settings = get_settings()
+            mcp_client_manager = await build_workflow_mcp_client(
+                workflow_mcp_sources,
+                session,
+                owner_id=user_id,
+                secret_key=settings.auth.secret_key,
             )
+            if mcp_client_manager is None:
+                final_state = await run_workflow_graph(
+                    compiled_graph,
+                    run_info=run_info,
+                    session=session,
+                    event_emitter=event_emitter,
+                )
+            else:
+                async with mcp_client_manager as mcp_client:
+                    final_state = await run_workflow_graph(
+                        compiled_graph,
+                        run_info=run_info,
+                        session=session,
+                        event_emitter=event_emitter,
+                        mcp_client=mcp_client,
+                    )
 
         # 9. 根据 graph 最终状态更新 DB 状态
         graph_status = final_state.get("run", {}).get("status", "completed")

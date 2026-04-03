@@ -9,6 +9,7 @@ class Base(DeclarativeBase):
 from neo_stock_team.models.agent import Agent  # noqa: E402, F401
 from neo_stock_team.models.department import Department  # noqa: E402, F401
 from neo_stock_team.models.llm_config import LLMConfig  # noqa: E402, F401
+from neo_stock_team.models.mcp_server import MCPServer  # noqa: E402, F401
 from neo_stock_team.models.observability import ObservabilityEvent  # noqa: E402, F401
 from neo_stock_team.models.result import ResultDoc  # noqa: E402, F401
 from neo_stock_team.models.run import StepRun, WorkflowRun  # noqa: E402, F401

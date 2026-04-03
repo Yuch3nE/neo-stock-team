@@ -2045,10 +2045,10 @@ class MCPServer(Base):
     # 连接配置（按 transport_type 不同，使用不同字段）
     uri: Mapped[str | None]               # SSE / Streamable HTTP 模式的服务地址
     command: Mapped[str | None]           # stdio 模式的启动命令
-    args: Mapped[list | None]             # JSONType，stdio 模式的命令参数
-    env: Mapped[dict | None]              # JSONType，环境变量（stdio 模式传给子进程）
-    headers: Mapped[dict | None]          # JSONType，HTTP 请求头（SSE / Streamable HTTP 的认证头等）
-    discovered_tools: Mapped[list | None] # JSONType，上次发现的工具列表快照 [{ name, description, input_schema }]
+    args_json: Mapped[list | None]             # JSONType，stdio 模式的命令参数
+    env_encrypted: Mapped[str | None]          # 加密后的环境变量 JSON
+    headers_encrypted: Mapped[str | None]      # 加密后的 HTTP 请求头 JSON
+    discovered_tools_json: Mapped[list | None] # JSONType，上次发现的工具列表快照 [{ name, description, input_schema }]
     last_tested_at: Mapped[datetime | None]
     last_test_success: Mapped[bool | None]
     is_active: Mapped[bool]
@@ -2071,7 +2071,7 @@ class MCPServer(Base):
 
 #### 22.3.4 测试与工具发现
 
-测试端点连接 MCP Server，调用 `list_tools()` 发现可用工具，并将结果缓存到 `discovered_tools` 字段：
+测试端点连接 MCP Server，调用 `list_tools()` 发现可用工具，并将结果缓存到 `discovered_tools_json` 字段。测试失败时仅更新测试状态，不清空上一次成功的工具快照：
 
 ```python
 async def test_mcp_server(server: MCPServer) -> MCPTestResult:
@@ -2080,7 +2080,7 @@ async def test_mcp_server(server: MCPServer) -> MCPTestResult:
         async with create_mcp_client(server) as client:
             tools = await client.list_tools()
             # 缓存发现的工具列表
-            server.discovered_tools = [
+            server.discovered_tools_json = [
                 {"name": t.name, "description": t.description, "input_schema": t.inputSchema}
                 for t in tools
             ]
@@ -2120,23 +2120,19 @@ Body: { "args": { ... } }
 Agent 的 `tool_sources` 中 MCP 类型扩展为支持引用已注册 MCP Server：
 
 ```python
-class MCPServerRef(TypedDict):
+class MCPServerSource(TypedDict):
     type: Literal["mcp"]
-    mcp_server_id: str               # 引用 mcp_servers 表中的配置（二期推荐）
-    tools: list[str] | None          # None = 该 server 所有工具；指定则只加载选中的工具
-
-class MCPServerInline(TypedDict):
-    type: Literal["mcp"]
-    uri: str                         # 直接指定 URI（一期方式，向后兼容）
+    mcp_server_id: str | None        # 引用 mcp_servers 表中的配置（二期推荐）
+    uri: str | None                  # 直接指定 URI（一期方式，向后兼容）
     tools: list[str] | None
 ```
 
 **前端交互**：Agent 创建/编辑表单中，MCP 工具选择流程：
 
 1. 从已注册 MCP Server 列表中选择一个或多个 Server
-2. 展开每个 Server 的已发现工具列表（从 `discovered_tools` 读取）
-3. 用户勾选需要的工具（或全选）
-4. 保存时写入 `tool_sources: [{ type: "mcp", mcp_server_id: "xxx", tools: ["tool_a", "tool_b"] }]`
+2. 展开每个 Server 的已发现工具列表（从 `discovered_tools_json` 读取）
+3. 默认使用该 Server 的全部工具；只有在用户切换到“自定义工具”时才勾选子集
+4. 保存时写入 `tool_sources: [{ type: "mcp", mcp_server_id: "xxx", tools: null }]` 或指定原始工具名列表
 
 #### 22.3.7 MCP 连接生命周期（与一期保持一致）
 
