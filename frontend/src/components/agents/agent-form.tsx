@@ -112,14 +112,13 @@ export function AgentForm({
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem] md:items-start">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:items-start">
               <Field>
                 <FieldLabel htmlFor="name">名称 *</FieldLabel>
                 <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required />
               </Field>
               <Field>
                 <FieldLabel>LLM 模型配置</FieldLabel>
-                <FieldDescription>不指定时使用全局默认模型。</FieldDescription>
                 <div className="flex items-center gap-2">
                   <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)} disabled={isLlmConfigsLoading}>
                     <SelectTrigger className="w-full">
