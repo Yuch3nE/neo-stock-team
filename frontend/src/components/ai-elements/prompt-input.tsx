@@ -4,7 +4,6 @@ import * as React from "react";
 import { ArrowUp, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 export interface PromptInputMessage {
@@ -118,33 +117,10 @@ function PromptInputSubmit({ className, children, disabled, status = "ready", ..
   );
 }
 
-const PromptInputSelect = Select;
-
-function PromptInputSelectTrigger({ className, ...props }: React.ComponentProps<typeof SelectTrigger>) {
-  return <SelectTrigger size="sm" className={cn("min-w-32 max-w-44 border-border/60 bg-muted/40", className)} {...props} />;
-}
-
-function PromptInputSelectValue(props: React.ComponentProps<typeof SelectValue>) {
-  return <SelectValue {...props} />;
-}
-
-function PromptInputSelectContent(props: React.ComponentProps<typeof SelectContent>) {
-  return <SelectContent align="start" {...props} />;
-}
-
-function PromptInputSelectItem(props: React.ComponentProps<typeof SelectItem>) {
-  return <SelectItem {...props} />;
-}
-
 export {
   PromptInput,
   PromptInputBody,
   PromptInputFooter,
-  PromptInputSelect,
-  PromptInputSelectContent,
-  PromptInputSelectItem,
-  PromptInputSelectTrigger,
-  PromptInputSelectValue,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,

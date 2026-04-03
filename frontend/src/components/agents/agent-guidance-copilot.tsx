@@ -2,21 +2,28 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronDown, ExternalLink, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, ExternalLink, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorContentBody,
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorInput,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorName,
+  ModelSelectorTrigger,
+} from "@/components/ai-elements/model-selector";
+import {
   PromptInput,
   type PromptInputMessage,
   PromptInputBody,
   PromptInputFooter,
-  PromptInputSelect,
-  PromptInputSelectContent,
-  PromptInputSelectItem,
-  PromptInputSelectTrigger,
-  PromptInputSelectValue,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
@@ -96,6 +103,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
   const [candidateDraft, setCandidateDraft] = useState("");
   const [suggestedFollowups, setSuggestedFollowups] = useState<string[]>([]);
   const [draftExpanded, setDraftExpanded] = useState(false);
+  const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
 
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const copilot = useAgentGuidanceCopilot();
@@ -103,6 +111,15 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
   const statusLabel = getStatusLabel(copilot.isStreaming, !!copilotLlmConfigId);
   const draftStatusLabel = copilot.isStreaming ? "生成中" : hasCandidateDraft ? "已更新" : "待生成";
   const hasModelOptions = !!llmConfigs?.length;
+  const selectedModel = llmConfigs?.find((config) => config.id === copilotLlmConfigId) ?? null;
+  const groupedConfigs = (llmConfigs ?? []).reduce<Record<string, typeof llmConfigs>>((groups, config) => {
+    const key = config.provider;
+    if (!groups[key]) {
+      groups[key] = [];
+    }
+    groups[key]!.push(config);
+    return groups;
+  }, {});
 
   useEffect(() => {
     if (!llmConfigs?.length) {
@@ -294,22 +311,43 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
           </PromptInputBody>
           <PromptInputFooter>
             <PromptInputTools>
-              <PromptInputSelect
-                value={copilotLlmConfigId}
-                onValueChange={(value) => setCopilotLlmConfigId(value ?? "")}
-                disabled={isLlmConfigsLoading || !hasModelOptions || copilot.isStreaming}
-              >
-                <PromptInputSelectTrigger>
-                  <PromptInputSelectValue placeholder={isLlmConfigsLoading ? "加载模型..." : hasModelOptions ? "选择模型" : "暂无模型"} />
-                </PromptInputSelectTrigger>
-                <PromptInputSelectContent>
-                  {llmConfigs?.map((config) => (
-                    <PromptInputSelectItem key={config.id} value={config.id}>
-                      {config.name}
-                    </PromptInputSelectItem>
-                  ))}
-                </PromptInputSelectContent>
-              </PromptInputSelect>
+              <ModelSelector open={modelSelectorOpen} onOpenChange={setModelSelectorOpen}>
+                <ModelSelectorTrigger
+                  disabled={isLlmConfigsLoading || !hasModelOptions || copilot.isStreaming}
+                  render={<Button type="button" variant="outline" size="sm" className="min-w-32 max-w-44 justify-between border-border/60 bg-muted/40 font-normal" />}
+                >
+                  <ModelSelectorName className={cn("truncate", !selectedModel && "text-muted-foreground")}>
+                    {isLlmConfigsLoading ? "加载模型..." : selectedModel?.name ?? (hasModelOptions ? "选择模型" : "暂无模型")}
+                  </ModelSelectorName>
+                  <ChevronsUpDown data-icon="inline-end" />
+                </ModelSelectorTrigger>
+                <ModelSelectorContent title="选择 Copilot 模型">
+                  <ModelSelectorContentBody>
+                    <ModelSelectorInput placeholder="搜索模型名称..." />
+                    <ModelSelectorList>
+                      <ModelSelectorEmpty>没有匹配的模型</ModelSelectorEmpty>
+                      {Object.entries(groupedConfigs).map(([provider, configs]) => (
+                        <ModelSelectorGroup key={provider} heading={provider}>
+                          {configs?.map((config) => (
+                            <ModelSelectorItem
+                              key={config.id}
+                              value={`${config.name} ${config.provider}`}
+                              data-checked={config.id === copilotLlmConfigId}
+                              onSelect={() => {
+                                setCopilotLlmConfigId(config.id);
+                                setModelSelectorOpen(false);
+                              }}
+                            >
+                              <ModelSelectorName>{config.name}</ModelSelectorName>
+                              {config.id === copilotLlmConfigId ? <Check /> : null}
+                            </ModelSelectorItem>
+                          ))}
+                        </ModelSelectorGroup>
+                      ))}
+                    </ModelSelectorList>
+                  </ModelSelectorContentBody>
+                </ModelSelectorContent>
+              </ModelSelector>
             </PromptInputTools>
             <PromptInputSubmit status={copilot.isStreaming ? "streaming" : "ready"} disabled={!input.trim() || !copilotLlmConfigId}>
               发送
