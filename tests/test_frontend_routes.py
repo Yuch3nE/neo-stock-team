@@ -365,17 +365,22 @@ def test_resource_lists_use_user_facing_empty_states() -> None:
     assert "还没有运行记录" in runs_list
 
 
+def test_next_config_turbopack_and_transpile() -> None:
+    """验证 Turbopack 根目录固定及 ESM 包的 transpilePackages 配置。"""
+    next_config = Path("frontend/next.config.ts").read_text(encoding="utf-8")
+
+    assert 'transpilePackages: ["@lobehub/icons", "@lobehub/ui"]' in next_config
+    assert "turbopack:" in next_config
+    assert "root: __dirname" in next_config
+
+
 def test_model_provider_badge_maps_provider_icons() -> None:
     package_json = Path("frontend/package.json").read_text(encoding="utf-8")
-    next_config = Path("frontend/next.config.ts").read_text(encoding="utf-8")
     provider_badge = Path("frontend/src/components/models/provider-badge.tsx").read_text(encoding="utf-8")
     model_list = Path("frontend/src/components/models/model-list.tsx").read_text(encoding="utf-8")
     model_form = Path("frontend/src/components/models/model-form.tsx").read_text(encoding="utf-8")
 
     assert '"@lobehub/icons"' in package_json
-    assert 'transpilePackages: ["@lobehub/icons", "@lobehub/ui"]' in next_config
-    assert "turbopack:" in next_config
-    assert "root: __dirname" in next_config
     assert 'from "@lobehub/icons"' in provider_badge
     assert "OpenAI," in provider_badge
     assert "Anthropic," in provider_badge
