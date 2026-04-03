@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldSet, FieldLegend, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { cn } from "@/lib/utils";
@@ -66,6 +66,7 @@ export function AgentForm({
 
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const currentGuidancePrompt = guidancePromptValue ?? guidancePrompt;
+  const selectedLlmConfig = llmConfigs?.find((config) => config.id === llmConfigId) ?? null;
 
   useEffect(() => {
     if (guidancePromptValue !== undefined) {
@@ -122,7 +123,9 @@ export function AgentForm({
                 <div className="flex items-center gap-2">
                   <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)} disabled={isLlmConfigsLoading}>
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder={isLlmConfigsLoading ? "加载模型..." : "全局默认模型"} />
+                      <span className={cn("truncate", !selectedLlmConfig && "text-muted-foreground")}>
+                        {isLlmConfigsLoading ? "加载模型..." : selectedLlmConfig?.name ?? "全局默认模型"}
+                      </span>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">全局默认模型</SelectItem>
