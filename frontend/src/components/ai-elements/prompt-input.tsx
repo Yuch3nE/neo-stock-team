@@ -4,6 +4,7 @@ import * as React from "react";
 import { ArrowUp, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 export interface PromptInputMessage {
@@ -59,44 +60,44 @@ const PromptInputTextarea = React.forwardRef<HTMLTextAreaElement, React.Componen
       }
     }
 
-  function syncHeight(target: HTMLTextAreaElement) {
-    target.style.height = "0px";
-    target.style.height = `${Math.min(target.scrollHeight, 240)}px`;
-  }
-
-  React.useEffect(() => {
-    if (!textareaRef.current) {
-      return;
+    function syncHeight(target: HTMLTextAreaElement) {
+      target.style.height = "0px";
+      target.style.height = `${Math.min(target.scrollHeight, 240)}px`;
     }
-    syncHeight(textareaRef.current);
-  }, [props.value]);
 
-  return (
-    <textarea
-      data-slot="prompt-input-textarea"
-      name={props.name ?? "prompt"}
-      ref={setRefs}
-      className={cn(
-        "flex min-h-[120px] w-full resize-none border-0 bg-transparent px-0 py-0 text-sm leading-6 outline-none placeholder:text-muted-foreground",
-        className
-      )}
-      onInput={(event) => {
-        syncHeight(event.currentTarget);
-        onInput?.(event);
-      }}
-      onKeyDown={(event) => {
-        onKeyDown?.(event);
-        if (event.defaultPrevented) {
-          return;
-        }
-        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
-        }
-      }}
-      {...props}
-    />
-  );
+    React.useEffect(() => {
+      if (!textareaRef.current) {
+        return;
+      }
+      syncHeight(textareaRef.current);
+    }, [props.value]);
+
+    return (
+      <textarea
+        data-slot="prompt-input-textarea"
+        name={props.name ?? "prompt"}
+        ref={setRefs}
+        className={cn(
+          "flex min-h-[120px] w-full resize-none border-0 bg-transparent px-0 py-0 text-sm leading-6 outline-none placeholder:text-muted-foreground",
+          className
+        )}
+        onInput={(event) => {
+          syncHeight(event.currentTarget);
+          onInput?.(event);
+        }}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (event.defaultPrevented) {
+            return;
+          }
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }}
+        {...props}
+      />
+    );
   }
 );
 
@@ -117,4 +118,34 @@ function PromptInputSubmit({ className, children, disabled, status = "ready", ..
   );
 }
 
-export { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools };
+const PromptInputSelect = Select;
+
+function PromptInputSelectTrigger({ className, ...props }: React.ComponentProps<typeof SelectTrigger>) {
+  return <SelectTrigger size="sm" className={cn("min-w-32 max-w-44 border-border/60 bg-muted/40", className)} {...props} />;
+}
+
+function PromptInputSelectValue(props: React.ComponentProps<typeof SelectValue>) {
+  return <SelectValue {...props} />;
+}
+
+function PromptInputSelectContent(props: React.ComponentProps<typeof SelectContent>) {
+  return <SelectContent align="start" {...props} />;
+}
+
+function PromptInputSelectItem(props: React.ComponentProps<typeof SelectItem>) {
+  return <SelectItem {...props} />;
+}
+
+export {
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSelect,
+  PromptInputSelectContent,
+  PromptInputSelectItem,
+  PromptInputSelectTrigger,
+  PromptInputSelectValue,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+};

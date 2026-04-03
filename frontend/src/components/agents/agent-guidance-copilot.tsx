@@ -7,13 +7,25 @@ import { toast } from "sonner";
 
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
-import { PromptInput, type PromptInputMessage, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input";
+import {
+  PromptInput,
+  type PromptInputMessage,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSelect,
+  PromptInputSelectContent,
+  PromptInputSelectItem,
+  PromptInputSelectTrigger,
+  PromptInputSelectValue,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+} from "@/components/ai-elements/prompt-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAgentGuidanceCopilot } from "@/hooks/use-agents";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { cn } from "@/lib/utils";
@@ -245,10 +257,8 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
                           <span className={cn("size-1.5 rounded-full", isStreaming ? "animate-pulse bg-primary" : "bg-muted-foreground/60")} />
                         ) : null}
                       </div>
-                      <MessageResponse>
-                        {displayContent}
-                        {message.role === "assistant" && isStreaming ? <TypingCursor /> : null}
-                      </MessageResponse>
+                      <MessageResponse isStreaming={isStreaming}>{displayContent}</MessageResponse>
+                      {message.role === "assistant" && isStreaming ? <TypingCursor /> : null}
                     </MessageContent>
                   </Message>
                 );
@@ -284,24 +294,22 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
           </PromptInputBody>
           <PromptInputFooter>
             <PromptInputTools>
-              <Select
+              <PromptInputSelect
                 value={copilotLlmConfigId}
                 onValueChange={(value) => setCopilotLlmConfigId(value ?? "")}
                 disabled={isLlmConfigsLoading || !hasModelOptions || copilot.isStreaming}
               >
-                <SelectTrigger size="sm" className="min-w-32 max-w-44">
-                  <SelectValue placeholder={isLlmConfigsLoading ? "加载模型..." : hasModelOptions ? "选择模型" : "暂无模型"} />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectGroup>
-                    {llmConfigs?.map((config) => (
-                      <SelectItem key={config.id} value={config.id}>
-                        {config.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                <PromptInputSelectTrigger>
+                  <PromptInputSelectValue placeholder={isLlmConfigsLoading ? "加载模型..." : hasModelOptions ? "选择模型" : "暂无模型"} />
+                </PromptInputSelectTrigger>
+                <PromptInputSelectContent>
+                  {llmConfigs?.map((config) => (
+                    <PromptInputSelectItem key={config.id} value={config.id}>
+                      {config.name}
+                    </PromptInputSelectItem>
+                  ))}
+                </PromptInputSelectContent>
+              </PromptInputSelect>
             </PromptInputTools>
             <PromptInputSubmit status={copilot.isStreaming ? "streaming" : "ready"} disabled={!input.trim() || !copilotLlmConfigId}>
               发送
