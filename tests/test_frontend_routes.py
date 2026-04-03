@@ -291,6 +291,8 @@ def test_mcp_server_test_dialog_uses_bounded_expandable_tool_list() -> None:
     source = dialog.read_text(encoding="utf-8")
 
     assert "max-h-[85vh] overflow-hidden sm:max-w-xl" in source
-    assert "max-h-72 overflow-auto rounded-md border" in source
+    assert "overflow-x-hidden overflow-y-auto py-4" in source
+    assert "max-h-72 overflow-x-hidden overflow-y-auto rounded-md border" in source
     assert 'aria-expanded={expandedToolName === tool.name}' in source
     assert 'expandedToolName === tool.name ? "收起介绍" : "展开介绍"' in source
+    assert 'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3' in source

@@ -64,22 +64,22 @@ export function MCPServerTestDialog({ serverId, onClose }: MCPServerTestDialogPr
         <DialogHeader>
           <DialogTitle>测试 MCP 服务</DialogTitle>
         </DialogHeader>
-        <div className="overflow-y-auto py-4">
+        <div className="overflow-x-hidden overflow-y-auto py-4">
           {result ? (
-            <Alert variant={result.success ? "default" : "destructive"}>
+            <Alert variant={result.success ? "default" : "destructive"} className="min-w-0">
               {result.success ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
               <AlertTitle>{result.success ? "连接正常" : "连接失败"}</AlertTitle>
-              <AlertDescription>
+              <AlertDescription className="min-w-0">
                 {result.success ? <p>已发现 {result.tools.length} 个工具。</p> : null}
                 {result.error_message ? <p className="mt-2">{result.error_message}</p> : null}
                 {result.tools.length ? (
-                  <div className="mt-3 rounded-md border bg-background p-3">
-                    <div className="max-h-72 overflow-auto rounded-md border">
+                  <div className="mt-3 min-w-0 rounded-md border bg-background p-3">
+                    <div className="max-h-72 overflow-x-hidden overflow-y-auto rounded-md border">
                       {result.tools.map((tool) => (
                         <div key={tool.name} className="border-b last:border-b-0">
                           <button
                             type="button"
-                            className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted/40"
+                            className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left hover:bg-muted/40"
                             aria-expanded={expandedToolName === tool.name}
                             onClick={() => {
                               setExpandedToolName((previous) => (previous === tool.name ? "" : tool.name));
@@ -89,7 +89,7 @@ export function MCPServerTestDialog({ serverId, onClose }: MCPServerTestDialogPr
                               <div className="truncate font-medium text-foreground">{tool.name}</div>
                               <div className="truncate text-xs text-muted-foreground">{getBriefToolDescription(tool.description)}</div>
                             </div>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                               <span>{expandedToolName === tool.name ? "收起介绍" : "展开介绍"}</span>
                               {expandedToolName === tool.name ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
                             </div>
