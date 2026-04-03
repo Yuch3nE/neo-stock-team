@@ -7,11 +7,14 @@ export default function DepartmentsPage() {
   return (
     <div className="p-8">
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Department 管理</h1>
+        <div>
+          <h1 className="text-2xl font-bold">协作小组</h1>
+          <p className="mt-1 text-sm text-muted-foreground">把多个助手组织成一个可复用的协作单元。</p>
+        </div>
         <Link href="/departments/new">
           <Button>
             <Plus className="mr-2 h-4 w-4" />
-            创建 Department
+            新建协作小组
           </Button>
         </Link>
       </div>

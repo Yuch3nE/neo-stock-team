@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Edit2, Play, Trash2 } from "lucide-react";
+import { Cpu, Edit2, Play, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -57,13 +57,13 @@ export function ModelList() {
       <Empty className="border border-dashed border-border/70 bg-muted/20 py-12">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <Bot className="size-4" />
+            <Cpu className="size-4" />
           </EmptyMedia>
-          <EmptyTitle>暂无 Model 配置</EmptyTitle>
+          <EmptyTitle>暂无模型</EmptyTitle>
           <EmptyDescription>
-            先创建一个模型配置，后续 Agent 才能直接复用。
+            先添加一个模型，后续助手和流程才能直接复用。
             <Link href="/models/new" className="ml-1 text-primary underline underline-offset-4">
-              立即新建
+              新建第一个模型
             </Link>
           </EmptyDescription>
         </EmptyHeader>
@@ -78,11 +78,11 @@ export function ModelList() {
           <TableHeader>
             <TableRow>
               <TableHead>名称</TableHead>
-              <TableHead>供应商</TableHead>
-              <TableHead>模型 ID</TableHead>
-              <TableHead>接口地址</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead>推理</TableHead>
+              <TableHead>模型提供方</TableHead>
+              <TableHead>模型标识</TableHead>
+              <TableHead>服务地址</TableHead>
+              <TableHead>启用状态</TableHead>
+              <TableHead>推理模式</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -140,8 +140,7 @@ export function ModelList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              即将删除模型配置「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。如果已有 Agent
-              在使用该模型，删除可能会被拒绝或导致错误。
+              即将删除模型「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。如果已有助手在使用该模型，删除可能会被拒绝或导致错误。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -7,11 +7,14 @@ export default function ModelsPage() {
   return (
     <div className="p-8">
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Model 管理</h1>
+        <div>
+          <h1 className="text-2xl font-bold">模型</h1>
+          <p className="mt-1 text-sm text-muted-foreground">管理可用的大模型配置，供助手和流程复用。</p>
+        </div>
         <Link href="/models/new">
           <Button>
             <Plus className="mr-2 h-4 w-4" />
-            新建 Model
+            新建模型
           </Button>
         </Link>
       </div>

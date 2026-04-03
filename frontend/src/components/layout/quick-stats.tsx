@@ -7,9 +7,9 @@ import { useWorkflows } from "@/hooks/use-workflows";
 import { useRuns } from "@/hooks/use-runs";
 
 const statConfig = [
-  { label: "Agent", icon: Bot, key: "agents" as const },
-  { label: "Department", icon: Building2, key: "departments" as const },
-  { label: "Workflow", icon: GitFork, key: "workflows" as const },
+  { label: "助手", icon: Bot, key: "agents" as const },
+  { label: "协作小组", icon: Building2, key: "departments" as const },
+  { label: "流程", icon: GitFork, key: "workflows" as const },
   { label: "运行记录", icon: Activity, key: "runs" as const },
 ];
 

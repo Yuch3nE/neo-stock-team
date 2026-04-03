@@ -57,11 +57,11 @@ export function MCPServerList() {
       <Empty className="border border-dashed border-border/70 bg-muted/20 py-12">
         <EmptyHeader>
           <EmptyMedia variant="icon">MCP</EmptyMedia>
-          <EmptyTitle>暂无 MCP 服务</EmptyTitle>
+          <EmptyTitle>暂无工具服务</EmptyTitle>
           <EmptyDescription>
-            先注册一个 MCP 服务，测试通过后再给 Agent 使用。
+            先接入一个工具服务，测试通过后再给助手使用。
             <Link href="/mcp-servers/new" className="ml-1 text-primary underline underline-offset-4">
-              立即新建
+              新建第一个工具服务
             </Link>
           </EmptyDescription>
         </EmptyHeader>
@@ -136,8 +136,7 @@ export function MCPServerList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              即将删除 MCP 服务「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。如果已有 Agent
-              在使用该服务，删除会被拒绝。
+              即将删除工具服务「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。如果已有助手在使用该服务，删除会被拒绝。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

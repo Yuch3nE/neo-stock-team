@@ -61,11 +61,11 @@ export function DepartmentList() {
           <EmptyMedia variant="icon">
             <Building2 className="size-4" />
           </EmptyMedia>
-          <EmptyTitle>暂无 Department</EmptyTitle>
+          <EmptyTitle>暂无协作小组</EmptyTitle>
           <EmptyDescription>
-            先创建 Department，后续 Workflow 才能复用多 Agent 协作单元。
+            先新建一个协作小组，后续流程才能复用这套协作分工。
             <Link href="/departments/new" className="ml-1 text-primary underline underline-offset-4">
-              创建第一个
+              新建第一个协作小组
             </Link>
           </EmptyDescription>
         </EmptyHeader>
@@ -80,9 +80,9 @@ export function DepartmentList() {
           <TableHeader>
             <TableRow>
               <TableHead>名称</TableHead>
-              <TableHead>工作模式</TableHead>
+              <TableHead>协作方式</TableHead>
               <TableHead>成员数</TableHead>
-              <TableHead>目标</TableHead>
+              <TableHead>分工目标</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -127,7 +127,7 @@ export function DepartmentList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              即将删除 Department「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
+              即将删除协作小组「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

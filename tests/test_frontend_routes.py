@@ -314,3 +314,52 @@ def test_sidebar_uses_grouped_user_facing_navigation() -> None:
     assert "工具服务" in source
     assert "查看资源概览与最近动态" in source
     assert "配置助手、流程和可用工具" in source
+
+
+def test_dashboard_pages_use_user_facing_copy() -> None:
+    overview_page = Path("frontend/src/app/(dashboard)/page.tsx").read_text(encoding="utf-8")
+    board_page = Path("frontend/src/app/(dashboard)/board/page.tsx").read_text(encoding="utf-8")
+    workspace_page = Path("frontend/src/app/(dashboard)/workspace/page.tsx").read_text(encoding="utf-8")
+    agents_page = Path("frontend/src/app/(dashboard)/agents/page.tsx").read_text(encoding="utf-8")
+    departments_page = Path("frontend/src/app/(dashboard)/departments/page.tsx").read_text(encoding="utf-8")
+    workflows_page = Path("frontend/src/app/(dashboard)/workflows/page.tsx").read_text(encoding="utf-8")
+    models_page = Path("frontend/src/app/(dashboard)/models/page.tsx").read_text(encoding="utf-8")
+    mcp_page = Path("frontend/src/app/(dashboard)/mcp-servers/page.tsx").read_text(encoding="utf-8")
+    runs_page = Path("frontend/src/app/(dashboard)/runs/page.tsx").read_text(encoding="utf-8")
+
+    assert "总览" in overview_page
+    assert 'title="实时看板"' in board_page
+    assert "选择流程" in board_page
+    assert "启动流程" in board_page
+    assert "工作空间" in workspace_page
+    assert "选择流程" in workspace_page
+    assert "新建助手" in agents_page
+    assert "协作小组" in departments_page
+    assert "新建协作小组" in departments_page
+    assert "流程" in workflows_page
+    assert "新建流程" in workflows_page
+    assert "模型" in models_page
+    assert "新建模型" in models_page
+    assert "工具服务" in mcp_page
+    assert "新建工具服务" in mcp_page
+    assert "运行历史" in runs_page
+
+
+def test_resource_lists_use_user_facing_empty_states() -> None:
+    quick_stats = Path("frontend/src/components/layout/quick-stats.tsx").read_text(encoding="utf-8")
+    agent_list = Path("frontend/src/components/agents/agent-list.tsx").read_text(encoding="utf-8")
+    department_list = Path("frontend/src/components/departments/department-list.tsx").read_text(encoding="utf-8")
+    workflow_list = Path("frontend/src/components/workflows/workflow-list.tsx").read_text(encoding="utf-8")
+    model_list = Path("frontend/src/components/models/model-list.tsx").read_text(encoding="utf-8")
+    mcp_list = Path("frontend/src/components/mcp-servers/mcp-server-list.tsx").read_text(encoding="utf-8")
+    runs_list = Path("frontend/src/components/runs/run-history-list.tsx").read_text(encoding="utf-8")
+
+    assert 'label: "助手"' in quick_stats
+    assert 'label: "协作小组"' in quick_stats
+    assert 'label: "流程"' in quick_stats
+    assert "暂无助手" in agent_list
+    assert "暂无协作小组" in department_list
+    assert "暂无流程" in workflow_list
+    assert "暂无模型" in model_list
+    assert "暂无工具服务" in mcp_list
+    assert "还没有运行记录" in runs_list

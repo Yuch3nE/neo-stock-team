@@ -29,7 +29,7 @@ export function RunHistoryList() {
   }
 
   if (!runs?.length) {
-    return <div className="py-12 text-center text-muted-foreground">暂无运行记录</div>;
+    return <div className="py-12 text-center text-muted-foreground">还没有运行记录，先到实时看板或工作空间发起一次任务。</div>;
   }
 
   return (
@@ -38,9 +38,9 @@ export function RunHistoryList() {
         <TableHeader>
           <TableRow>
             <TableHead>运行 ID</TableHead>
-            <TableHead>Workflow</TableHead>
-            <TableHead>状态</TableHead>
-            <TableHead>当前 Step</TableHead>
+              <TableHead>流程</TableHead>
+              <TableHead>状态</TableHead>
+              <TableHead>当前步骤</TableHead>
             <TableHead>创建时间</TableHead>
             <TableHead className="text-right">操作</TableHead>
           </TableRow>

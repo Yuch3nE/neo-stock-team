@@ -58,11 +58,11 @@ export function AgentList() {
           <EmptyMedia variant="icon">
             <Bot className="size-4" />
           </EmptyMedia>
-          <EmptyTitle>暂无 Agent</EmptyTitle>
+          <EmptyTitle>暂无助手</EmptyTitle>
           <EmptyDescription>
-            先创建一个 Agent，后续才能把它们编进 Department 或 Workflow。
+            先新建一个助手，后续才能把它加入协作小组或流程。
             <Link href="/agents/new" className="ml-1 text-primary underline underline-offset-4">
-              创建第一个
+              新建第一个助手
             </Link>
           </EmptyDescription>
         </EmptyHeader>
@@ -77,9 +77,9 @@ export function AgentList() {
           <TableHeader>
             <TableRow>
               <TableHead>名称</TableHead>
-              <TableHead>角色描述</TableHead>
+              <TableHead>助手定位</TableHead>
               <TableHead>模型</TableHead>
-              <TableHead>工具数</TableHead>
+              <TableHead>能力数</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -130,7 +130,7 @@ export function AgentList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              即将删除 Agent「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
+              即将删除助手「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

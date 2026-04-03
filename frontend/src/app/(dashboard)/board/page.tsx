@@ -115,13 +115,13 @@ export default function BoardPage() {
     return summary;
   }, [mergedStepStatuses, selectedWorkflow]);
 
-  const workflowDescription = selectedWorkflow?.description?.trim() || "围绕当前选中的 Workflow 发起一次运行，并在下方实时观察协作舞台与角色输出。";
+  const workflowDescription = selectedWorkflow?.description?.trim() || "围绕当前选中的流程发起一次任务，并在下方实时观察协作过程和角色输出。";
 
   const isRunExecuting = runDetail?.status === "pending" || runDetail?.status === "running";
 
   const handleStartRun = async () => {
     if (!selectedWorkflow) {
-      toast.error("请先选择一个 Workflow");
+      toast.error("请先选择一个流程");
       return;
     }
 
@@ -132,18 +132,18 @@ export default function BoardPage() {
       storeStartRun(result.workflow_run_id);
       setActiveRunId(result.workflow_run_id);
       setUserInput("");
-      toast.success("已在看板中启动工作流");
+      toast.success("已在实时看板中启动流程");
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "启动工作流失败";
+      const message = error instanceof Error ? error.message : "启动流程失败";
       toast.error(message);
     }
   };
 
   return (
     <WorkspaceShell
-      badge="工作台型"
-      title="看板"
-      description="选择 Workflow，直接从这里发起运行，实时查看阶段进度、协作舞台和角色输出。"
+      badge="实时工作台"
+      title="实时看板"
+      description="选择流程，直接从这里发起一次任务，实时查看阶段进度、协作过程和角色输出。"
       meta={
         selectedWorkflow ? (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -157,8 +157,8 @@ export default function BoardPage() {
     >
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
         <WorkspacePanel
-          title="工作流控制台"
-          description="在看板内完成选择、输入和启动，右侧会同步展示当前运行阶段。"
+          title="流程控制台"
+          description="在看板里完成选择、输入和启动，右侧会同步展示当前运行阶段。"
           action={
             <div className="flex items-center gap-2 text-muted-foreground">
               <Sparkles className="size-4" />
@@ -175,7 +175,7 @@ export default function BoardPage() {
           ) : (
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <div className="flex flex-col gap-2">
-                <div className="text-sm font-medium text-muted-foreground">选择 Workflow</div>
+                <div className="text-sm font-medium text-muted-foreground">选择流程</div>
                 <WorkflowSelector
                   workflows={workflows ?? []}
                   value={selectedWorkflow}
@@ -205,7 +205,7 @@ export default function BoardPage() {
                   disabled={!selectedWorkflow || workflowsLoading || startRunMutation.isPending || isRunExecuting}
                 >
                   <Play data-icon="inline-start" />
-                  {startRunMutation.isPending ? "启动中..." : isRunExecuting ? "运行中" : "启动工作流"}
+                  {startRunMutation.isPending ? "启动中..." : isRunExecuting ? "流程运行中" : "启动流程"}
                 </Button>
               </div>
             </div>
@@ -214,10 +214,10 @@ export default function BoardPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <WorkspaceMetricCard icon={GitFork} label="步骤数" value={selectedWorkflow?.steps.length ?? 0} />
             <WorkspaceMetricCard icon={Layers3} label="涉及部门" value={selectedDepartmentIds.length} />
-            <WorkspaceMetricCard icon={Target} label="当前目标" value={selectedWorkflow?.name ?? "等待选择 Workflow"} />
+            <WorkspaceMetricCard icon={Target} label="当前目标" value={selectedWorkflow?.name ?? "等待选择流程"} />
           </div>
 
-          <WorkspacePanel tone="muted" title="工作流简介" description={workflowDescription} size="sm" contentClassName="pt-0">
+          <WorkspacePanel tone="muted" title="流程简介" description={workflowDescription} size="sm" contentClassName="pt-0">
             <div />
           </WorkspacePanel>
         </WorkspacePanel>
@@ -236,7 +236,7 @@ export default function BoardPage() {
         />
       </div>
 
-      <WorkspacePanel title="实时协作工作台" description="左侧查看 Workflow 协作舞台，右侧查看按角色分段的输出流。">
+      <WorkspacePanel title="实时协作工作台" description="左侧查看流程协作舞台，右侧查看按角色分段的输出流。">
         {selectedWorkflow ? (
           <WorkflowCollaborationWorkbench
             steps={selectedWorkflow.steps}
@@ -248,8 +248,8 @@ export default function BoardPage() {
         ) : (
           <WorkspaceEmptyState
             icon={Play}
-            title="等待加载 Workflow"
-            description="选择可执行的 Workflow 后，这里会展示完整的协作舞台。"
+            title="等待加载流程"
+            description="选择可执行的流程后，这里会展示完整的协作舞台。"
             className="h-[360px]"
           />
         )}

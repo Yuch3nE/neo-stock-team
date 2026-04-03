@@ -8,11 +8,14 @@ export default function MCPServersPage() {
   return (
     <div className="p-8">
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">MCP 管理</h1>
+        <div>
+          <h1 className="text-2xl font-bold">工具服务</h1>
+          <p className="mt-1 text-sm text-muted-foreground">接入外部工具和数据能力，供助手按需使用。</p>
+        </div>
         <Link href="/mcp-servers/new">
           <Button>
             <Plus className="mr-2 h-4 w-4" />
-            新建 MCP 服务
+            新建工具服务
           </Button>
         </Link>
       </div>

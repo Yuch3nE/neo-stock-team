@@ -40,7 +40,7 @@ export default function WorkspacePage() {
     runId: activeRunId ?? "",
     enabled: !!activeRunId,
     onComplete: () => {
-      toast.success("工作流执行完成");
+      toast.success("流程执行完成");
     },
   });
 
@@ -55,7 +55,7 @@ export default function WorkspacePage() {
 
   const handleStartRun = async () => {
     if (!selectedWorkflow) {
-      toast.error("请先选择一个工作流");
+      toast.error("请先选择一个流程");
       return;
     }
 
@@ -66,9 +66,9 @@ export default function WorkspacePage() {
 
       setActiveRunId(result.workflow_run_id);
       setUserInput("");
-      toast.success("工作流已启动");
+      toast.success("流程已启动");
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : "启动工作流失败";
+      const errorMsg = err instanceof Error ? err.message : "启动流程失败";
       toast.error(errorMsg);
     }
   };
@@ -84,7 +84,7 @@ export default function WorkspacePage() {
     <WorkspaceShell
       badge="实时工作空间"
       title="工作空间"
-      description="选择工作流、补充输入并实时查看 DAG 与各部门输出，适合快速试跑与观察执行状态。"
+      description="选择流程、补充任务输入并实时查看结构与各节点输出，适合快速试跑和观察执行状态。"
       meta={
         selectedWorkflow ? (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -97,13 +97,13 @@ export default function WorkspacePage() {
       }
     >
       <WorkspacePanel
-        title="运行控制台"
-        description="通过统一的工作流选择器和输入框启动运行，当前运行状态会在下方即时回显。"
+        title="流程控制台"
+        description="选择流程、补充任务输入并启动运行，当前执行状态会在下方即时回显。"
         contentClassName="flex flex-col gap-4 pt-4"
       >
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div className="flex flex-col gap-2">
-            <div className="text-sm font-medium text-muted-foreground">选择工作流</div>
+            <div className="text-sm font-medium text-muted-foreground">选择流程</div>
             <WorkflowSelector
               workflows={workflows ?? []}
               value={selectedWorkflow}
@@ -113,9 +113,9 @@ export default function WorkspacePage() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <div className="text-sm font-medium text-muted-foreground">用户输入（可选）</div>
+            <div className="text-sm font-medium text-muted-foreground">任务输入（可选）</div>
             <Input
-              placeholder="输入工作流参数或指令..."
+              placeholder="输入这次任务的目标或补充说明..."
               value={userInput}
               onChange={(event) => setUserInput(event.target.value)}
               onKeyDown={(event) => {
@@ -130,7 +130,7 @@ export default function WorkspacePage() {
           <div className="flex items-end">
             <Button onClick={() => void handleStartRun()} disabled={startRun.isPending || !selectedWorkflow || workflowsLoading}>
               <Play data-icon="inline-start" />
-              {startRun.isPending ? "启动中..." : "启动工作流"}
+              {startRun.isPending ? "启动中..." : "启动流程"}
             </Button>
           </div>
         </div>
@@ -157,8 +157,8 @@ export default function WorkspacePage() {
 
       <div className="grid flex-1 gap-4 xl:grid-cols-[minmax(360px,0.9fr)_minmax(0,1.1fr)]">
         <WorkspacePanel
-          title="工作流 DAG"
-          description={selectedWorkflow?.name ?? "选择工作流后查看结构与执行状态。"}
+          title="流程结构"
+          description={selectedWorkflow?.name ?? "选择流程后查看结构与执行状态。"}
           className="overflow-hidden"
           contentClassName="flex flex-1 flex-col pt-0"
         >
@@ -169,21 +169,21 @@ export default function WorkspacePage() {
           ) : (
             <WorkspaceEmptyState
               icon={Play}
-              title="暂无步骤信息"
-              description="选择一个可运行的工作流后，这里会展示它的 DAG 结构。"
+              title="暂无流程步骤"
+              description="选择一个可运行的流程后，这里会展示它的结构。"
               className="flex-1"
             />
           )}
         </WorkspacePanel>
 
         <WorkspacePanel
-          title="节点执行日志"
-          description={activeRunId ? "实时输出流" : "执行工作流后显示日志"}
+          title="执行日志"
+          description={activeRunId ? "实时输出流" : "执行流程后显示日志"}
           className="overflow-hidden"
           contentClassName="flex flex-1 flex-col pt-0"
         >
           {!activeRunId ? (
-            <WorkspaceEmptyState icon={Play} title="点击启动工作流" description="执行开始后，这里会按部门显示实时输出。" className="flex-1" />
+            <WorkspaceEmptyState icon={Play} title="点击启动流程" description="执行开始后，这里会按部门显示实时输出。" className="flex-1" />
           ) : mergedDepartments.length === 0 ? (
             <WorkspaceEmptyState
               icon={runStatusMeta.icon}
@@ -209,7 +209,7 @@ export default function WorkspacePage() {
       </div>
 
       <div className="grid gap-3 md:grid-cols-3">
-        <WorkspaceMetricCard icon={Play} label="已选工作流" value={selectedWorkflow?.name ?? "未选择"} />
+        <WorkspaceMetricCard icon={Play} label="已选流程" value={selectedWorkflow?.name ?? "未选择"} />
         <WorkspaceMetricCard icon={Play} label="步骤数" value={selectedStepCount} />
         <WorkspaceMetricCard icon={Play} label="涉及部门" value={selectedDeptCount} />
       </div>

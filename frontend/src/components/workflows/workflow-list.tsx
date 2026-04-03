@@ -56,11 +56,11 @@ export function WorkflowList() {
           <EmptyMedia variant="icon">
             <GitFork className="size-4" />
           </EmptyMedia>
-          <EmptyTitle>暂无 Workflow</EmptyTitle>
+          <EmptyTitle>暂无流程</EmptyTitle>
           <EmptyDescription>
-            先创建一个 Workflow，后续才能直接在看板或工作空间发起运行。
+            先新建一个流程，后续才能在实时看板或工作空间里直接运行。
             <Link href="/workflows/new" className="ml-1 text-primary underline underline-offset-4">
-              创建第一个
+              新建第一个流程
             </Link>
           </EmptyDescription>
         </EmptyHeader>
@@ -76,7 +76,7 @@ export function WorkflowList() {
             <TableRow>
               <TableHead>名称</TableHead>
               <TableHead>描述</TableHead>
-              <TableHead>Steps</TableHead>
+              <TableHead>步骤数</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -86,7 +86,7 @@ export function WorkflowList() {
                 <TableCell className="font-medium">{workflow.name}</TableCell>
                 <TableCell className="max-w-xs truncate text-muted-foreground">{workflow.description ?? "—"}</TableCell>
                 <TableCell>
-                  <Badge variant="outline">{workflow.steps.length} steps</Badge>
+                  <Badge variant="outline">{workflow.steps.length} 个步骤</Badge>
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
@@ -123,7 +123,7 @@ export function WorkflowList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              即将删除 Workflow「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
+              即将删除流程「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
