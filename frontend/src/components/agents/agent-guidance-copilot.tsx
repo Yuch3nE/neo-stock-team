@@ -81,7 +81,7 @@ function applyDraftFromEvent(
 function getDraftPreview(text: string) {
   const normalized = text.replace(/\s+/g, " ").trim();
   if (!normalized) {
-    return "点击 Draft 后，这里会展示最新生成的 Guidance Prompt 草稿。";
+    return "生成草稿后，这里会展示最新整理出的提示词内容。";
   }
   return normalized.length > 96 ? `${normalized.slice(0, 96)}…` : normalized;
 }
@@ -91,7 +91,7 @@ function getStatusLabel(isStreaming: boolean, hasModel: boolean) {
     return "生成中";
   }
   if (!hasModel) {
-    return "待选择模型";
+    return "请先选择模型";
   }
   return "就绪";
 }
@@ -229,7 +229,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
       return;
     }
     onApplyDraft(candidateDraft);
-    toast.success("已应用到 Guidance Prompt");
+    toast.success("已应用到任务补充说明");
   }
 
   return (
@@ -241,8 +241,8 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
               <Sparkles className="size-4" />
             </div>
             <div className="min-w-0">
-              <CardTitle className="text-base">Guidance Copilot</CardTitle>
-              <p className="mt-1 text-sm text-muted-foreground">围绕目标、边界和语气生成 Guidance Prompt 草稿。</p>
+              <CardTitle className="text-base">提示词助手</CardTitle>
+              <p className="mt-1 text-sm text-muted-foreground">帮你整理助手定位、回答规则和任务重点，生成更清晰的提示词草稿。</p>
             </div>
           </div>
 
@@ -283,8 +283,8 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
             ) : (
               <ConversationEmptyState
                 icon={<Sparkles className="size-4" />}
-                title="从目标和边界开始"
-                description="可以先描述角色定位、禁用事项、输出风格，再让 Copilot 帮你整理成草稿。"
+                title="先说说你想要的助手"
+                description="你可以先描述助手要做什么、怎么回答、有哪些限制，再让提示词助手帮你整理成草稿。"
               />
             )}
           </ConversationContent>
@@ -306,7 +306,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
             <PromptInputTextarea
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="描述目标、边界、输出风格或你希望它修正的问题..."
+              placeholder="告诉我这个助手要做什么、怎么回答，或者你希望我帮你调整哪里..."
             />
           </PromptInputBody>
           <PromptInputFooter>
@@ -321,7 +321,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
                   </ModelSelectorName>
                   <ChevronsUpDown data-icon="inline-end" />
                 </ModelSelectorTrigger>
-                <ModelSelectorContent title="选择 Copilot 模型">
+                <ModelSelectorContent title="选择提示词助手使用的模型">
                   <ModelSelectorContentBody>
                     <ModelSelectorInput placeholder="搜索模型名称..." />
                     <ModelSelectorList>
@@ -364,7 +364,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
               aria-expanded={draftExpanded}
             >
               <div className="flex items-center gap-2">
-                <div className="text-sm font-medium text-foreground">草稿面板</div>
+                <div className="text-sm font-medium text-foreground">草稿预览</div>
                 <Badge variant="outline">{draftStatusLabel}</Badge>
               </div>
               <div className="mt-1 truncate pr-2 text-sm text-muted-foreground">{getDraftPreview(candidateDraft)}</div>
@@ -373,10 +373,10 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
             <div className="flex items-center gap-2">
               <Button type="button" variant="outline" size="sm" onClick={handleGenerateDraft} disabled={copilot.isStreaming || !copilotLlmConfigId}>
                 <Sparkles data-icon="inline-start" />
-                Draft
+                生成草稿
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={handleApplyDraft} disabled={!hasCandidateDraft}>
-                应用
+                应用到表单
               </Button>
               <Button
                 type="button"
@@ -404,7 +404,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
                       <Sparkles className="size-4" />
                     </EmptyMedia>
                     <EmptyTitle>还没有草稿</EmptyTitle>
-                    <EmptyDescription>点击右侧的 Draft 按钮后，生成的 Guidance Prompt 会自动展开显示在这里。</EmptyDescription>
+                    <EmptyDescription>点击右侧的“生成草稿”后，整理出的提示词内容会显示在这里。</EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               )}

@@ -31,17 +31,17 @@ const LOCAL_TOOLS = [
   {
     name: "web_search",
     label: "网页搜索",
-    description: "允许 Agent 查询网页与外部信息。",
+    description: "让助手可以上网查找公开信息和最新资料。",
   },
   {
     name: "code_executor",
     label: "代码执行",
-    description: "允许 Agent 执行代码片段并分析运行结果。",
+    description: "让助手可以运行代码，用来计算、分析和验证结果。",
   },
   {
     name: "file_reader",
     label: "文件读取",
-    description: "允许 Agent 读取项目内文件与本地上下文。",
+    description: "让助手可以读取项目里的文件，结合现有内容回答问题。",
   },
 ] as const;
 
@@ -114,11 +114,11 @@ export function AgentForm({
           <FieldGroup>
             <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:items-start">
               <Field>
-                <FieldLabel htmlFor="name">名称 *</FieldLabel>
-                <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required />
+                <FieldLabel htmlFor="name">助手名称 *</FieldLabel>
+                <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required placeholder="例如：市场分析助手" />
               </Field>
               <Field>
-                <FieldLabel>LLM 模型配置</FieldLabel>
+                <FieldLabel>对话模型</FieldLabel>
                 <div className="flex items-center gap-2">
                   <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)} disabled={isLlmConfigsLoading}>
                     <SelectTrigger className="w-full">
@@ -144,32 +144,32 @@ export function AgentForm({
               </Field>
             </div>
             <Field>
-              <FieldLabel htmlFor="role">角色描述</FieldLabel>
+              <FieldLabel htmlFor="role">助手定位</FieldLabel>
               <Input
                 id="role"
                 value={roleDescription}
                 onChange={(event) => setRoleDescription(event.target.value)}
-                placeholder="如：资深量化分析师"
+                placeholder="例如：擅长股票分析和研究总结的助手"
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="system-prompt">System Prompt *</FieldLabel>
+              <FieldLabel htmlFor="system-prompt">回答规则 *</FieldLabel>
               <Textarea
                 id="system-prompt"
                 value={systemPrompt}
                 onChange={(event) => setSystemPrompt(event.target.value)}
                 rows={5}
-                placeholder="输入系统提示词…"
+                placeholder="告诉助手它要做什么、怎么回答、有哪些限制..."
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="guidance-prompt">Guidance Prompt</FieldLabel>
+              <FieldLabel htmlFor="guidance-prompt">任务补充说明</FieldLabel>
               <Textarea
                 id="guidance-prompt"
                 value={currentGuidancePrompt}
                 onChange={(event) => handleGuidancePromptChange(event.target.value)}
                 rows={3}
-                placeholder="可选，任务引导提示词…"
+                placeholder="可选，用来补充这类任务的重点、风格或注意事项"
               />
             </Field>
           </FieldGroup>
@@ -182,21 +182,21 @@ export function AgentForm({
             <EmptyMedia variant="icon">
               <Bot className="size-4" />
             </EmptyMedia>
-            <EmptyTitle>还没有模型配置</EmptyTitle>
-            <EmptyDescription>先去模型管理创建配置，再回来为 Agent 绑定。</EmptyDescription>
+            <EmptyTitle>还没有可用模型</EmptyTitle>
+            <EmptyDescription>请先去模型管理添加一个模型，再回来为这个助手选择。</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : null}
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">工具选择</CardTitle>
+          <CardTitle className="text-base">可用能力</CardTitle>
         </CardHeader>
         <CardContent>
           <FieldGroup>
             <FieldSet>
-              <FieldLegend variant="label">本地工具源</FieldLegend>
-              <FieldDescription>可以多选，当前只展示项目内置的本地工具。</FieldDescription>
+              <FieldLegend variant="label">可开启的能力</FieldLegend>
+              <FieldDescription>按需开启助手可以使用的能力。</FieldDescription>
               <div className="grid gap-3 md:grid-cols-2" data-slot="checkbox-group">
                 {LOCAL_TOOLS.map((tool) => {
                   const fieldId = `tool-${tool.name}`;
