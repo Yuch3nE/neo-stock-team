@@ -423,17 +423,21 @@ def test_api_tools_route_stack_exists() -> None:
     assert edit_page.exists()
 
 
-def test_api_tool_form_contains_schema_extract_auth_and_data_source_controls() -> None:
+def test_api_tool_form_uses_product_sections_and_hides_raw_engineer_fields() -> None:
     form = Path("frontend/src/components/api-tools/api-tool-form.tsx").read_text(encoding="utf-8")
 
-    assert "params_schema" in form
-    assert "response_extract" in form
-    assert "auth_type" in form
-    assert "auth_config" in form
-    assert "is_data_source" in form
-    assert "data_type" in form
-    assert "JSON Schema" in form
-    assert "JSONPath" in form
+    assert "工具信息" in form
+    assert "输入参数" in form
+    assert "返回结果" in form
+    assert "高级配置" in form
+    assert "服务地址" in form
+    assert "接口路径" in form
+    assert "请求方式" in form
+    assert "提交格式" in form
+    assert "创建后立即启用" in form
+    assert "body_template" not in form
+    assert "params_schema" not in form
+    assert "response_extract" not in form
 
 
 def test_api_tool_test_dialog_contains_request_response_debug_regions() -> None:
