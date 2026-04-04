@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import base64
 import ipaddress
-import json
 import os
 import re
 import socket
@@ -17,12 +16,11 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from neo_stock_team.models.api_tool import APITool
 
 _PLACEHOLDER_PATTERN = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
-_QUOTED_PLACEHOLDER_PATTERN = re.compile(r'"\{([a-zA-Z_][a-zA-Z0-9_]*)\}"')
 
 
 def _resolve_required_arg(args: dict[str, Any], key: str) -> Any:
     if key not in args:
-        raise ValueError(f"缺少模板参数: {key}")
+        raise ValueError(f"缺少必填参数: {key}")
     return args[key]
 
 
@@ -32,38 +30,6 @@ def _render_url_template(template: str, args: dict[str, Any]) -> str:
         return quote(str(value), safe="")
 
     return _PLACEHOLDER_PATTERN.sub(_replace, template)
-
-
-def _render_text_template(template: str, args: dict[str, Any]) -> str:
-    def _replace(match: re.Match[str]) -> str:
-        value = _resolve_required_arg(args, match.group(1))
-        return str(value)
-
-    return _PLACEHOLDER_PATTERN.sub(_replace, template)
-
-
-def _render_json_template(template: str, args: dict[str, Any]) -> dict[str, Any] | list[Any] | str:
-    def _replace_quoted(match: re.Match[str]) -> str:
-        value = _resolve_required_arg(args, match.group(1))
-        return json.dumps(value, ensure_ascii=False)
-
-    rendered = _QUOTED_PLACEHOLDER_PATTERN.sub(_replace_quoted, template)
-
-    def _replace(match: re.Match[str]) -> str:
-        value = _resolve_required_arg(args, match.group(1))
-        return json.dumps(value, ensure_ascii=False)
-
-    rendered = _PLACEHOLDER_PATTERN.sub(_replace, rendered)
-    return json.loads(rendered)
-
-
-def _render_query_params(query_params: dict[str, Any] | None, args: dict[str, Any]) -> dict[str, Any]:
-    rendered = {
-        key: _render_text_template(value, args) if isinstance(value, str) else value
-        for key, value in (query_params or {}).items()
-    }
-    rendered.update(args)
-    return rendered
 
 
 def _resolve_auth_parts(
@@ -154,64 +120,6 @@ def validate_external_url(url: str) -> None:
             raise ValueError(f"SSRF 防护：禁止访问内网地址 {address}")
 
 
-def _parse_jsonpath(expression: str) -> list[str | int]:
-    if not expression.startswith("$"):
-        raise ValueError("response_extract 仅支持以 $ 开头的 JSONPath")
-
-    tokens: list[str | int] = []
-    index = 1
-    while index < len(expression):
-        if expression[index] == ".":
-            index += 1
-            start = index
-            while index < len(expression) and expression[index] not in ".[":
-                index += 1
-            name = expression[start:index]
-            if not name:
-                raise ValueError("无效的 JSONPath")
-            tokens.append(name)
-            continue
-        if expression[index] == "[":
-            index += 1
-            start = index
-            while index < len(expression) and expression[index] != "]":
-                index += 1
-            if index >= len(expression):
-                raise ValueError("无效的 JSONPath")
-            raw = expression[start:index]
-            if raw == "*":
-                tokens.append(raw)
-            elif raw.isdigit():
-                tokens.append(int(raw))
-            else:
-                raise ValueError("JSONPath 仅支持数组下标")
-            index += 1
-            continue
-        raise ValueError("JSONPath 语法不受支持")
-    return tokens
-
-
-def extract_json_response(payload: Any, expression: str | None) -> Any:
-    if not expression:
-        return payload
-
-    current = payload
-    for token in _parse_jsonpath(expression):
-        if token == "*":
-            if not isinstance(current, list):
-                raise ValueError("JSONPath 通配符只能用于数组")
-            return current
-        if isinstance(token, int):
-            if not isinstance(current, list) or token >= len(current):
-                raise ValueError("JSONPath 数组下标越界")
-            current = current[token]
-            continue
-        if not isinstance(current, dict) or token not in current:
-            raise ValueError(f"JSONPath 字段不存在: {token}")
-        current = current[token]
-    return current
-
-
 def _guess_json_response(response: httpx.Response) -> Any | None:
     content_type = response.headers.get("Content-Type", "").lower()
     if "json" in content_type:
@@ -222,6 +130,38 @@ def _guess_json_response(response: httpx.Response) -> Any | None:
         return None
 
 
+def _split_request_parts(
+    input_params: list[dict[str, Any]] | None,
+    args: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, str], dict[str, Any] | None]:
+    path_args: dict[str, Any] = {}
+    query_args: dict[str, Any] = {}
+    header_args: dict[str, str] = {}
+    body_args: dict[str, Any] = {}
+
+    for item in input_params or []:
+        name = str(item["name"])
+        if name not in args:
+            if item.get("required"):
+                raise ValueError(f"缺少必填参数: {name}")
+            continue
+
+        value = args[name]
+        location = item["location"]
+        if location == "path":
+            path_args[name] = value
+        elif location == "query":
+            query_args[name] = value
+        elif location == "header":
+            header_args[name] = str(value)
+        elif location == "body":
+            body_args[name] = value
+        else:
+            raise ValueError(f"不支持的参数位置: {location}")
+
+    return path_args, query_args, header_args, body_args or None
+
+
 async def test_api_tool(tool: APITool, args: dict[str, Any]) -> dict[str, Any]:
     request_url: str | None = None
     request_headers: dict[str, str] | None = None
@@ -230,14 +170,16 @@ async def test_api_tool(tool: APITool, args: dict[str, Any]) -> dict[str, Any]:
     started = time.perf_counter()
 
     try:
-        request_url = _render_url_template(tool.url, args)
+        path_args, query_args, header_args, body_args = _split_request_parts(
+            tool.input_params or [],
+            args,
+        )
+        request_url = _render_url_template(tool.url, path_args)
         validate_external_url(request_url)
         auth_headers, auth_query_params = _resolve_auth_parts(tool.auth_type, tool.auth_config)
-        request_headers = {**(tool.headers or {}), **auth_headers}
-        request_query_params = _render_query_params(tool.query_params, args)
-        request_query_params.update(auth_query_params)
-        if tool.body_template:
-            request_body = _render_json_template(tool.body_template, args)
+        request_headers = {**header_args, **auth_headers}
+        request_query_params = {**query_args, **auth_query_params}
+        request_body = body_args if tool.method in {"POST", "PUT"} else None
 
         async with httpx.AsyncClient(timeout=tool.timeout_seconds, follow_redirects=False) as client:
             response = await client.request(
@@ -251,15 +193,7 @@ async def test_api_tool(tool: APITool, args: dict[str, Any]) -> dict[str, Any]:
         latency_ms = int((time.perf_counter() - started) * 1000)
         response_raw = response.text
         json_payload = _guess_json_response(response)
-
-        if tool.response_extract:
-            if json_payload is None:
-                raise ValueError("response_extract 仅支持 JSON 响应")
-            response_extracted = extract_json_response(json_payload, tool.response_extract)
-        elif json_payload is not None:
-            response_extracted = json_payload
-        else:
-            response_extracted = response_raw
+        response_extracted = json_payload if json_payload is not None else response_raw
 
         return {
             "success": response.is_success,
@@ -288,34 +222,37 @@ async def test_api_tool(tool: APITool, args: dict[str, Any]) -> dict[str, Any]:
         }
 
 
-def _json_schema_to_python_type(schema: dict[str, Any]) -> type[Any]:
-    schema_type = schema.get("type")
-    if schema_type == "number":
+def _param_type_to_python(param_type: str) -> type[Any]:
+    if param_type == "number":
         return float
-    if schema_type == "integer":
+    if param_type == "integer":
         return int
-    if schema_type == "boolean":
+    if param_type == "boolean":
         return bool
-    if schema_type == "array":
+    if param_type == "array":
         return list[Any]
-    if schema_type == "object":
+    if param_type == "object":
         return dict[str, Any]
     return str
 
 
-def build_args_schema(name: str, params_schema: dict[str, Any]) -> type[BaseModel]:
-    properties = params_schema.get("properties") or {}
-    required = set(params_schema.get("required") or [])
+def _normalize_model_name(name: str) -> str:
+    normalized = re.sub(r"[^a-zA-Z0-9_]+", "_", name).strip("_")
+    return normalized or "APITool"
+
+
+def build_args_schema(name: str, input_params: list[dict[str, Any]] | None) -> type[BaseModel]:
     fields: dict[str, tuple[type[Any], Field]] = {}
-    for key, schema in properties.items():
-        property_schema = schema if isinstance(schema, dict) else {}
-        field_type = _json_schema_to_python_type(property_schema)
-        default = ... if key in required else None
-        description = property_schema.get("description")
-        fields[key] = (field_type, Field(default=default, description=description))
-    if not fields:
-        fields["payload"] = (dict[str, Any], Field(default_factory=dict, description="请求参数"))
-    return create_model(f"{name.title()}Args", **fields)
+    for item in input_params or []:
+        field_name = str(item["name"])
+        field_type = _param_type_to_python(str(item.get("type") or "string"))
+        default = ... if item.get("required") else None
+        description = item.get("description")
+        fields[field_name] = (
+            field_type,
+            Field(default=default, description=description),
+        )
+    return create_model(f"{_normalize_model_name(name)}Args", **fields)
 
 
 class DynamicAPITool(BaseTool):
@@ -338,7 +275,7 @@ class DynamicAPITool(BaseTool):
 
 
 def build_dynamic_api_tool(tool: APITool) -> DynamicAPITool:
-    args_schema = build_args_schema(tool.name, tool.params_schema or {"type": "object"})
+    args_schema = build_args_schema(tool.name, tool.input_params or [])
     dynamic_tool = DynamicAPITool(
         name=tool.name,
         description=tool.description,

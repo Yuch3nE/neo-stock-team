@@ -181,6 +181,42 @@ def test_refactor_api_tools_migration_replaces_template_fields(monkeypatch):
         "drop_column",
         lambda table_name, column_name: dropped_columns.append(column_name),
     )
+    monkeypatch.setattr(
+        refactor_migration.op,
+        "alter_column",
+        lambda *args, **kwargs: None,
+    )
+
+    class FakeResult:
+        def mappings(self):
+            return [
+                {
+                    "id": "tool-1",
+                    "method": "GET",
+                    "url": "https://api.example.com/items/{symbol}",
+                    "headers": {"trace_id": "trace-1"},
+                    "query_params": {"page": 1},
+                    "params_schema": {
+                        "type": "object",
+                        "properties": {
+                            "symbol": {"type": "string", "description": "股票代码"},
+                        },
+                        "required": ["symbol"],
+                    },
+                }
+            ]
+
+    class FakeBind:
+        def __init__(self):
+            self.statements: list[object] = []
+
+        def execute(self, statement):
+            self.statements.append(statement)
+            if len(self.statements) == 1:
+                return FakeResult()
+            return None
+
+    monkeypatch.setattr(refactor_migration.op, "get_bind", lambda: FakeBind())
 
     refactor_migration.upgrade()
 

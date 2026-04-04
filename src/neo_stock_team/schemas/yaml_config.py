@@ -2,6 +2,11 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from neo_stock_team.schemas.api_tool import (
+    APIToolExample,
+    APIToolInputParam,
+    APIToolOutputParam,
+)
 from neo_stock_team.schemas.common import ModelConfig, ToolSource
 from neo_stock_team.schemas.workflow import StepConfig
 
@@ -25,11 +30,10 @@ class YAMLAPIToolConfig(BaseModel):
     description: str
     method: str
     url: str
-    headers: dict[str, str] | None = None
-    query_params: dict[str, object] | None = None
-    body_template: str | None = None
-    params_schema: dict[str, object]
-    response_extract: str | None = None
+    request_content_type: str = "application/json"
+    input_params: list[APIToolInputParam] = Field(default_factory=list)
+    output_params: list[APIToolOutputParam] = Field(default_factory=list)
+    examples: list[APIToolExample] = Field(default_factory=list)
     auth_type: str = "none"
     auth_config: dict[str, object] | None = None
     timeout_seconds: int = 30

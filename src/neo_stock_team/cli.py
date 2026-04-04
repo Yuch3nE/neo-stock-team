@@ -91,11 +91,10 @@ def _handle_import(file_path: str) -> None:
                         description=item.description,
                         method=item.method,
                         url=item.url,
-                        headers=item.headers,
-                        query_params=item.query_params,
-                        body_template=item.body_template,
-                        params_schema=item.params_schema,
-                        response_extract=item.response_extract,
+                        request_content_type=item.request_content_type,
+                        input_params=[param.model_dump() for param in item.input_params],
+                        output_params=[param.model_dump() for param in item.output_params],
+                        examples=[example.model_dump() for example in item.examples],
                         auth_type=item.auth_type,
                         auth_config=item.auth_config,
                         timeout_seconds=item.timeout_seconds,
@@ -260,20 +259,15 @@ def _handle_export(workflow_id: str, output: str | None) -> None:
                         "description": tool.description,
                         "method": tool.method,
                         "url": tool.url,
-                        "params_schema": tool.params_schema,
+                        "request_content_type": tool.request_content_type,
+                        "input_params": tool.input_params or [],
+                        "output_params": tool.output_params or [],
+                        "examples": tool.examples or [],
                         "auth_type": tool.auth_type or "none",
                         "timeout_seconds": tool.timeout_seconds,
                         "is_data_source": tool.is_data_source,
                         "is_active": tool.is_active,
                     }
-                    if tool.headers:
-                        entry["headers"] = tool.headers
-                    if tool.query_params:
-                        entry["query_params"] = tool.query_params
-                    if tool.body_template:
-                        entry["body_template"] = tool.body_template
-                    if tool.response_extract:
-                        entry["response_extract"] = tool.response_extract
                     if tool.auth_config:
                         entry["auth_config"] = tool.auth_config
                     if tool.data_type:

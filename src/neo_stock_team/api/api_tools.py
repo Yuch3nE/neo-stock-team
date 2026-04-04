@@ -26,11 +26,10 @@ def _to_response(tool) -> APIToolResponse:
         description=tool.description,
         method=tool.method,
         url=tool.url,
-        headers=tool.headers,
-        query_params=tool.query_params,
-        body_template=tool.body_template,
-        params_schema=tool.params_schema,
-        response_extract=tool.response_extract,
+        request_content_type=tool.request_content_type,
+        input_params=tool.input_params or [],
+        output_params=tool.output_params or [],
+        examples=tool.examples or [],
         auth_type=tool.auth_type or "none",
         auth_config=tool.auth_config,
         timeout_seconds=tool.timeout_seconds,
@@ -46,33 +45,31 @@ def _to_response(tool) -> APIToolResponse:
 
 
 def _validate_next_state(current_tool, data: dict) -> None:
-    next_method = data.get("method", current_tool.method)
-    next_body_template = data.get("body_template", current_tool.body_template)
-    next_auth_type = data.get("auth_type", current_tool.auth_type or "none")
-    next_auth_config = data.get("auth_config", current_tool.auth_config)
-    next_is_data_source = data.get("is_data_source", current_tool.is_data_source)
-    next_data_type = data.get("data_type", current_tool.data_type)
-
-    if next_method in {"GET", "DELETE"} and next_body_template:
+    try:
+        APIToolCreate(
+            name=data.get("name", current_tool.name),
+            description=data.get("description", current_tool.description),
+            method=data.get("method", current_tool.method),
+            url=data.get("url", current_tool.url),
+            request_content_type=data.get(
+                "request_content_type",
+                current_tool.request_content_type,
+            ),
+            input_params=data.get("input_params", current_tool.input_params or []),
+            output_params=data.get("output_params", current_tool.output_params or []),
+            examples=data.get("examples", current_tool.examples or []),
+            auth_type=data.get("auth_type", current_tool.auth_type or "none"),
+            auth_config=data.get("auth_config", current_tool.auth_config),
+            timeout_seconds=data.get("timeout_seconds", current_tool.timeout_seconds),
+            is_data_source=data.get("is_data_source", current_tool.is_data_source),
+            data_type=data.get("data_type", current_tool.data_type),
+            is_active=data.get("is_active", current_tool.is_active),
+        )
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="GET/DELETE 方法不能携带 body_template",
-        )
-    if next_auth_type != "none" and not next_auth_config:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="启用认证时必须提供 auth_config",
-        )
-    if next_is_data_source and next_data_type is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="is_data_source=true 时必须提供 data_type",
-        )
-    if not next_is_data_source and next_data_type is not None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="is_data_source=false 时不能提供 data_type",
-        )
+            detail=str(exc),
+        ) from exc
 
 
 @router.post("", response_model=APIToolResponse, status_code=status.HTTP_201_CREATED)

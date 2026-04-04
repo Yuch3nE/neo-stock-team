@@ -16,11 +16,14 @@ class APITool(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     method: Mapped[str] = mapped_column(String(16), nullable=False)
     url: Mapped[str] = mapped_column(Text, nullable=False)
-    headers: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
-    query_params: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
-    body_template: Mapped[str | None] = mapped_column(Text, nullable=True)
-    params_schema: Mapped[dict] = mapped_column(JSONType, nullable=False)
-    response_extract: Mapped[str | None] = mapped_column(Text, nullable=True)
+    request_content_type: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default="application/json",
+    )
+    input_params: Mapped[list[dict]] = mapped_column(JSONType, nullable=False, default=list)
+    output_params: Mapped[list[dict]] = mapped_column(JSONType, nullable=False, default=list)
+    examples: Mapped[list[dict]] = mapped_column(JSONType, nullable=False, default=list)
     auth_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     auth_config: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
     timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
