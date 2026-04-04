@@ -8,7 +8,6 @@
 """
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -22,6 +21,15 @@ from neo_stock_team.engine.state import RunInfo
 from neo_stock_team.engine.types import DepartmentResultPackage
 from neo_stock_team.repositories.run import get_workflow_run, list_step_runs, update_run_status
 from neo_stock_team.schemas.workflow import StepConfig
+from tests.test_e2e_workflow import (
+    imported_workflow as _imported_workflow_fixture,
+)
+from tests.test_e2e_workflow import (
+    workflow_run_record as _workflow_run_record_fixture,
+)
+
+imported_workflow = _imported_workflow_fixture
+workflow_run_record = _workflow_run_record_fixture
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +110,8 @@ async def test_fail_workflow_strategy_stops_execution(
     """step1 fail_workflow 策略失败后，Workflow 应标记 failed 且 step2 不执行。"""
     # 2-step 线性 DAG，step1 默认 fail_workflow（无 on_failure 字段）
     wf_id = await _create_minimal_workflow(
-        client, auth_headers,
+        client,
+        auth_headers,
         steps=[
             {"id": "step1", "agent": "nonexistent_agent", "depends_on": []},
             {"id": "step2", "agent": "nonexistent_agent", "depends_on": ["step1"]},
@@ -155,7 +164,8 @@ async def test_skip_and_continue_strategy(
 ):
     """step1 skip_and_continue 策略失败后，step2 应接收占位包并继续执行。"""
     wf_id = await _create_minimal_workflow(
-        client, auth_headers,
+        client,
+        auth_headers,
         steps=[
             {"id": "step1", "agent": "nonexistent_agent", "on_failure": "skip_and_continue"},
             {"id": "step2", "agent": "nonexistent_agent", "depends_on": ["step1"]},
@@ -178,7 +188,12 @@ async def test_skip_and_continue_strategy(
     step2_upstream: dict = {}
     execution_log: list[str] = []
 
-    async def mock_dept(*, step_id: str, upstream_results: dict | None = None, **kwargs: Any) -> DepartmentResultPackage:
+    async def mock_dept(
+        *,
+        step_id: str,
+        upstream_results: dict | None = None,
+        **kwargs: Any,
+    ) -> DepartmentResultPackage:
         execution_log.append(step_id)
         if step_id == "step1":
             raise RuntimeError("step1 模拟失败，将跳过")
@@ -187,7 +202,11 @@ async def test_skip_and_continue_strategy(
         return _make_ok_pkg(step_id, f"__auto_dept_{step_id}")
 
     with patch("neo_stock_team.engine.graph.run_department", side_effect=mock_dept):
-        final_state = await run_workflow_graph(compiled, run_info=run_info, session=db_session)
+        final_state = await run_workflow_graph(
+            compiled,
+            run_info=run_info,
+            session=db_session,
+        )
 
     # 两个 step 都应被执行
     assert "step1" in execution_log
@@ -254,7 +273,8 @@ async def test_all_fail_workflow_mixed_steps(
         StepConfig.model_validate({"id": "s3", "agent": "a3", "depends_on": ["s2"]}),
     ]
     wf_id = await _create_minimal_workflow(
-        client, auth_headers,
+        client,
+        auth_headers,
         steps=[
             {"id": "s1", "agent": "a1", "depends_on": []},
             {"id": "s2", "agent": "a2", "depends_on": ["s1"]},
@@ -280,7 +300,3 @@ async def test_all_fail_workflow_mixed_steps(
     assert "s1" in execution_log
     assert "s2" in execution_log
     assert "s3" not in execution_log
-
-
-# 使用 Phase 2 的 fixture（workflow_run_record 依赖 imported_workflow）
-from tests.test_e2e_workflow import workflow_run_record, imported_workflow  # noqa: E402

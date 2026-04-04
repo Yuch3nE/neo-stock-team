@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from sqlalchemy import select
-
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from neo_stock_team.models.agent import Agent
 
@@ -172,7 +171,13 @@ async def test_test_mcp_server_failure_keeps_previous_discovered_tools(
 
     record = await db_session.scalar(select(MCPServer).where(MCPServer.id == server_id))
     assert record is not None
-    record.discovered_tools_json = [{"name": "old_tool", "description": "旧工具", "input_schema": {"type": "object"}}]
+    record.discovered_tools_json = [
+        {
+            "name": "old_tool",
+            "description": "旧工具",
+            "input_schema": {"type": "object"},
+        }
+    ]
     await db_session.commit()
 
     resp = await client.post(f"/api/mcp-servers/{server_id}/test", headers=auth_headers)
@@ -182,7 +187,13 @@ async def test_test_mcp_server_failure_keeps_previous_discovered_tools(
     refreshed = await db_session.scalar(select(MCPServer).where(MCPServer.id == server_id))
     assert refreshed is not None
     assert refreshed.last_test_success is False
-    assert refreshed.discovered_tools_json == [{"name": "old_tool", "description": "旧工具", "input_schema": {"type": "object"}}]
+    assert refreshed.discovered_tools_json == [
+        {
+            "name": "old_tool",
+            "description": "旧工具",
+            "input_schema": {"type": "object"},
+        }
+    ]
 
 
 @pytest.mark.asyncio

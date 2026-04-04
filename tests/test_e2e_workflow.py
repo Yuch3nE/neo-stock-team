@@ -8,7 +8,6 @@
 """
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -21,9 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from neo_stock_team.engine.graph import build_workflow_graph, run_workflow_graph
 from neo_stock_team.engine.state import RunInfo
 from neo_stock_team.engine.types import DepartmentResultPackage
-from neo_stock_team.models.observability import ObservabilityEvent
 from neo_stock_team.models.result import ResultDoc
-from neo_stock_team.models.run import StepRun, WorkflowRun
 from neo_stock_team.repositories.run import get_workflow_run, list_step_runs, update_run_status
 from neo_stock_team.repositories.workflow import get_workflow
 from neo_stock_team.schemas.workflow import StepConfig
@@ -179,7 +176,9 @@ async def test_e2e_happy_path(
         )
 
     # 验证 graph 最终状态
-    assert final_state["run"]["status"] != "failed", f"Workflow failed: {final_state['run'].get('failure_reason')}"
+    assert final_state["run"]["status"] != "failed", (
+        f"Workflow failed: {final_state['run'].get('failure_reason')}"
+    )
     assert final_state["run"]["failure_reason"] is None
 
     # 验证 step_runtime 全部 completed

@@ -28,7 +28,7 @@ class MCPServerCreate(BaseModel):
     is_active: bool = True
 
     @model_validator(mode="after")
-    def validate_transport(self) -> "MCPServerCreate":
+    def validate_transport(self) -> MCPServerCreate:
         if self.transport_type in {"sse", "streamable_http"} and not self.uri:
             raise ValueError("HTTP 类型 MCP 需要 uri")
         if self.transport_type == "stdio" and not self.command:

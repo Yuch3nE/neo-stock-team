@@ -20,7 +20,6 @@ from neo_stock_team.engine.state import RunInfo
 from neo_stock_team.engine.types import DepartmentResultPackage
 from neo_stock_team.schemas.workflow import StepConfig
 
-
 # ---------------------------------------------------------------------------
 # 4-step 钻石型 DAG 配置
 #

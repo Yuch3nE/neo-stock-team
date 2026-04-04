@@ -140,7 +140,11 @@ def _collect_workflow_mcp_sources(workflow: Any, agents: list[Any], departments:
     return sources
 
 
-async def _collect_snapshot_mcp_servers(session, owner_id: str, tool_sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+async def _collect_snapshot_mcp_servers(
+    session,
+    owner_id: str,
+    tool_sources: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     snapshot: list[dict[str, Any]] = []
     seen: set[str] = set()
     for source in tool_sources:
