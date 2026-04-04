@@ -12,7 +12,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -91,6 +91,16 @@ const DATA_TYPE_OPTIONS: Array<{ value: APIToolDataType; label: string }> = [
   { value: "table", label: "表格" },
   { value: "list", label: "列表" },
   { value: "text", label: "文本" },
+];
+
+const REQUIRED_OPTIONS: Array<{ value: "required" | "optional"; label: string }> = [
+  { value: "required", label: "必填" },
+  { value: "optional", label: "可选" },
+];
+
+const API_KEY_PLACEMENT_OPTIONS: Array<{ value: ApiKeyPlacement; label: string }> = [
+  { value: "header", label: "Header" },
+  { value: "query", label: "Query" },
 ];
 
 function createInputParam(): APIToolInputParam {
@@ -266,6 +276,20 @@ function getOptionLabel<T extends string>(
   return options.find((option) => option.value === value)?.label ?? value;
 }
 
+function SelectTriggerLabel({
+  label,
+  placeholder,
+}: {
+  label?: string | null;
+  placeholder?: string;
+}) {
+  return (
+    <span className={cn("truncate text-left", !label && "text-muted-foreground")}>
+      {label ?? placeholder ?? ""}
+    </span>
+  );
+}
+
 interface OutputParamEditorProps {
   params: APIToolOutputParam[];
   depth?: number;
@@ -331,7 +355,7 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
                   }
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue />
+                    <SelectTriggerLabel label={getOptionLabel(INPUT_TYPE_OPTIONS, param.type)} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -679,7 +703,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                     <FieldLabel>请求方式</FieldLabel>
                     <Select value={method} onValueChange={(value) => setMethod((value as APIToolMethod | null) ?? "GET")}>
                       <SelectTrigger className="w-full">
-                        <SelectValue />
+                        <SelectTriggerLabel label={getOptionLabel(HTTP_METHOD_OPTIONS, method)} />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
@@ -696,7 +720,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                     <FieldLabel>提交格式</FieldLabel>
                     <Select value={requestContentType} onValueChange={(value) => setRequestContentType((value as APIToolRequestContentType | null) ?? "application/json")}>
                       <SelectTrigger className="w-full">
-                        <SelectValue />
+                        <SelectTriggerLabel label={getOptionLabel(REQUEST_CONTENT_TYPE_OPTIONS, requestContentType)} />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
@@ -788,7 +812,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                               }
                             >
                               <SelectTrigger className="w-full">
-                                <SelectValue />
+                                <SelectTriggerLabel label={getOptionLabel(INPUT_TYPE_OPTIONS, param.type)} />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectGroup>
@@ -814,7 +838,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                               }
                             >
                               <SelectTrigger className="w-full">
-                                <SelectValue />
+                                <SelectTriggerLabel label={getOptionLabel(INPUT_LOCATION_OPTIONS, param.location)} />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectGroup>
@@ -836,9 +860,11 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                                 updateInputParam(index, (current) => ({ ...current, required: value === "required" }))
                               }
                             >
-                              <SelectTrigger className="w-full">
-                                <SelectValue />
-                              </SelectTrigger>
+                                <SelectTrigger className="w-full">
+                                  <SelectTriggerLabel
+                                    label={getOptionLabel(REQUIRED_OPTIONS, param.required ? "required" : "optional")}
+                                  />
+                                </SelectTrigger>
                               <SelectContent>
                                 <SelectGroup>
                                   <SelectItem value="required">必填</SelectItem>
@@ -857,7 +883,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                               }
                             >
                               <SelectTrigger className="w-full">
-                                <SelectValue />
+                                <SelectTriggerLabel label={getOptionLabel(FILL_MODE_OPTIONS, param.fill_mode)} />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectGroup>
@@ -967,7 +993,10 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                                 }
                               >
                                 <SelectTrigger className="w-full">
-                                  <SelectValue placeholder="请选择一个输入参数" />
+                                  <SelectTriggerLabel
+                                    label={inputParamNames.includes(example.input_param) ? example.input_param : "暂不关联"}
+                                    placeholder="请选择一个输入参数"
+                                  />
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectGroup>
@@ -1028,7 +1057,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                     <FieldLabel>认证方式</FieldLabel>
                     <Select value={authType} onValueChange={(value) => setAuthType((value as APIToolAuthType | null) ?? "none")}>
                       <SelectTrigger className="w-full md:w-60">
-                        <SelectValue />
+                        <SelectTriggerLabel label={getOptionLabel(AUTH_TYPE_OPTIONS, authType)} />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
@@ -1060,7 +1089,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                         <FieldLabel>传递位置</FieldLabel>
                         <Select value={apiKeyPlacement} onValueChange={(value) => setApiKeyPlacement((value as ApiKeyPlacement | null) ?? "header")}>
                           <SelectTrigger className="w-full">
-                            <SelectValue />
+                            <SelectTriggerLabel label={getOptionLabel(API_KEY_PLACEMENT_OPTIONS, apiKeyPlacement)} />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectGroup>
@@ -1134,7 +1163,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                       <FieldLabel>结果类型</FieldLabel>
                       <Select value={dataType} onValueChange={(value) => setDataType((value as APIToolDataType | null) ?? "json")}>
                         <SelectTrigger className="w-full md:w-60">
-                          <SelectValue />
+                          <SelectTriggerLabel label={getOptionLabel(DATA_TYPE_OPTIONS, dataType)} />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectGroup>
