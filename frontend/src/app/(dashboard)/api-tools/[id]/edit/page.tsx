@@ -54,7 +54,7 @@ export default function EditAPIToolPage({ params }: PageProps) {
         </Link>
         <h1 className="text-2xl font-bold">编辑 API 工具</h1>
       </div>
-      <APIToolForm initial={initialData} onSubmit={handleSubmit} loading={updateTool.isPending} submitLabel="保存更新" />
+      <APIToolForm initial={initialData} onSubmit={handleSubmit} loading={updateTool.isPending} submitLabel="保存设置" />
     </div>
   );
 }

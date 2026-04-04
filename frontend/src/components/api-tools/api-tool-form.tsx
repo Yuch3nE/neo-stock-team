@@ -1,15 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import type { APIToolCreate, APIToolResponse, APIToolUpdate } from "@/types/api";
+import { cn } from "@/lib/utils";
+import type {
+  APIToolAuthType,
+  APIToolCreate,
+  APIToolDataType,
+  APIToolExample,
+  APIToolFillMode,
+  APIToolInputParam,
+  APIToolMethod,
+  APIToolOutputParam,
+  APIToolRequestContentType,
+  APIToolResponse,
+  APIToolUpdate,
+  APIToolValueType,
+} from "@/types/api";
 
 interface APIToolFormProps {
   initial?: Partial<APIToolResponse>;
@@ -18,249 +38,1145 @@ interface APIToolFormProps {
   submitLabel?: string;
 }
 
-const HTTP_METHODS = ["GET", "POST", "PUT", "DELETE"] as const;
-const AUTH_TYPES = ["none", "bearer", "api_key", "basic"] as const;
-const DATA_TYPES = ["json", "table", "list", "text"] as const;
+type ApiKeyPlacement = "header" | "query";
+type FormSectionId = "tool-info" | "input-params" | "output-params" | "advanced-settings";
 
-function parseJson<T>(value: string, fieldName: string): T {
+const FORM_SECTIONS: Array<{ id: FormSectionId; label: string }> = [
+  { id: "tool-info", label: "工具信息" },
+  { id: "input-params", label: "输入参数" },
+  { id: "output-params", label: "返回结果" },
+  { id: "advanced-settings", label: "高级配置" },
+];
+
+const HTTP_METHOD_OPTIONS: Array<{ value: APIToolMethod; label: string }> = [
+  { value: "GET", label: "GET" },
+  { value: "POST", label: "POST" },
+  { value: "PUT", label: "PUT" },
+  { value: "DELETE", label: "DELETE" },
+];
+
+const REQUEST_CONTENT_TYPE_OPTIONS: Array<{ value: APIToolRequestContentType; label: string }> = [
+  { value: "application/json", label: "application/json" },
+];
+
+const INPUT_TYPE_OPTIONS: Array<{ value: APIToolValueType; label: string }> = [
+  { value: "string", label: "String" },
+  { value: "number", label: "Number" },
+  { value: "integer", label: "Integer" },
+  { value: "boolean", label: "Boolean" },
+  { value: "object", label: "Object" },
+  { value: "array", label: "Array" },
+];
+
+const INPUT_LOCATION_OPTIONS: Array<{ value: APIToolInputParam["location"]; label: string }> = [
+  { value: "path", label: "Path" },
+  { value: "query", label: "Query" },
+  { value: "body", label: "Body" },
+  { value: "header", label: "Header" },
+];
+
+const FILL_MODE_OPTIONS: Array<{ value: APIToolFillMode; label: string }> = [
+  { value: "llm", label: "大模型识别" },
+];
+
+const AUTH_TYPE_OPTIONS: Array<{ value: APIToolAuthType; label: string }> = [
+  { value: "none", label: "无需认证" },
+  { value: "bearer", label: "Bearer Token" },
+  { value: "api_key", label: "API Key" },
+  { value: "basic", label: "Basic Auth" },
+];
+
+const DATA_TYPE_OPTIONS: Array<{ value: APIToolDataType; label: string }> = [
+  { value: "json", label: "JSON" },
+  { value: "table", label: "表格" },
+  { value: "list", label: "列表" },
+  { value: "text", label: "文本" },
+];
+
+function createInputParam(): APIToolInputParam {
+  return {
+    name: "",
+    description: "",
+    type: "string",
+    location: "query",
+    required: true,
+    fill_mode: "llm",
+  };
+}
+
+function createOutputParam(): APIToolOutputParam {
+  return {
+    name: "",
+    description: "",
+    type: "string",
+    children: [],
+  };
+}
+
+function createExample(defaultInputParam = ""): APIToolExample {
+  return {
+    query: "",
+    input_param: defaultInputParam,
+    value: "",
+  };
+}
+
+function cloneOutputParams(params: APIToolOutputParam[] | null | undefined): APIToolOutputParam[] {
+  return (params ?? []).map((item) => ({
+    ...item,
+    description: item.description ?? "",
+    children: cloneOutputParams(item.children),
+  }));
+}
+
+function splitUrlParts(url: string | null | undefined): { serviceBase: string; endpointPath: string } {
+  const value = url?.trim() ?? "";
+  if (!value) return { serviceBase: "", endpointPath: "" };
+
   try {
-    return JSON.parse(value) as T;
+    const parsed = new URL(value);
+    return {
+      serviceBase: `${parsed.protocol}//${parsed.host}`,
+      endpointPath: `${parsed.pathname}${parsed.search}` || "",
+    };
   } catch {
-    throw new Error(`${fieldName} 必须是合法的 JSON`);
+    const match = value.match(/^(https?:\/\/[^/]+)(\/.*)?$/i);
+    if (match) {
+      return {
+        serviceBase: match[1] ?? "",
+        endpointPath: match[2] ?? "",
+      };
+    }
+
+    return {
+      serviceBase: value,
+      endpointPath: "",
+    };
   }
 }
 
-export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存" }: APIToolFormProps) {
+function composeUrl(serviceBase: string, endpointPath: string): string {
+  const base = serviceBase.trim().replace(/\/+$/, "");
+  const path = endpointPath.trim();
+  if (!base) return path;
+  if (!path) return base;
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+function extractPlaceholderNames(url: string): string[] {
+  return Array.from(url.matchAll(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g), (match) => match[1]);
+}
+
+function buildAuthConfig(params: {
+  authType: APIToolAuthType;
+  bearerTokenEnv: string;
+  apiKeyEnv: string;
+  apiKeyPlacement: ApiKeyPlacement;
+  apiKeyName: string;
+  basicUsernameEnv: string;
+  basicPasswordEnv: string;
+}): Record<string, unknown> | undefined {
+  const {
+    authType,
+    bearerTokenEnv,
+    apiKeyEnv,
+    apiKeyPlacement,
+    apiKeyName,
+    basicUsernameEnv,
+    basicPasswordEnv,
+  } = params;
+
+  if (authType === "none") return undefined;
+
+  if (authType === "bearer") {
+    if (!bearerTokenEnv.trim()) {
+      throw new Error("请填写 Bearer Token 对应的环境变量名。");
+    }
+    return { token_env: bearerTokenEnv.trim() };
+  }
+
+  if (authType === "api_key") {
+    if (!apiKeyEnv.trim()) {
+      throw new Error("请填写 API Key 对应的环境变量名。");
+    }
+    if (!apiKeyName.trim()) {
+      throw new Error("请填写 API Key 的传递字段名称。");
+    }
+    return apiKeyPlacement === "query"
+      ? {
+          key_env: apiKeyEnv.trim(),
+          query_param: apiKeyName.trim(),
+        }
+      : {
+          key_env: apiKeyEnv.trim(),
+          header: apiKeyName.trim(),
+        };
+  }
+
+  if (!basicUsernameEnv.trim() || !basicPasswordEnv.trim()) {
+    throw new Error("请填写 Basic Auth 的用户名和密码环境变量名。");
+  }
+  return {
+    username_env: basicUsernameEnv.trim(),
+    password_env: basicPasswordEnv.trim(),
+  };
+}
+
+function updateOutputParamAtPath(
+  params: APIToolOutputParam[],
+  path: number[],
+  updater: (param: APIToolOutputParam) => APIToolOutputParam
+): APIToolOutputParam[] {
+  const [current, ...rest] = path;
+
+  return params.map((item, index) => {
+    if (index !== current) return item;
+    if (rest.length === 0) return updater(item);
+    return {
+      ...item,
+      children: updateOutputParamAtPath(item.children, rest, updater),
+    };
+  });
+}
+
+function removeOutputParamAtPath(params: APIToolOutputParam[], path: number[]): APIToolOutputParam[] {
+  const [current, ...rest] = path;
+  if (rest.length === 0) return params.filter((_, index) => index !== current);
+
+  return params.map((item, index) => {
+    if (index !== current) return item;
+    return {
+      ...item,
+      children: removeOutputParamAtPath(item.children, rest),
+    };
+  });
+}
+
+function getOutputDepthPadding(depth: number): string {
+  if (depth === 0) return "";
+  if (depth === 1) return "ml-4 border-l pl-4";
+  if (depth === 2) return "ml-8 border-l pl-4";
+  return "ml-12 border-l pl-4";
+}
+
+interface OutputParamEditorProps {
+  params: APIToolOutputParam[];
+  depth?: number;
+  onChange: (params: APIToolOutputParam[]) => void;
+}
+
+function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorProps) {
+  if (!params.length) return null;
+
+  return (
+    <div className={cn("flex flex-col gap-3", getOutputDepthPadding(depth))}>
+      {params.map((param, index) => {
+        const path = [index];
+        return (
+          <div key={`${depth}-${index}`} className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/10 p-4">
+            <div className="grid gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1.1fr)_180px_auto] xl:items-start">
+              <Field>
+                <FieldLabel>字段名称</FieldLabel>
+                <Input
+                  value={param.name}
+                  onChange={(event) =>
+                    onChange(updateOutputParamAtPath(params, path, (current) => ({ ...current, name: event.target.value })))
+                  }
+                  placeholder="例如：attractions"
+                />
+              </Field>
+              <Field>
+                <FieldLabel>字段说明</FieldLabel>
+                <Input
+                  value={param.description ?? ""}
+                  onChange={(event) =>
+                    onChange(updateOutputParamAtPath(params, path, (current) => ({ ...current, description: event.target.value })))
+                  }
+                  placeholder="例如：景点列表及详情"
+                />
+              </Field>
+              <Field>
+                <FieldLabel>类型</FieldLabel>
+                <Select
+                  value={param.type}
+                  onValueChange={(value) =>
+                    onChange(
+                      updateOutputParamAtPath(params, path, (current) => ({
+                        ...current,
+                        type: (value as APIToolValueType | null) ?? "string",
+                        children: value === "object" ? current.children : [],
+                      }))
+                    )
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {INPUT_TYPE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <div className="flex items-end justify-end">
+                <Button type="button" variant="ghost" size="icon-sm" onClick={() => onChange(removeOutputParamAtPath(params, path))}>
+                  <Trash2 />
+                  <span className="sr-only">删除字段</span>
+                </Button>
+              </div>
+            </div>
+
+            {param.type === "object" ? (
+              <div className="flex flex-col gap-3 rounded-lg border border-dashed border-border/60 bg-background/60 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col gap-1">
+                    <div className="text-sm font-medium">子字段</div>
+                    <p className="text-sm text-muted-foreground">对象类型可以继续补充内部字段，方便后续调试和说明返回结构。</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      onChange(
+                        updateOutputParamAtPath(params, path, (current) => ({
+                          ...current,
+                          children: [...current.children, createOutputParam()],
+                        }))
+                      )
+                    }
+                  >
+                    <Plus data-icon="inline-start" />
+                    添加子字段
+                  </Button>
+                </div>
+
+                {param.children.length ? (
+                  <OutputParamEditor
+                    params={param.children}
+                    depth={depth + 1}
+                    onChange={(children) =>
+                      onChange(updateOutputParamAtPath(params, path, (current) => ({ ...current, children })))
+                    }
+                  />
+                ) : (
+                  <Empty className="border border-dashed border-border/70 bg-muted/20 py-8">
+                    <EmptyHeader>
+                      <EmptyTitle>还没有子字段</EmptyTitle>
+                      <EmptyDescription>如果这个结果是一个对象，可以继续补充它包含的关键字段。</EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                )}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存设置" }: APIToolFormProps) {
+  const initialUrlParts = splitUrlParts(initial?.url);
+  const initialAuthConfig = initial?.auth_config ?? {};
+
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
-  const [method, setMethod] = useState<"GET" | "POST" | "PUT" | "DELETE">(initial?.method ?? "GET");
-  const [url, setUrl] = useState(initial?.url ?? "");
-  const [headersText, setHeadersText] = useState(initial?.headers ? JSON.stringify(initial.headers, null, 2) : "");
-  const [queryParamsText, setQueryParamsText] = useState(initial?.query_params ? JSON.stringify(initial.query_params, null, 2) : "");
-  const [bodyTemplate, setBodyTemplate] = useState(initial?.body_template ?? "");
-  const [paramsSchemaText, setParamsSchemaText] = useState(
-    initial?.params_schema
-      ? JSON.stringify(initial.params_schema, null, 2)
-      : JSON.stringify({ type: "object", properties: {}, required: [] }, null, 2)
+  const [method, setMethod] = useState<APIToolMethod>(initial?.method ?? "GET");
+  const [requestContentType, setRequestContentType] = useState<APIToolRequestContentType>(initial?.request_content_type ?? "application/json");
+  const [serviceBase, setServiceBase] = useState(initialUrlParts.serviceBase);
+  const [endpointPath, setEndpointPath] = useState(initialUrlParts.endpointPath);
+  const [inputParams, setInputParams] = useState<APIToolInputParam[]>(
+    initial?.input_params?.map((item) => ({
+      ...item,
+      description: item.description ?? "",
+    })) ?? []
   );
-  const [responseExtract, setResponseExtract] = useState(initial?.response_extract ?? "");
-  const [authType, setAuthType] = useState<"none" | "bearer" | "api_key" | "basic">(initial?.auth_type ?? "none");
-  const [authConfigText, setAuthConfigText] = useState(initial?.auth_config ? JSON.stringify(initial.auth_config, null, 2) : "");
+  const [outputParams, setOutputParams] = useState<APIToolOutputParam[]>(cloneOutputParams(initial?.output_params));
+  const [examples, setExamples] = useState<APIToolExample[]>(
+    initial?.examples?.map((item) => ({
+      ...item,
+    })) ?? []
+  );
+  const [authType, setAuthType] = useState<APIToolAuthType>(initial?.auth_type ?? "none");
+  const [bearerTokenEnv, setBearerTokenEnv] = useState(String(initialAuthConfig.token_env ?? ""));
+  const [apiKeyEnv, setApiKeyEnv] = useState(String(initialAuthConfig.key_env ?? ""));
+  const [apiKeyPlacement, setApiKeyPlacement] = useState<ApiKeyPlacement>(initialAuthConfig.query_param ? "query" : "header");
+  const [apiKeyName, setApiKeyName] = useState(String(initialAuthConfig.query_param ?? initialAuthConfig.header ?? "X-API-Key"));
+  const [basicUsernameEnv, setBasicUsernameEnv] = useState(String(initialAuthConfig.username_env ?? ""));
+  const [basicPasswordEnv, setBasicPasswordEnv] = useState(String(initialAuthConfig.password_env ?? ""));
   const [timeoutSeconds, setTimeoutSeconds] = useState(String(initial?.timeout_seconds ?? 30));
   const [isDataSource, setIsDataSource] = useState(initial?.is_data_source ?? false);
-  const [dataType, setDataType] = useState<"json" | "table" | "list" | "text">((initial?.data_type as "json" | "table" | "list" | "text" | null) ?? "json");
+  const [dataType, setDataType] = useState<APIToolDataType>((initial?.data_type as APIToolDataType | null) ?? "json");
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<FormSectionId>("tool-info");
+
+  const fullUrl = composeUrl(serviceBase, endpointPath);
+  const inputParamNames = useMemo(() => inputParams.map((item) => item.name).filter(Boolean), [inputParams]);
+  const pathParamNames = useMemo(
+    () => inputParams.filter((item) => item.location === "path").map((item) => item.name).filter(Boolean),
+    [inputParams]
+  );
+  const placeholderNames = useMemo(() => extractPlaceholderNames(fullUrl), [fullUrl]);
+  const hasBodyParamConflict = (method === "GET" || method === "DELETE") && inputParams.some((item) => item.location === "body");
+  const hasPathMismatch =
+    pathParamNames.length > 0 ||
+    placeholderNames.length > 0
+      ? [...pathParamNames].sort().join("|") !== [...placeholderNames].sort().join("|")
+      : false;
+
+  useEffect(() => {
+    const elements = FORM_SECTIONS.map((section) => document.getElementById(section.id)).filter(
+      (element): element is HTMLElement => element instanceof HTMLElement
+    );
+    if (!elements.length) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibleEntries = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visibleEntries[0]) {
+          setActiveSection(visibleEntries[0].target.id as FormSectionId);
+        }
+      },
+      {
+        rootMargin: "-20% 0px -60% 0px",
+        threshold: [0.1, 0.3, 0.6],
+      }
+    );
+
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    setExamples((prev) =>
+      prev.map((item) =>
+        inputParamNames.includes(item.input_param)
+          ? item
+          : {
+              ...item,
+              input_param: inputParamNames[0] ?? "",
+            }
+      )
+    );
+  }, [inputParamNames]);
+
+  function getSectionSummary(sectionId: FormSectionId): string {
+    if (sectionId === "tool-info") {
+      return name.trim() && description.trim() && serviceBase.trim() && endpointPath.trim() ? "已完成" : "待完善";
+    }
+    if (sectionId === "input-params") {
+      return inputParams.length ? `${inputParams.length} 个参数` : "未配置";
+    }
+    if (sectionId === "output-params") {
+      return outputParams.length ? `${outputParams.length} 个字段` : "未配置";
+    }
+    if (examples.length) return `${examples.length} 条示例`;
+    return "可选";
+  }
+
+  function scrollToSection(sectionId: FormSectionId) {
+    setActiveSection(sectionId);
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function updateInputParam(index: number, updater: (param: APIToolInputParam) => APIToolInputParam) {
+    setInputParams((prev) => prev.map((item, currentIndex) => (currentIndex === index ? updater(item) : item)));
+  }
+
+  function removeInputParam(index: number) {
+    setInputParams((prev) => prev.filter((_, currentIndex) => currentIndex !== index));
+  }
+
+  function updateExample(index: number, updater: (example: APIToolExample) => APIToolExample) {
+    setExamples((prev) => prev.map((item, currentIndex) => (currentIndex === index ? updater(item) : item)));
+  }
+
+  function validatePayload(url: string) {
+    if (!name.trim()) throw new Error("请填写工具名称。");
+    if (!description.trim()) throw new Error("请填写工具说明。");
+    if (!serviceBase.trim()) throw new Error("请填写服务地址。");
+    if (!endpointPath.trim()) throw new Error("请填写接口路径。");
+    try {
+      new URL(url);
+    } catch {
+      throw new Error("服务地址或接口路径格式不正确，请检查完整请求地址。");
+    }
+
+    const usedInputNames = new Set<string>();
+    for (const item of inputParams) {
+      if (!item.name.trim()) throw new Error("请输入每个输入参数的名称。");
+      if (usedInputNames.has(item.name)) throw new Error(`输入参数名重复：${item.name}`);
+      usedInputNames.add(item.name);
+    }
+
+    if (hasBodyParamConflict) {
+      throw new Error("GET 和 DELETE 请求不能包含 Body 参数，请调整参数传入位置。");
+    }
+
+    if (hasPathMismatch) {
+      throw new Error("接口路径里的占位符需要和 Path 参数完全一致，例如 /items/{id} 对应一个名为 id 的 Path 参数。");
+    }
+
+    for (const example of examples) {
+      if (!example.query.trim() || !example.value.trim()) {
+        throw new Error("示例中的用户提问和示例值都不能为空。");
+      }
+      if (!example.input_param.trim()) {
+        throw new Error("示例需要关联一个输入参数。");
+      }
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    setFormError(null);
 
     try {
+      const url = composeUrl(serviceBase, endpointPath);
+      validatePayload(url);
+      const authConfig = buildAuthConfig({
+        authType,
+        bearerTokenEnv,
+        apiKeyEnv,
+        apiKeyPlacement,
+        apiKeyName,
+        basicUsernameEnv,
+        basicPasswordEnv,
+      });
+
       const payload: APIToolCreate | APIToolUpdate = {
-        name,
-        description,
+        name: name.trim(),
+        description: description.trim(),
         method,
         url,
-        params_schema: parseJson<Record<string, unknown>>(paramsSchemaText, "JSON Schema"),
+        request_content_type: requestContentType,
+        input_params: inputParams.map((item) => ({
+          ...item,
+          name: item.name.trim(),
+          description: item.description?.trim() ? item.description.trim() : undefined,
+        })),
+        output_params: outputParams,
+        examples: examples.map((item) => ({
+          query: item.query.trim(),
+          input_param: item.input_param.trim(),
+          value: item.value.trim(),
+        })),
         auth_type: authType,
+        auth_config: authConfig ?? null,
         timeout_seconds: parseInt(timeoutSeconds, 10) || 30,
         is_data_source: isDataSource,
+        data_type: isDataSource ? dataType : null,
         is_active: isActive,
       };
 
-      if (headersText.trim()) payload.headers = parseJson<Record<string, string>>(headersText, "请求头");
-      if (queryParamsText.trim()) payload.query_params = parseJson<Record<string, unknown>>(queryParamsText, "查询参数");
-      if (bodyTemplate.trim() && !["GET", "DELETE"].includes(method)) payload.body_template = bodyTemplate;
-      if (responseExtract.trim()) payload.response_extract = responseExtract.trim();
-      if (authType !== "none" && authConfigText.trim()) {
-        payload.auth_config = parseJson<Record<string, unknown>>(authConfigText, "认证配置");
-      }
-      if (isDataSource) {
-        payload.data_type = dataType;
-      }
-
       await onSubmit(payload);
     } catch (error: unknown) {
-      alert(error instanceof Error ? error.message : "配置格式错误");
+      setFormError(error instanceof Error ? error.message : "表单校验失败");
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex max-w-3xl flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>基本信息</CardTitle>
-          <CardDescription>定义工具名称、用途和目标地址。</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="name">工具名称 *</FieldLabel>
-              <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required placeholder="例如：get_realtime_quote" />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="description">工具描述 *</FieldLabel>
-              <Textarea id="description" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} required placeholder="告诉模型这个工具什么时候该用、能返回什么。" />
-            </Field>
-            <div className="grid gap-4 md:grid-cols-[180px_minmax(0,1fr)_160px]">
-              <Field>
-                <FieldLabel>HTTP 方法</FieldLabel>
-                <Select value={method} onValueChange={(value) => setMethod((value as "GET" | "POST" | "PUT" | "DELETE" | null) ?? "GET")}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {HTTP_METHODS.map((item) => (
-                      <SelectItem key={item} value={item}>
-                        {item}
-                      </SelectItem>
+    <form onSubmit={handleSubmit} className="flex max-w-7xl flex-col gap-6">
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertTitle>还有内容需要完善</AlertTitle>
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.72fr)] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card id="tool-info">
+            <CardHeader>
+              <CardTitle>工具信息</CardTitle>
+              <CardDescription>先告诉系统这个工具能做什么、要请求哪个接口，以及用什么方式提交参数。</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="name">工具名称 *</FieldLabel>
+                  <Input
+                    id="name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    required
+                    maxLength={50}
+                    placeholder="例如：景点搜索"
+                  />
+                  <FieldDescription>给助手看的名字，尽量简短准确。{name.length}/50</FieldDescription>
+                </Field>
+
+                <Field>
+                  <FieldLabel htmlFor="description">工具说明 *</FieldLabel>
+                  <Textarea
+                    id="description"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    rows={4}
+                    required
+                    maxLength={200}
+                    placeholder="例如：按城市名称查询热门景点和简介"
+                  />
+                  <FieldDescription>告诉助手什么时候该调用这个工具，以及它大致会返回什么。{description.length}/200</FieldDescription>
+                </Field>
+
+                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                  <Field>
+                    <FieldLabel htmlFor="service-base">服务地址 *</FieldLabel>
+                    <Input
+                      id="service-base"
+                      value={serviceBase}
+                      onChange={(event) => setServiceBase(event.target.value)}
+                      placeholder="例如：https://api.example.com"
+                      required
+                    />
+                    <FieldDescription>只填写域名和服务前缀，不要把具体参数写进这里。</FieldDescription>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="endpoint-path">接口路径 *</FieldLabel>
+                    <Input
+                      id="endpoint-path"
+                      value={endpointPath}
+                      onChange={(event) => setEndpointPath(event.target.value)}
+                      placeholder="例如：/attractions/{city}"
+                      required
+                    />
+                    <FieldDescription>Path 参数请使用 {"{param}"} 占位符，例如 {"{city}"}。</FieldDescription>
+                  </Field>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-[180px_220px_minmax(0,1fr)]">
+                  <Field>
+                    <FieldLabel>请求方式</FieldLabel>
+                    <Select value={method} onValueChange={(value) => setMethod((value as APIToolMethod | null) ?? "GET")}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {HTTP_METHOD_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field>
+                    <FieldLabel>提交格式</FieldLabel>
+                    <Select value={requestContentType} onValueChange={(value) => setRequestContentType((value as APIToolRequestContentType | null) ?? "application/json")}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {REQUEST_CONTENT_TYPE_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="preview-url">请求地址预览</FieldLabel>
+                    <Input id="preview-url" value={fullUrl} readOnly placeholder="完整地址会自动拼接在这里" />
+                  </Field>
+                </div>
+              </FieldGroup>
+            </CardContent>
+          </Card>
+
+          <Card id="input-params">
+            <CardHeader>
+              <CardTitle>输入参数</CardTitle>
+              <CardDescription>定义调用接口时需要收集哪些信息，以及这些信息该放到哪里。</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col gap-4">
+                {hasBodyParamConflict ? (
+                  <Alert variant="destructive">
+                    <AlertTitle>请求方式和参数位置不匹配</AlertTitle>
+                    <AlertDescription>当前是 {method} 请求，不能使用 Body 参数。请改成 Query、Path 或 Header。</AlertDescription>
+                  </Alert>
+                ) : null}
+
+                {hasPathMismatch ? (
+                  <Alert>
+                    <AlertTitle>Path 参数还没对齐</AlertTitle>
+                    <AlertDescription>接口路径里的占位符需要和 Path 参数完全一致，系统才知道如何拼接最终 URL。</AlertDescription>
+                  </Alert>
+                ) : null}
+
+                {inputParams.length ? (
+                  <div className="flex flex-col gap-3">
+                    {inputParams.map((param, index) => (
+                      <div key={index} className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/10 p-4">
+                        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.15fr)_160px_160px_140px_170px_auto] xl:items-start">
+                          <Field>
+                            <FieldLabel>参数名称</FieldLabel>
+                            <Input
+                              value={param.name}
+                              onChange={(event) => updateInputParam(index, (current) => ({ ...current, name: event.target.value }))}
+                              placeholder="例如：city"
+                            />
+                          </Field>
+
+                          <Field>
+                            <FieldLabel>参数说明</FieldLabel>
+                            <Input
+                              value={param.description ?? ""}
+                              onChange={(event) => updateInputParam(index, (current) => ({ ...current, description: event.target.value }))}
+                              placeholder="例如：要查询的城市名称"
+                            />
+                          </Field>
+
+                          <Field>
+                            <FieldLabel>类型</FieldLabel>
+                            <Select
+                              value={param.type}
+                              onValueChange={(value) =>
+                                updateInputParam(index, (current) => ({ ...current, type: (value as APIToolValueType | null) ?? "string" }))
+                              }
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectGroup>
+                                  {INPUT_TYPE_OPTIONS.map((option) => (
+                                    <SelectItem key={option.value} value={option.value}>
+                                      {option.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              </SelectContent>
+                            </Select>
+                          </Field>
+
+                          <Field>
+                            <FieldLabel>传入位置</FieldLabel>
+                            <Select
+                              value={param.location}
+                              onValueChange={(value) =>
+                                updateInputParam(index, (current) => ({
+                                  ...current,
+                                  location: (value as APIToolInputParam["location"] | null) ?? "query",
+                                }))
+                              }
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectGroup>
+                                  {INPUT_LOCATION_OPTIONS.map((option) => (
+                                    <SelectItem key={option.value} value={option.value}>
+                                      {option.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              </SelectContent>
+                            </Select>
+                          </Field>
+
+                          <Field>
+                            <FieldLabel>是否必填</FieldLabel>
+                            <Select
+                              value={param.required ? "required" : "optional"}
+                              onValueChange={(value) =>
+                                updateInputParam(index, (current) => ({ ...current, required: value === "required" }))
+                              }
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectGroup>
+                                  <SelectItem value="required">必填</SelectItem>
+                                  <SelectItem value="optional">可选</SelectItem>
+                                </SelectGroup>
+                              </SelectContent>
+                            </Select>
+                          </Field>
+
+                          <Field>
+                            <FieldLabel>填写方式</FieldLabel>
+                            <Select
+                              value={param.fill_mode}
+                              onValueChange={(value) =>
+                                updateInputParam(index, (current) => ({ ...current, fill_mode: (value as APIToolFillMode | null) ?? "llm" }))
+                              }
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectGroup>
+                                  {FILL_MODE_OPTIONS.map((option) => (
+                                    <SelectItem key={option.value} value={option.value}>
+                                      {option.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              </SelectContent>
+                            </Select>
+                          </Field>
+
+                          <div className="flex items-end justify-end">
+                            <Button type="button" variant="ghost" size="icon-sm" onClick={() => removeInputParam(index)}>
+                              <Trash2 />
+                              <span className="sr-only">删除输入参数</span>
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
                     ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="url">目标 URL *</FieldLabel>
-                <Input id="url" value={url} onChange={(event) => setUrl(event.target.value)} required placeholder="https://api.example.com/stocks/{symbol}" />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="timeout_seconds">超时（秒）</FieldLabel>
-                <Input id="timeout_seconds" value={timeoutSeconds} onChange={(event) => setTimeoutSeconds(event.target.value)} type="number" min={1} max={120} />
-              </Field>
-            </div>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+                  </div>
+                ) : (
+                  <Empty className="border border-dashed border-border/70 bg-muted/20 py-10">
+                    <EmptyHeader>
+                      <EmptyTitle>还没有输入参数</EmptyTitle>
+                      <EmptyDescription>如果这个接口需要城市、股票代码或筛选条件，就从这里开始添加。</EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>请求配置</CardTitle>
-          <CardDescription>配置 headers、query 参数和请求体模板。</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="headers">请求头（JSON）</FieldLabel>
-              <Textarea id="headers" value={headersText} onChange={(event) => setHeadersText(event.target.value)} className="min-h-24 font-mono text-sm" placeholder='{"Accept":"application/json"}' />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="query_params">查询参数（JSON）</FieldLabel>
-              <Textarea id="query_params" value={queryParamsText} onChange={(event) => setQueryParamsText(event.target.value)} className="min-h-24 font-mono text-sm" placeholder='{"market":"cn"}' />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="body_template">请求体模板</FieldLabel>
-              <FieldDescription>仅在 POST / PUT 时生效，占位符使用 <code>{'{param}'}</code>。</FieldDescription>
-              <Textarea
-                id="body_template"
-                value={bodyTemplate}
-                onChange={(event) => setBodyTemplate(event.target.value)}
-                className="min-h-28 font-mono text-sm"
-                placeholder='{"symbol":"{symbol}","limit":{limit}}'
-                disabled={method === "GET" || method === "DELETE"}
-              />
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+                <div className="flex justify-start">
+                  <Button type="button" variant="outline" onClick={() => setInputParams((prev) => [...prev, createInputParam()])}>
+                    <Plus data-icon="inline-start" />
+                    添加输入参数
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>输入与输出</CardTitle>
-          <CardDescription>JSON Schema 决定模型如何给这个工具传参。</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="params_schema">JSON Schema *</FieldLabel>
-              <Textarea
-                id="params_schema"
-                value={paramsSchemaText}
-                onChange={(event) => setParamsSchemaText(event.target.value)}
-                className="min-h-40 font-mono text-sm"
-                placeholder='{"type":"object","properties":{"symbol":{"type":"string"}},"required":["symbol"]}'
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="response_extract">JSONPath 提取表达式</FieldLabel>
-              <FieldDescription>留空表示直接返回整个 JSON 或原始文本。</FieldDescription>
-              <Input id="response_extract" value={responseExtract} onChange={(event) => setResponseExtract(event.target.value)} placeholder="$.data" />
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+          <Card id="output-params">
+            <CardHeader>
+              <CardTitle>返回结果</CardTitle>
+              <CardDescription>补充接口会返回哪些关键字段，方便测试、排查问题和帮助助手理解结果结构。</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col gap-4">
+                {outputParams.length ? (
+                  <OutputParamEditor params={outputParams} onChange={setOutputParams} />
+                ) : (
+                  <Empty className="border border-dashed border-border/70 bg-muted/20 py-10">
+                    <EmptyHeader>
+                      <EmptyTitle>还没有返回字段</EmptyTitle>
+                      <EmptyDescription>建议至少描述 1 到 3 个关键返回字段，后续调试会轻松很多。</EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>认证与数据源</CardTitle>
-          <CardDescription>认证配置只保存环境变量名和非敏感参数。</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field>
-              <FieldLabel>auth_type</FieldLabel>
-              <Select value={authType} onValueChange={(value) => setAuthType((value as "none" | "bearer" | "api_key" | "basic" | null) ?? "none")}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {AUTH_TYPES.map((item) => (
-                    <SelectItem key={item} value={item}>
-                      {item}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="auth_config">auth_config（JSON）</FieldLabel>
-              <Textarea
-                id="auth_config"
-                value={authConfigText}
-                onChange={(event) => setAuthConfigText(event.target.value)}
-                className="min-h-24 font-mono text-sm"
-                placeholder={authType === "bearer" ? '{"token_env":"MY_API_TOKEN"}' : authType === "api_key" ? '{"header":"X-API-Key","key_env":"MY_API_KEY"}' : '{"username_env":"API_USER","password_env":"API_PASS"}'}
-                disabled={authType === "none"}
-              />
-            </Field>
-            <Field orientation="horizontal">
-              <Checkbox id="is_data_source" checked={isDataSource} onCheckedChange={(checked) => setIsDataSource(checked === true)} />
-              <FieldContent>
-                <FieldLabel htmlFor="is_data_source">标记为数据源工具</FieldLabel>
-                <FieldDescription>开启后返回结果会在运行报告里作为 data attachment 收集。</FieldDescription>
-              </FieldContent>
-            </Field>
-            {isDataSource ? (
-              <Field>
-                <FieldLabel>data_type</FieldLabel>
-                <Select value={dataType} onValueChange={(value) => setDataType((value as "json" | "table" | "list" | "text" | null) ?? "json")}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DATA_TYPES.map((item) => (
-                      <SelectItem key={item} value={item}>
-                        {item}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            ) : null}
-            <Field orientation="horizontal">
-              <Checkbox id="is_active" checked={isActive} onCheckedChange={(checked) => setIsActive(checked === true)} />
-              <FieldContent>
-                <FieldLabel htmlFor="is_active">启用此 API 工具</FieldLabel>
-                <FieldDescription>停用后不会出现在 Agent 可选能力列表中。</FieldDescription>
-              </FieldContent>
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+                <div className="flex justify-start">
+                  <Button type="button" variant="outline" onClick={() => setOutputParams((prev) => [...prev, createOutputParam()])}>
+                    <Plus data-icon="inline-start" />
+                    添加返回字段
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card id="advanced-settings">
+            <CardHeader>
+              <CardTitle>高级配置</CardTitle>
+              <CardDescription>这些设置不是每个接口都需要，只有你希望助手理解得更准或接口有额外要求时再补充。</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FieldGroup>
+                <FieldSet>
+                  <FieldLegend>调用示例</FieldLegend>
+                  <FieldDescription>可以补几条典型示例，帮助助手更好地理解用户问题和参数之间的关系。</FieldDescription>
+
+                  {examples.length ? (
+                    <div className="flex flex-col gap-3">
+                      {examples.map((example, index) => (
+                        <div key={index} className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/10 p-4">
+                          <div className="grid gap-3 xl:grid-cols-[minmax(0,1.2fr)_220px_minmax(0,1fr)_auto] xl:items-start">
+                            <Field>
+                              <FieldLabel>用户提问</FieldLabel>
+                              <Input
+                                value={example.query}
+                                onChange={(event) => updateExample(index, (current) => ({ ...current, query: event.target.value }))}
+                                placeholder="例如：帮我查一下杭州的热门景点"
+                              />
+                            </Field>
+                            <Field>
+                              <FieldLabel>对应参数</FieldLabel>
+                              <Select
+                                value={inputParamNames.includes(example.input_param) ? example.input_param : "__none__"}
+                                onValueChange={(value) =>
+                                  updateExample(index, (current) => ({
+                                    ...current,
+                                    input_param: !value || value === "__none__" ? "" : value,
+                                  }))
+                                }
+                              >
+                                <SelectTrigger className="w-full">
+                                  <SelectValue placeholder="请选择一个输入参数" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectGroup>
+                                    <SelectItem value="__none__">暂不关联</SelectItem>
+                                    {inputParamNames.length ? (
+                                      inputParamNames.map((paramName, paramIndex) => (
+                                        <SelectItem key={`${paramName}-${paramIndex}`} value={paramName}>
+                                          {paramName}
+                                        </SelectItem>
+                                      ))
+                                    ) : null}
+                                  </SelectGroup>
+                                </SelectContent>
+                              </Select>
+                            </Field>
+                            <Field>
+                              <FieldLabel>示例值</FieldLabel>
+                              <Input
+                                value={example.value}
+                                onChange={(event) => updateExample(index, (current) => ({ ...current, value: event.target.value }))}
+                                placeholder="例如：杭州"
+                              />
+                            </Field>
+                            <div className="flex items-end justify-end">
+                              <Button type="button" variant="ghost" size="icon-sm" onClick={() => setExamples((prev) => prev.filter((_, currentIndex) => currentIndex !== index))}>
+                                <Trash2 />
+                                <span className="sr-only">删除示例</span>
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <Empty className="border border-dashed border-border/70 bg-muted/20 py-8">
+                      <EmptyHeader>
+                        <EmptyTitle>还没有调用示例</EmptyTitle>
+                        <EmptyDescription>如果你希望助手更容易理解这个工具，补一两条真实提问会很有帮助。</EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  )}
+
+                  <div className="flex justify-start">
+                    <Button type="button" variant="outline" onClick={() => setExamples((prev) => [...prev, createExample(inputParamNames[0] ?? "")])}>
+                      <Plus data-icon="inline-start" />
+                      新增示例
+                    </Button>
+                  </div>
+                </FieldSet>
+
+                <Separator />
+
+                <FieldSet>
+                  <FieldLegend>认证设置</FieldLegend>
+                  <FieldDescription>这里只保存环境变量名和非敏感配置，真正的密钥仍由运行环境提供。</FieldDescription>
+
+                  <Field>
+                    <FieldLabel>认证方式</FieldLabel>
+                    <Select value={authType} onValueChange={(value) => setAuthType((value as APIToolAuthType | null) ?? "none")}>
+                      <SelectTrigger className="w-full md:w-60">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {AUTH_TYPE_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+
+                  {authType === "bearer" ? (
+                    <Field>
+                      <FieldLabel htmlFor="bearer-token-env">Token 环境变量名</FieldLabel>
+                      <Input
+                        id="bearer-token-env"
+                        value={bearerTokenEnv}
+                        onChange={(event) => setBearerTokenEnv(event.target.value)}
+                        placeholder="例如：ATTRACTIONS_API_TOKEN"
+                      />
+                    </Field>
+                  ) : null}
+
+                  {authType === "api_key" ? (
+                    <div className="grid gap-4 md:grid-cols-[180px_minmax(0,1fr)_minmax(0,1fr)]">
+                      <Field>
+                        <FieldLabel>传递位置</FieldLabel>
+                        <Select value={apiKeyPlacement} onValueChange={(value) => setApiKeyPlacement((value as ApiKeyPlacement | null) ?? "header")}>
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="header">Header</SelectItem>
+                              <SelectItem value="query">Query</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="api-key-name">{apiKeyPlacement === "header" ? "请求头名称" : "查询参数名称"}</FieldLabel>
+                        <Input
+                          id="api-key-name"
+                          value={apiKeyName}
+                          onChange={(event) => setApiKeyName(event.target.value)}
+                          placeholder={apiKeyPlacement === "header" ? "例如：X-API-Key" : "例如：api_key"}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="api-key-env">API Key 环境变量名</FieldLabel>
+                        <Input
+                          id="api-key-env"
+                          value={apiKeyEnv}
+                          onChange={(event) => setApiKeyEnv(event.target.value)}
+                          placeholder="例如：ATTRACTIONS_API_KEY"
+                        />
+                      </Field>
+                    </div>
+                  ) : null}
+
+                  {authType === "basic" ? (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <Field>
+                        <FieldLabel htmlFor="basic-username-env">用户名环境变量名</FieldLabel>
+                        <Input
+                          id="basic-username-env"
+                          value={basicUsernameEnv}
+                          onChange={(event) => setBasicUsernameEnv(event.target.value)}
+                          placeholder="例如：ATTRACTIONS_API_USER"
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="basic-password-env">密码环境变量名</FieldLabel>
+                        <Input
+                          id="basic-password-env"
+                          value={basicPasswordEnv}
+                          onChange={(event) => setBasicPasswordEnv(event.target.value)}
+                          placeholder="例如：ATTRACTIONS_API_PASSWORD"
+                        />
+                      </Field>
+                    </div>
+                  ) : null}
+                </FieldSet>
+
+                <Separator />
+
+                <FieldSet>
+                  <FieldLegend>结果用途</FieldLegend>
+                  <FieldDescription>如果这个工具返回的是结构化数据，可以把它标记成数据源，方便后续工作流引用。</FieldDescription>
+
+                  <Field orientation="horizontal">
+                    <Checkbox id="is-data-source" checked={isDataSource} onCheckedChange={(checked) => setIsDataSource(checked === true)} />
+                    <FieldContent>
+                      <FieldLabel htmlFor="is-data-source">作为数据源输出</FieldLabel>
+                      <FieldDescription>开启后，结果会按数据附件方式挂到运行记录里。</FieldDescription>
+                    </FieldContent>
+                  </Field>
+
+                  {isDataSource ? (
+                    <Field>
+                      <FieldLabel>结果类型</FieldLabel>
+                      <Select value={dataType} onValueChange={(value) => setDataType((value as APIToolDataType | null) ?? "json")}>
+                        <SelectTrigger className="w-full md:w-60">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {DATA_TYPE_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  ) : null}
+                </FieldSet>
+
+                <Separator />
+
+                <FieldSet>
+                  <FieldLegend>其他设置</FieldLegend>
+
+                  <div className="grid gap-4 md:grid-cols-[200px_minmax(0,1fr)]">
+                    <Field>
+                      <FieldLabel htmlFor="timeout-seconds">超时时间（秒）</FieldLabel>
+                      <Input
+                        id="timeout-seconds"
+                        value={timeoutSeconds}
+                        onChange={(event) => setTimeoutSeconds(event.target.value)}
+                        type="number"
+                        min={1}
+                        max={120}
+                      />
+                    </Field>
+
+                    <Field orientation="horizontal">
+                      <Checkbox id="is-active" checked={isActive} onCheckedChange={(checked) => setIsActive(checked === true)} />
+                      <FieldContent>
+                        <FieldLabel htmlFor="is-active">创建后立即启用</FieldLabel>
+                        <FieldDescription>关闭后这个工具会暂时隐藏，不会出现在助手的可用能力列表里。</FieldDescription>
+                      </FieldContent>
+                    </Field>
+                  </div>
+                </FieldSet>
+              </FieldGroup>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card className="xl:sticky xl:top-8">
+          <CardHeader>
+            <CardTitle>创建导航</CardTitle>
+            <CardDescription>按顺序完成 4 个步骤，右侧会显示当前正在编辑的区域。</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="max-h-[70vh]">
+              <div className="flex flex-col gap-2">
+                {FORM_SECTIONS.map((section) => (
+                  <Button
+                    key={section.id}
+                    type="button"
+                    variant={activeSection === section.id ? "secondary" : "ghost"}
+                    className="h-auto justify-between px-3 py-2"
+                    onClick={() => scrollToSection(section.id)}
+                  >
+                    <div className="flex items-center gap-2">
+                      <ChevronRight className={cn(activeSection === section.id && "text-primary")} />
+                      <span>{section.label}</span>
+                    </div>
+                    <Badge variant={activeSection === section.id ? "default" : "outline"}>{getSectionSummary(section.id)}</Badge>
+                  </Button>
+                ))}
+              </div>
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="flex justify-end gap-3">
-        <Button type="button" variant="outline" onClick={() => history.back()}>
+        <Button type="button" variant="outline" onClick={() => window.history.back()}>
           取消
         </Button>
         <Button type="submit" disabled={loading}>
-          {loading ? "保存中…" : submitLabel}
+          {submitLabel}
         </Button>
       </div>
     </form>

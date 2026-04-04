@@ -34,7 +34,7 @@ export default function NewAPIToolPage() {
         </Link>
         <h1 className="text-2xl font-bold">新建 API 工具</h1>
       </div>
-      <APIToolForm onSubmit={handleSubmit} loading={createTool.isPending} submitLabel="创建" />
+      <APIToolForm onSubmit={handleSubmit} loading={createTool.isPending} submitLabel="创建工具" />
     </div>
   );
 }
