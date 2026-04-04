@@ -15,7 +15,7 @@ dependencies = [
     # LLM 编排
     "langgraph>=1.0",
     "langchain-core>=1.0",
-    "langchain-mcp-adapters>=0.1",
+    "langchain-mcp-adapters>=0.2.2",
     "langmem>=0.0.20",
 
     # LLM 提供商
