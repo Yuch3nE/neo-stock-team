@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,7 +11,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,7 +40,6 @@ interface APIToolFormProps {
 }
 
 type ApiKeyPlacement = "header" | "query";
-type FormSectionId = "tool-info" | "input-params" | "output-params" | "advanced-settings";
 type FormFieldKey =
   | "name"
   | "description"
@@ -63,13 +61,6 @@ type OutputParamError = {
   children: OutputParamError[];
 };
 type ExampleError = Partial<Record<"row" | "query" | "input_param" | "value", string>>;
-
-const FORM_SECTIONS: Array<{ id: FormSectionId; label: string }> = [
-  { id: "tool-info", label: "工具信息" },
-  { id: "input-params", label: "输入参数" },
-  { id: "output-params", label: "返回结果" },
-  { id: "advanced-settings", label: "高级配置" },
-];
 
 const HTTP_METHOD_OPTIONS: Array<{ value: APIToolMethod; label: string }> = [
   { value: "GET", label: "GET" },
@@ -549,7 +540,6 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
   const [dataType, setDataType] = useState<APIToolDataType>((initial?.data_type as APIToolDataType | null) ?? "json");
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
   const [formError, setFormError] = useState<string | null>(null);
-  const [activeSection, setActiveSection] = useState<FormSectionId>("tool-info");
   const [draftTool, setDraftTool] = useState<APIToolCreate | null>(null);
   const [hasValidated, setHasValidated] = useState(false);
 
@@ -709,31 +699,6 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
   const exampleErrors: ExampleError[] = hasValidated ? validationState.exampleErrors : examples.map(() => ({}));
 
   useEffect(() => {
-    const elements = FORM_SECTIONS.map((section) => document.getElementById(section.id)).filter(
-      (element): element is HTMLElement => element instanceof HTMLElement
-    );
-    if (!elements.length) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visibleEntries = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visibleEntries[0]) {
-          setActiveSection(visibleEntries[0].target.id as FormSectionId);
-        }
-      },
-      {
-        rootMargin: "-20% 0px -60% 0px",
-        threshold: [0.1, 0.3, 0.6],
-      }
-    );
-
-    elements.forEach((element) => observer.observe(element));
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
     setExamples((prev) =>
       prev.map((item) =>
         inputParamNames.includes(item.input_param)
@@ -745,25 +710,6 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
       )
     );
   }, [inputParamNames]);
-
-  function getSectionSummary(sectionId: FormSectionId): string {
-    if (sectionId === "tool-info") {
-      return name.trim() && description.trim() && serviceBase.trim() && endpointPath.trim() ? "已完成" : "待完善";
-    }
-    if (sectionId === "input-params") {
-      return inputParams.length ? `${inputParams.length} 个参数` : "未配置";
-    }
-    if (sectionId === "output-params") {
-      return outputParams.length ? `${outputParams.length} 个字段` : "未配置";
-    }
-    if (examples.length) return `${examples.length} 条示例`;
-    return "可选";
-  }
-
-  function scrollToSection(sectionId: FormSectionId) {
-    setActiveSection(sectionId);
-    document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
 
   function updateInputParam(index: number, updater: (param: APIToolInputParam) => APIToolInputParam) {
     setInputParams((prev) => prev.map((item, currentIndex) => (currentIndex === index ? updater(item) : item)));
@@ -859,8 +805,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
         </Alert>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.72fr)] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-6">
           <Card id="tool-info">
             <CardHeader>
               <CardTitle>工具信息</CardTitle>
@@ -1463,50 +1408,14 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
               </FieldGroup>
             </CardContent>
           </Card>
-        </div>
-
-        <Card className="xl:sticky xl:top-8">
-          <CardHeader>
-            <CardTitle>创建导航</CardTitle>
-            <CardDescription>按顺序完成 4 个步骤，右侧会显示当前正在编辑的区域。</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-col gap-5">
-              <ScrollArea className="max-h-[56vh]">
-                <div className="flex flex-col gap-2">
-                  {FORM_SECTIONS.map((section) => (
-                    <Button
-                      key={section.id}
-                      type="button"
-                      variant={activeSection === section.id ? "secondary" : "ghost"}
-                      className="h-auto justify-between px-3 py-2"
-                      onClick={() => scrollToSection(section.id)}
-                    >
-                      <div className="flex items-center gap-2">
-                        <ChevronRight className={cn(activeSection === section.id && "text-primary")} />
-                        <span>{section.label}</span>
-                      </div>
-                      <Badge variant={activeSection === section.id ? "default" : "outline"}>{getSectionSummary(section.id)}</Badge>
-                    </Button>
-                  ))}
-                </div>
-              </ScrollArea>
-
-              <div className="rounded-lg border border-border/70 bg-muted/20 p-4">
-                <div className="flex flex-col gap-1">
-                  <div className="text-sm font-medium">接口验证</div>
-                  <p className="text-sm text-muted-foreground">不必先保存，先用当前配置试一次请求，确认参数位置、认证和返回结果都正确。</p>
-                </div>
-                <Button type="button" variant="outline" className="mt-4 w-full" onClick={handleOpenDraftTest}>
-                  保存前测试
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
-      <div className="flex justify-end gap-3">
+      <div className="flex flex-col gap-3 rounded-lg border border-border/70 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <div className="text-sm font-medium">接口验证</div>
+          <p className="text-sm text-muted-foreground">如果还没准备好保存，可以先做一次保存前测试，确认参数位置、认证和返回结果都正确。</p>
+        </div>
+        <div className="flex justify-end gap-3">
         <Button type="button" variant="outline" onClick={() => window.history.back()}>
           取消
         </Button>
@@ -1516,6 +1425,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
         <Button type="submit" disabled={loading}>
           {submitLabel}
         </Button>
+        </div>
       </div>
 
       <APIToolTestDialog tool={null} draftTool={draftTool} onClose={() => setDraftTool(null)} />

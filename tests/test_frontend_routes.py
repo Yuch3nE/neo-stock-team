@@ -461,6 +461,8 @@ def test_api_tool_form_supports_draft_validation_and_field_level_errors() -> Non
 
     assert "保存前测试" in form
     assert "接口验证" in form
+    assert "创建导航" not in form
+    assert "按顺序完成 4 个步骤" not in form
     assert "FieldError" in form
     assert "aria-invalid" in form
     assert "inputParamErrors" in form
