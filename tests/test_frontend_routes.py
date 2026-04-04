@@ -312,6 +312,7 @@ def test_sidebar_uses_grouped_user_facing_navigation() -> None:
     assert "流程" in source
     assert "模型" in source
     assert "工具服务" in source
+    assert "API 工具" in source
     assert "查看资源概览与最近动态" in source
     assert "配置助手、流程和可用工具" in source
 
@@ -325,6 +326,7 @@ def test_dashboard_pages_use_user_facing_copy() -> None:
     workflows_page = Path("frontend/src/app/(dashboard)/workflows/page.tsx").read_text(encoding="utf-8")
     models_page = Path("frontend/src/app/(dashboard)/models/page.tsx").read_text(encoding="utf-8")
     mcp_page = Path("frontend/src/app/(dashboard)/mcp-servers/page.tsx").read_text(encoding="utf-8")
+    api_tools_page = Path("frontend/src/app/(dashboard)/api-tools/page.tsx").read_text(encoding="utf-8")
     runs_page = Path("frontend/src/app/(dashboard)/runs/page.tsx").read_text(encoding="utf-8")
 
     assert "总览" in overview_page
@@ -342,6 +344,8 @@ def test_dashboard_pages_use_user_facing_copy() -> None:
     assert "新建模型" in models_page
     assert "工具服务" in mcp_page
     assert "新建工具服务" in mcp_page
+    assert "API 工具" in api_tools_page
+    assert "新建 API 工具" in api_tools_page
     assert "运行历史" in runs_page
 
 
@@ -352,6 +356,7 @@ def test_resource_lists_use_user_facing_empty_states() -> None:
     workflow_list = Path("frontend/src/components/workflows/workflow-list.tsx").read_text(encoding="utf-8")
     model_list = Path("frontend/src/components/models/model-list.tsx").read_text(encoding="utf-8")
     mcp_list = Path("frontend/src/components/mcp-servers/mcp-server-list.tsx").read_text(encoding="utf-8")
+    api_tool_list = Path("frontend/src/components/api-tools/api-tool-list.tsx").read_text(encoding="utf-8")
     runs_list = Path("frontend/src/components/runs/run-history-list.tsx").read_text(encoding="utf-8")
 
     assert 'label: "助手"' in quick_stats
@@ -362,6 +367,7 @@ def test_resource_lists_use_user_facing_empty_states() -> None:
     assert "暂无流程" in workflow_list
     assert "暂无模型" in model_list
     assert "暂无工具服务" in mcp_list
+    assert "暂无 API 工具" in api_tool_list
     assert "还没有运行记录" in runs_list
 
 
@@ -397,3 +403,51 @@ def test_model_provider_badge_maps_provider_icons() -> None:
     assert "openai_compatible:" in provider_badge
     assert "ProviderBadge" in model_list
     assert "getProviderMeta" in model_form
+
+
+def test_api_tools_route_stack_exists() -> None:
+    hooks = Path("frontend/src/hooks/use-api-tools.ts")
+    list_component = Path("frontend/src/components/api-tools/api-tool-list.tsx")
+    form_component = Path("frontend/src/components/api-tools/api-tool-form.tsx")
+    test_dialog = Path("frontend/src/components/api-tools/api-tool-test-dialog.tsx")
+    list_page = Path("frontend/src/app/(dashboard)/api-tools/page.tsx")
+    new_page = Path("frontend/src/app/(dashboard)/api-tools/new/page.tsx")
+    edit_page = Path("frontend/src/app/(dashboard)/api-tools/[id]/edit/page.tsx")
+
+    assert hooks.exists()
+    assert list_component.exists()
+    assert form_component.exists()
+    assert test_dialog.exists()
+    assert list_page.exists()
+    assert new_page.exists()
+    assert edit_page.exists()
+
+
+def test_api_tool_form_contains_schema_extract_auth_and_data_source_controls() -> None:
+    form = Path("frontend/src/components/api-tools/api-tool-form.tsx").read_text(encoding="utf-8")
+
+    assert "params_schema" in form
+    assert "response_extract" in form
+    assert "auth_type" in form
+    assert "auth_config" in form
+    assert "is_data_source" in form
+    assert "data_type" in form
+    assert "JSON Schema" in form
+    assert "JSONPath" in form
+
+
+def test_api_tool_test_dialog_contains_request_response_debug_regions() -> None:
+    dialog = Path("frontend/src/components/api-tools/api-tool-test-dialog.tsx").read_text(encoding="utf-8")
+
+    assert "请求预览" in dialog
+    assert "响应结果" in dialog
+    assert "request_url" in dialog
+    assert "response_extracted" in dialog
+
+
+def test_agent_form_supports_api_tool_selection() -> None:
+    form = Path("frontend/src/components/agents/agent-form.tsx").read_text(encoding="utf-8")
+
+    assert "useAPITools" in form
+    assert 'type: "api"' in form
+    assert "API 工具" in form

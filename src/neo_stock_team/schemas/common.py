@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 if TYPE_CHECKING:
-    from neo_stock_team.config import ReasoningConfig
+    pass
 
 
 class ModelConfig(BaseModel):
@@ -35,7 +35,7 @@ class MCPServerSource(BaseModel):
     tools: list[str] | None = None
 
     @model_validator(mode="after")
-    def validate_source(self) -> "MCPServerSource":
+    def validate_source(self) -> MCPServerSource:
         if bool(self.mcp_server_id) == bool(self.uri):
             msg = "mcp 工具源必须且只能提供 mcp_server_id 或 uri 其中之一"
             raise ValueError(msg)
@@ -47,7 +47,12 @@ class SkillPackSource(BaseModel):
     skill_id: str
 
 
+class APIToolSource(BaseModel):
+    type: Literal["api"] = "api"
+    api_tool_id: str
+
+
 ToolSource = Annotated[
-    LocalToolSource | MCPServerSource | SkillPackSource,
+    LocalToolSource | MCPServerSource | APIToolSource | SkillPackSource,
     Field(discriminator="type"),
 ]

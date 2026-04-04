@@ -1,6 +1,6 @@
 import pytest
 
-from neo_stock_team.schemas.common import LocalToolSource, MCPServerSource, ModelConfig, SkillPackSource
+from neo_stock_team.schemas.common import APIToolSource, LocalToolSource, MCPServerSource, ModelConfig, SkillPackSource
 from neo_stock_team.schemas.workflow import StepConfig
 
 
@@ -24,6 +24,11 @@ def test_tool_source_mcp():
 def test_tool_source_skill():
     ts = SkillPackSource(skill_id="my_skill")
     assert ts.type == "skill"
+
+
+def test_tool_source_api():
+    ts = APIToolSource(api_tool_id="tool_1")
+    assert ts.type == "api"
 
 
 def test_step_config_requires_one_target():

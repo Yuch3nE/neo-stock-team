@@ -213,3 +213,67 @@ async def test_resolve_tool_sources_mcp_inline_uri_still_supported():
 
     tools = await resolve_tool_sources([source], mcp_client=client)
     assert [tool.name for tool in tools] == [f"{server_name}_get_quote"]
+
+
+async def test_resolve_tool_sources_api_requires_session():
+    with pytest.raises(ValueError, match="数据库 session"):
+        await resolve_tool_sources([{"type": "api", "api_tool_id": "tool-1"}])
+
+
+async def test_resolve_tool_sources_api_from_db(db_session):
+    from neo_stock_team.models.api_tool import APITool
+
+    tool_record = APITool(
+        id="tool-1",
+        name="get_quote",
+        description="获取行情",
+        method="GET",
+        url="https://api.example.com/quote/{symbol}",
+        params_schema={
+            "type": "object",
+            "properties": {"symbol": {"type": "string"}},
+            "required": ["symbol"],
+        },
+        owner_id="owner-1",
+    )
+    db_session.add(tool_record)
+    await db_session.commit()
+
+    tools = await resolve_tool_sources(
+        [{"type": "api", "api_tool_id": "tool-1"}],
+        session=db_session,
+    )
+    assert len(tools) == 1
+    assert tools[0].name == "get_quote"
+    assert getattr(tools[0], "is_data_source", False) is False
+
+
+async def test_resolve_tool_sources_api_missing_raises(db_session):
+    with pytest.raises(ValueError, match="API 工具不存在"):
+        await resolve_tool_sources(
+            [{"type": "api", "api_tool_id": "missing-tool"}],
+            session=db_session,
+        )
+
+
+async def test_resolve_tool_sources_api_inactive_raises(db_session):
+    from neo_stock_team.models.api_tool import APITool
+
+    tool_record = APITool(
+        id="tool-2",
+        name="get_news",
+        description="获取新闻",
+        method="GET",
+        url="https://api.example.com/news",
+        params_schema={"type": "object"},
+        owner_id="owner-1",
+        is_active=False,
+    )
+    db_session.add(tool_record)
+    await db_session.commit()
+
+    with pytest.raises(ValueError, match="已禁用"):
+        await resolve_tool_sources(
+            [{"type": "api", "api_tool_id": "tool-2"}],
+            session=db_session,
+        )

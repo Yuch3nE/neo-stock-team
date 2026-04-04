@@ -73,6 +73,7 @@ class SequentialMode(WorkMode):
             # 解析工具
             tools = await resolve_tool_sources(
                 agent.tool_sources or [],
+                session=session,
                 mcp_client=mcp_client,
             )
 

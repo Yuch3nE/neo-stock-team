@@ -12,10 +12,11 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldSet
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAPITools } from "@/hooks/use-api-tools";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { useMCPServers } from "@/hooks/use-mcp-servers";
 import { cn } from "@/lib/utils";
-import type { AgentCreate, AgentResponse, GuidanceCopilotAgentContext, LocalToolSource, MCPServerSource } from "@/types/api";
+import type { APIToolSource, AgentCreate, AgentResponse, GuidanceCopilotAgentContext, LocalToolSource, MCPServerSource } from "@/types/api";
 
 interface AgentFormProps {
   initial?: Partial<AgentResponse>;
@@ -79,14 +80,19 @@ export function AgentForm({
         selectedTools: tool.tools ?? [],
       })) ?? []
   );
+  const [selectedApiTools, setSelectedApiTools] = useState<string[]>(
+    initial?.tool_sources_json?.filter((tool): tool is APIToolSource => tool.type === "api").map((tool) => tool.api_tool_id) ?? []
+  );
 
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const { data: mcpServers, isLoading: isMcpServersLoading } = useMCPServers();
+  const { data: apiTools, isLoading: isApiToolsLoading } = useAPITools();
   const currentGuidancePrompt = guidancePromptValue ?? guidancePrompt;
   const selectedLlmConfig = llmConfigs?.find((config) => config.id === llmConfigId) ?? null;
   const availableMcpServers = (mcpServers ?? []).filter(
     (server) => server.is_active || selectedMcpServers.some((item) => item.serverId === server.id)
   );
+  const availableApiTools = (apiTools ?? []).filter((tool) => tool.is_active || selectedApiTools.includes(tool.id));
 
   useEffect(() => {
     if (guidancePromptValue !== undefined) {
@@ -148,6 +154,10 @@ export function AgentForm({
     );
   }
 
+  function toggleApiTool(toolId: string) {
+    setSelectedApiTools((prev) => (prev.includes(toolId) ? prev.filter((item) => item !== toolId) : [...prev, toolId]));
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     const localSources = selectedTools.map((toolName) => ({ type: "local" as const, name: toolName }));
@@ -156,7 +166,8 @@ export function AgentForm({
       mcp_server_id: item.serverId,
       tools: item.useAllTools ? null : item.selectedTools,
     }));
-    const toolSources = [...localSources, ...mcpSources];
+    const apiSources = selectedApiTools.map((toolId) => ({ type: "api" as const, api_tool_id: toolId }));
+    const toolSources = [...localSources, ...mcpSources, ...apiSources];
     await onSubmit({
       name,
       role_description: roleDescription || undefined,
@@ -372,6 +383,57 @@ export function AgentForm({
                         </div>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            </FieldGroup>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">API 工具</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!availableApiTools.length && !isApiToolsLoading ? (
+            <Empty className="border border-dashed border-border/70 bg-muted/20">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">API</EmptyMedia>
+                <EmptyTitle>还没有可用 API 工具</EmptyTitle>
+                <EmptyDescription>
+                  先去 API 工具管理创建一个工具，再回来给这个助手使用。
+                  <Link href="/api-tools" target="_blank" className="ml-1 text-primary underline underline-offset-4">
+                    前往 API 工具
+                  </Link>
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <FieldGroup>
+              <FieldDescription>按需勾选助手可调用的 API 工具。</FieldDescription>
+              <div className="grid gap-3 md:grid-cols-2">
+                {availableApiTools.map((tool) => {
+                  const checked = selectedApiTools.includes(tool.id);
+                  return (
+                    <label key={tool.id} className="block cursor-pointer">
+                      <Field
+                        orientation="horizontal"
+                        className={cn(
+                          "rounded-xl border px-4 py-3 transition-colors",
+                          checked ? "border-primary/50 bg-primary/5" : "border-border/60 bg-background hover:border-border"
+                        )}
+                      >
+                        <Checkbox checked={checked} onCheckedChange={() => toggleApiTool(tool.id)} />
+                        <FieldContent>
+                          <FieldTitle>{tool.name}</FieldTitle>
+                          <div className="font-mono text-xs text-muted-foreground">
+                            {tool.method} · {tool.url}
+                          </div>
+                          <FieldDescription>{tool.description}</FieldDescription>
+                        </FieldContent>
+                      </Field>
+                    </label>
                   );
                 })}
               </div>

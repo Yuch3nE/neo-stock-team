@@ -31,7 +31,12 @@ export interface SkillPackSource {
   skill_id: string;
 }
 
-export type ToolSource = LocalToolSource | MCPServerSource | SkillPackSource;
+export interface APIToolSource {
+  type: "api";
+  api_tool_id: string;
+}
+
+export type ToolSource = LocalToolSource | MCPServerSource | APIToolSource | SkillPackSource;
 
 export interface MCPDiscoveredTool {
   name: string;
@@ -96,6 +101,83 @@ export interface MCPToolInvokeResult {
   success: boolean;
   duration_ms: number;
   result: unknown;
+  error_message: string | null;
+}
+
+export interface APIToolCreate {
+  name: string;
+  description: string;
+  method: "GET" | "POST" | "PUT" | "DELETE";
+  url: string;
+  headers?: Record<string, string> | null;
+  query_params?: Record<string, unknown> | null;
+  body_template?: string | null;
+  params_schema: Record<string, unknown>;
+  response_extract?: string | null;
+  auth_type?: "none" | "bearer" | "api_key" | "basic";
+  auth_config?: Record<string, unknown> | null;
+  timeout_seconds?: number;
+  is_data_source?: boolean;
+  data_type?: "table" | "text" | "list" | "json" | null;
+  is_active?: boolean;
+}
+
+export interface APIToolUpdate {
+  name?: string;
+  description?: string;
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  url?: string;
+  headers?: Record<string, string> | null;
+  query_params?: Record<string, unknown> | null;
+  body_template?: string | null;
+  params_schema?: Record<string, unknown>;
+  response_extract?: string | null;
+  auth_type?: "none" | "bearer" | "api_key" | "basic";
+  auth_config?: Record<string, unknown> | null;
+  timeout_seconds?: number;
+  is_data_source?: boolean;
+  data_type?: "table" | "text" | "list" | "json" | null;
+  is_active?: boolean;
+}
+
+export interface APIToolResponse {
+  id: string;
+  name: string;
+  description: string;
+  method: "GET" | "POST" | "PUT" | "DELETE";
+  url: string;
+  headers: Record<string, string> | null;
+  query_params: Record<string, unknown> | null;
+  body_template: string | null;
+  params_schema: Record<string, unknown>;
+  response_extract: string | null;
+  auth_type: "none" | "bearer" | "api_key" | "basic";
+  auth_config: Record<string, unknown> | null;
+  timeout_seconds: number;
+  is_data_source: boolean;
+  data_type: "table" | "text" | "list" | "json" | null;
+  last_tested_at: string | null;
+  last_test_success: boolean | null;
+  is_active: boolean;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface APIToolTestRequest {
+  args: Record<string, unknown>;
+}
+
+export interface APIToolTestResult {
+  success: boolean;
+  status_code: number | null;
+  latency_ms: number | null;
+  request_url: string | null;
+  request_headers: Record<string, string> | null;
+  request_query_params: Record<string, unknown> | null;
+  request_body: unknown;
+  response_raw: string | null;
+  response_extracted: unknown;
   error_message: string | null;
 }
 

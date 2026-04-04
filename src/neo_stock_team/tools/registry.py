@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-import logging
 import inspect
+import logging
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.tools import BaseTool
 
+from neo_stock_team.repositories.api_tool import get_api_tool
+from neo_stock_team.tools.api_wrapper import build_dynamic_api_tool
 from neo_stock_team.tools.mcp_manager import get_mcp_source_server_name, strip_mcp_tool_prefix
 
 if TYPE_CHECKING:
     from langchain_mcp_adapters.client import MultiServerMCPClient
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -34,12 +37,14 @@ def list_tools() -> list[str]:
 async def resolve_tool_sources(
     tool_sources: list[dict[str, Any]],
     *,
+    session: AsyncSession | None = None,
     mcp_client: MultiServerMCPClient | None = None,
 ) -> list[BaseTool]:
     """统一解析 tool_sources 为 BaseTool 列表。
 
     - type=local: 从本地注册表查找
     - type=mcp: 从 MultiServerMCPClient 获取工具
+    - type=api: 从数据库加载 API 工具并动态包装
     - type=skill: 二期，跳过并警告
     """
     tools: list[BaseTool] = []
@@ -73,6 +78,17 @@ async def resolve_tool_sources(
                     t for t in mcp_tools if strip_mcp_tool_prefix(server_name, t.name) in allowed_set
                 ]
             tools.extend(mcp_tools)
+
+        elif source_type == "api":
+            if session is None:
+                raise ValueError("解析 API 工具源时必须提供数据库 session")
+            tool_id = source["api_tool_id"]
+            api_tool = await get_api_tool(session, tool_id)
+            if api_tool is None:
+                raise ValueError(f"API 工具不存在: {tool_id}")
+            if not api_tool.is_active:
+                raise ValueError(f"API 工具已禁用: {api_tool.name}")
+            tools.append(build_dynamic_api_tool(api_tool))
 
         elif source_type == "skill":
             logger.warning("Skill Pack 工具源为二期功能，跳过: skill_id=%s", source.get("skill_id"))

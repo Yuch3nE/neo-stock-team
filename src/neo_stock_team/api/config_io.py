@@ -5,9 +5,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from neo_stock_team.api.deps import get_current_user
 from neo_stock_team.config import get_settings
 from neo_stock_team.db.session import get_session
+from neo_stock_team.models.api_tool import APITool
 from neo_stock_team.models.mcp_server import MCPServer
 from neo_stock_team.models.user import User
 from neo_stock_team.repositories import agent as agent_repo
+from neo_stock_team.repositories import api_tool as api_tool_repo
 from neo_stock_team.repositories import department as dept_repo
 from neo_stock_team.repositories import mcp_server as mcp_repo
 from neo_stock_team.repositories import workflow as wf_repo
@@ -39,12 +41,13 @@ async def import_config(
         return {
             "status": "valid",
             "mcp_servers": len(config.mcp_servers or []),
+            "api_tools": len(config.api_tools or []),
             "agents": len(config.agents or []),
             "departments": len(config.departments or []),
             "workflow": config.workflow is not None,
         }
 
-    created = {"mcp_servers": [], "agents": [], "departments": [], "workflow": None}
+    created = {"mcp_servers": [], "api_tools": [], "agents": [], "departments": [], "workflow": None}
 
     if config.mcp_servers:
         settings = get_settings()
@@ -70,6 +73,36 @@ async def import_config(
                 await session.commit()
                 await session.refresh(server)
                 created["mcp_servers"].append({"id": item.id, "action": "created"})
+
+    if config.api_tools:
+        for item in config.api_tools:
+            existing = await api_tool_repo.get_api_tool(session, item.id, owner_id=current_user.id)
+            data = {
+                "name": item.name,
+                "description": item.description,
+                "method": item.method,
+                "url": item.url,
+                "headers": item.headers,
+                "query_params": item.query_params,
+                "body_template": item.body_template,
+                "params_schema": item.params_schema,
+                "response_extract": item.response_extract,
+                "auth_type": item.auth_type,
+                "auth_config": item.auth_config,
+                "timeout_seconds": item.timeout_seconds,
+                "is_data_source": item.is_data_source,
+                "data_type": item.data_type,
+                "is_active": item.is_active,
+            }
+            if existing:
+                await api_tool_repo.update_api_tool(session, existing, **data)
+                created["api_tools"].append({"id": item.id, "action": "updated"})
+            else:
+                tool = APITool(id=item.id, owner_id=current_user.id, **data)
+                session.add(tool)
+                await session.commit()
+                await session.refresh(tool)
+                created["api_tools"].append({"id": item.id, "action": "created"})
 
     # 导入 Agents
     if config.agents:
@@ -173,6 +206,7 @@ async def export_config(
                         agent_ids.add(dp.judge_agent_id)
 
         mcp_server_ids: set[str] = set()
+        api_tool_ids: set[str] = set()
         if agent_ids:
             agents_out = []
             for aid in agent_ids:
@@ -192,6 +226,8 @@ async def export_config(
                         for source in ag.tool_sources_json:
                             if source.get("type") == "mcp" and source.get("mcp_server_id"):
                                 mcp_server_ids.add(source["mcp_server_id"])
+                            if source.get("type") == "api" and source.get("api_tool_id"):
+                                api_tool_ids.add(source["api_tool_id"])
                     agents_out.append(entry)
             result["agents"] = agents_out
 
@@ -242,6 +278,40 @@ async def export_config(
             if servers_out:
                 result["mcp_servers"] = servers_out
 
+        if api_tool_ids:
+            tools_out = []
+            for tool_id in api_tool_ids:
+                tool = await api_tool_repo.get_api_tool(session, tool_id, owner_id=owner_id)
+                if tool is None:
+                    continue
+                entry = {
+                    "id": tool.id,
+                    "name": tool.name,
+                    "description": tool.description,
+                    "method": tool.method,
+                    "url": tool.url,
+                    "params_schema": tool.params_schema,
+                    "auth_type": tool.auth_type or "none",
+                    "timeout_seconds": tool.timeout_seconds,
+                    "is_data_source": tool.is_data_source,
+                    "is_active": tool.is_active,
+                }
+                if tool.headers:
+                    entry["headers"] = tool.headers
+                if tool.query_params:
+                    entry["query_params"] = tool.query_params
+                if tool.body_template:
+                    entry["body_template"] = tool.body_template
+                if tool.response_extract:
+                    entry["response_extract"] = tool.response_extract
+                if tool.auth_config:
+                    entry["auth_config"] = tool.auth_config
+                if tool.data_type:
+                    entry["data_type"] = tool.data_type
+                tools_out.append(entry)
+            if tools_out:
+                result["api_tools"] = tools_out
+
         # 导出 Workflow
         result["workflow"] = {
             "name": wf.name,
@@ -272,6 +342,11 @@ async def export_config(
                 for source in ag.tool_sources_json
                 if source.get("type") == "mcp" and source.get("mcp_server_id")
             ]
+            api_tool_ids = [
+                source["api_tool_id"]
+                for source in ag.tool_sources_json
+                if source.get("type") == "api" and source.get("api_tool_id")
+            ]
             if mcp_server_ids:
                 servers_out = []
                 for server_id in mcp_server_ids:
@@ -295,6 +370,39 @@ async def export_config(
                     servers_out.append(server_entry)
                 if servers_out:
                     entry["mcp_servers"] = servers_out
+            if api_tool_ids:
+                tools_out = []
+                for tool_id in api_tool_ids:
+                    tool = await api_tool_repo.get_api_tool(session, tool_id, owner_id=owner_id)
+                    if tool is None:
+                        continue
+                    tool_entry = {
+                        "id": tool.id,
+                        "name": tool.name,
+                        "description": tool.description,
+                        "method": tool.method,
+                        "url": tool.url,
+                        "params_schema": tool.params_schema,
+                        "auth_type": tool.auth_type or "none",
+                        "timeout_seconds": tool.timeout_seconds,
+                        "is_data_source": tool.is_data_source,
+                        "is_active": tool.is_active,
+                    }
+                    if tool.headers:
+                        tool_entry["headers"] = tool.headers
+                    if tool.query_params:
+                        tool_entry["query_params"] = tool.query_params
+                    if tool.body_template:
+                        tool_entry["body_template"] = tool.body_template
+                    if tool.response_extract:
+                        tool_entry["response_extract"] = tool.response_extract
+                    if tool.auth_config:
+                        tool_entry["auth_config"] = tool.auth_config
+                    if tool.data_type:
+                        tool_entry["data_type"] = tool.data_type
+                    tools_out.append(tool_entry)
+                if tools_out:
+                    entry["api_tools"] = tools_out
         yaml_str = yaml.dump(entry, allow_unicode=True, default_flow_style=False, sort_keys=False)
         from fastapi.responses import Response
 

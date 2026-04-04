@@ -19,6 +19,25 @@ class YAMLMCPServerConfig(BaseModel):
     is_active: bool = True
 
 
+class YAMLAPIToolConfig(BaseModel):
+    id: str
+    name: str
+    description: str
+    method: str
+    url: str
+    headers: dict[str, str] | None = None
+    query_params: dict[str, object] | None = None
+    body_template: str | None = None
+    params_schema: dict[str, object]
+    response_extract: str | None = None
+    auth_type: str = "none"
+    auth_config: dict[str, object] | None = None
+    timeout_seconds: int = 30
+    is_data_source: bool = False
+    data_type: str | None = None
+    is_active: bool = True
+
+
 class YAMLAgentConfig(BaseModel):
     id: str
     name: str
@@ -49,6 +68,7 @@ class YAMLWorkflowConfig(BaseModel):
 class YAMLConfig(BaseModel):
     version: str = "1"
     mcp_servers: list[YAMLMCPServerConfig] | None = None
+    api_tools: list[YAMLAPIToolConfig] | None = None
     agents: list[YAMLAgentConfig] | None = None
     departments: list[YAMLDepartmentConfig] | None = None
     workflow: YAMLWorkflowConfig | None = None

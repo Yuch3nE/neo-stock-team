@@ -33,6 +33,10 @@ llm_configs_migration = _load_migration_module(
     "12666e63e855_add_llm_configs_table.py",
     "llm_configs_migration",
 )
+api_tools_migration = _load_migration_module(
+    "8e42cf4d1f8b_add_api_tools_table.py",
+    "api_tools_migration",
+)
 
 
 def test_add_failure_reason_migration_adds_nullable_text_column(monkeypatch):
@@ -98,5 +102,59 @@ def test_add_llm_configs_migration_creates_expected_columns(monkeypatch):
         assert required in column_names
 
     assert captured["index_table_name"] == "llm_configs"
+    assert captured["index_columns"] == ["owner_id"]
+    assert captured["index_unique"] is False
+
+
+def test_add_api_tools_migration_creates_expected_columns(monkeypatch):
+    """api_tools 迁移应创建包含核心字段的完整表结构。"""
+
+    captured: dict[str, object] = {}
+
+    def fake_create_table(table_name: str, *columns: sa.Column, **kwargs: object) -> None:
+        captured["table_name"] = table_name
+        captured["columns"] = columns
+        captured["kwargs"] = kwargs
+
+    def fake_create_index(index_name: str, table_name: str, columns: list[str], *, unique: bool) -> None:
+        captured["index_name"] = index_name
+        captured["index_table_name"] = table_name
+        captured["index_columns"] = columns
+        captured["index_unique"] = unique
+
+    monkeypatch.setattr(api_tools_migration.op, "create_table", fake_create_table)
+    monkeypatch.setattr(api_tools_migration.op, "create_index", fake_create_index)
+    monkeypatch.setattr(api_tools_migration.op, "f", lambda name: name)
+
+    api_tools_migration.upgrade()
+
+    assert captured["table_name"] == "api_tools"
+    columns = captured["columns"]
+    assert isinstance(columns, tuple)
+    assert columns, "迁移不应创建空表"
+
+    column_names = [col.name for col in columns if isinstance(col, sa.Column)]
+    for required in [
+        "id",
+        "name",
+        "description",
+        "method",
+        "url",
+        "query_params",
+        "params_schema",
+        "auth_type",
+        "auth_config",
+        "timeout_seconds",
+        "is_data_source",
+        "last_tested_at",
+        "last_test_success",
+        "is_active",
+        "owner_id",
+        "created_at",
+        "updated_at",
+    ]:
+        assert required in column_names
+
+    assert captured["index_table_name"] == "api_tools"
     assert captured["index_columns"] == ["owner_id"]
     assert captured["index_unique"] is False

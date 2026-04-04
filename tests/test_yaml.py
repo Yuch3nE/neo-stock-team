@@ -41,6 +41,22 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
                 "headers": {"Authorization": "Bearer secret-token"},
             }
         ],
+        "api_tools": [
+            {
+                "id": "yaml_quote_api",
+                "name": "get_quote",
+                "description": "获取实时行情",
+                "method": "GET",
+                "url": "https://api.example.com/stocks/{symbol}",
+                "params_schema": {
+                    "type": "object",
+                    "properties": {"symbol": {"type": "string"}},
+                    "required": ["symbol"],
+                },
+                "is_data_source": True,
+                "data_type": "json",
+            }
+        ],
         "agents": [
             {
                 "id": "yaml_agent_1",
@@ -50,6 +66,7 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
                 "tool_sources": [
                     {"type": "local", "name": "search"},
                     {"type": "mcp", "mcp_server_id": "yaml_finance_mcp", "tools": None},
+                    {"type": "api", "api_tool_id": "yaml_quote_api"},
                 ],
             }
         ],
@@ -97,6 +114,8 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
     assert exported["mcp_servers"][0]["id"] == "yaml_finance_mcp"
     assert "headers" not in exported["mcp_servers"][0]
     assert exported["agents"][0]["tool_sources"][1]["mcp_server_id"] == "yaml_finance_mcp"
+    assert exported["agents"][0]["tool_sources"][2]["api_tool_id"] == "yaml_quote_api"
+    assert exported["api_tools"][0]["id"] == "yaml_quote_api"
 
 
 @pytest.mark.asyncio

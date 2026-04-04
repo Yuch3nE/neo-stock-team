@@ -306,5 +306,9 @@ class DebateMode(WorkMode):
     ) -> tuple[BaseChatModel, list[BaseTool]]:
         """初始化 Agent 的 LLM model 和 tools，供多轮复用。"""
         model = await resolve_model_config(agent.model_config_dict, session)
-        tools = await resolve_tool_sources(agent.tool_sources or [], mcp_client=mcp_client)
+        tools = await resolve_tool_sources(
+            agent.tool_sources or [],
+            session=session,
+            mcp_client=mcp_client,
+        )
         return model, tools

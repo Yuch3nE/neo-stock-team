@@ -232,6 +232,7 @@ async def _execute_simplified(
 
     tools = await resolve_tool_sources(
         agent.tool_sources or [],
+        session=session,
         mcp_client=mcp_client,
     )
 
@@ -314,6 +315,7 @@ async def _execute_standard(
 
     manager_tools = await resolve_tool_sources(
         manager.tool_sources or [],
+        session=session,
         mcp_client=mcp_client,
     )
 

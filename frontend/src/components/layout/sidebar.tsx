@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bot, Building2, Cpu, GitFork, History, LayoutDashboard, LogOut, Moon, PanelsTopLeft, Plug, Sun, TerminalSquare } from "lucide-react";
+import { Bot, Building2, Cpu, GitFork, History, LayoutDashboard, LogOut, Moon, PanelsTopLeft, Plug, Sun, TerminalSquare, Wrench } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,7 @@ const navSections: NavSection[] = [
       { href: "/workflows", label: "流程", description: "编排任务步骤与执行顺序", icon: GitFork },
       { href: "/models", label: "模型", description: "管理可用的大模型配置", icon: Cpu },
       { href: "/mcp-servers", label: "工具服务", description: "接入外部工具和数据能力", icon: Plug },
+      { href: "/api-tools", label: "API 工具", description: "把 HTTP API 包装成可复用工具", icon: Wrench },
     ],
   },
   {
