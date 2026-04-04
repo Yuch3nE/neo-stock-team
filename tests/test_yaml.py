@@ -44,15 +44,50 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
         "api_tools": [
             {
                 "id": "yaml_quote_api",
-                "name": "get_quote",
-                "description": "获取实时行情",
-                "method": "GET",
-                "url": "https://api.example.com/stocks/{symbol}",
-                "params_schema": {
-                    "type": "object",
-                    "properties": {"symbol": {"type": "string"}},
-                    "required": ["symbol"],
-                },
+                "name": "search_attractions",
+                "description": "查询景点",
+                "method": "POST",
+                "url": "https://api.example.com/attractions/{city}",
+                "request_content_type": "application/json",
+                "input_params": [
+                    {
+                        "name": "city",
+                        "description": "城市名称",
+                        "type": "string",
+                        "location": "path",
+                        "required": True,
+                        "fill_mode": "llm",
+                    },
+                    {
+                        "name": "keyword",
+                        "description": "景点关键词",
+                        "type": "string",
+                        "location": "body",
+                        "required": False,
+                        "fill_mode": "llm",
+                    },
+                ],
+                "output_params": [
+                    {
+                        "name": "city",
+                        "description": "城市名称",
+                        "type": "string",
+                        "children": [],
+                    },
+                    {
+                        "name": "attractions",
+                        "description": "景点列表",
+                        "type": "array",
+                        "children": [],
+                    },
+                ],
+                "examples": [
+                    {
+                        "query": "帮我找杭州热门景点",
+                        "input_param": "city",
+                        "value": "杭州",
+                    }
+                ],
                 "is_data_source": True,
                 "data_type": "json",
             }
@@ -116,6 +151,9 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
     assert exported["agents"][0]["tool_sources"][1]["mcp_server_id"] == "yaml_finance_mcp"
     assert exported["agents"][0]["tool_sources"][2]["api_tool_id"] == "yaml_quote_api"
     assert exported["api_tools"][0]["id"] == "yaml_quote_api"
+    assert exported["api_tools"][0]["request_content_type"] == "application/json"
+    assert exported["api_tools"][0]["input_params"][0]["location"] == "path"
+    assert exported["api_tools"][0]["output_params"][1]["name"] == "attractions"
 
 
 @pytest.mark.asyncio

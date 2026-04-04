@@ -10,16 +10,58 @@ from neo_stock_team.models.agent import Agent
 @pytest.fixture
 def api_tool_payload() -> dict:
     return {
-        "name": "get_quote",
-        "description": "获取实时行情",
-        "method": "GET",
-        "url": "https://api.example.com/stocks/{symbol}",
-        "query_params": {"market": "cn"},
-        "params_schema": {
-            "type": "object",
-            "properties": {"symbol": {"type": "string"}},
-            "required": ["symbol"],
-        },
+        "name": "景点搜索",
+        "description": "按城市查询热门景点",
+        "method": "POST",
+        "url": "https://api.example.com/attractions/{city}",
+        "request_content_type": "application/json",
+        "input_params": [
+            {
+                "name": "city",
+                "description": "要查询的城市名称",
+                "type": "string",
+                "location": "path",
+                "required": True,
+                "fill_mode": "llm",
+            },
+            {
+                "name": "keyword",
+                "description": "景点关键词",
+                "type": "string",
+                "location": "body",
+                "required": False,
+                "fill_mode": "llm",
+            },
+            {
+                "name": "page",
+                "description": "页码",
+                "type": "integer",
+                "location": "query",
+                "required": False,
+                "fill_mode": "llm",
+            },
+        ],
+        "output_params": [
+            {
+                "name": "city",
+                "description": "城市名称",
+                "type": "string",
+                "children": [],
+            },
+            {
+                "name": "attractions",
+                "description": "景点列表及详细信息",
+                "type": "array",
+                "children": [],
+            },
+        ],
+        "examples": [
+            {
+                "query": "帮我找杭州西湖周边景点",
+                "input_param": "city",
+                "value": "杭州",
+            }
+        ],
         "auth_type": "none",
         "timeout_seconds": 20,
         "is_data_source": True,
@@ -28,7 +70,7 @@ def api_tool_payload() -> dict:
     }
 
 
-def test_api_tool_create_rejects_body_template_for_get():
+def test_api_tool_create_rejects_body_param_for_get():
     from neo_stock_team.schemas.api_tool import APIToolCreate
 
     with pytest.raises(ValueError, match="GET/DELETE"):
@@ -36,24 +78,50 @@ def test_api_tool_create_rejects_body_template_for_get():
             name="bad_get",
             description="bad",
             method="GET",
-            url="https://api.example.com/items",
-            body_template='{"symbol": "{symbol}"}',
-            params_schema={"type": "object"},
+            url="https://api.example.com/items/{symbol}",
+            request_content_type="application/json",
+            input_params=[
+                {
+                    "name": "symbol",
+                    "description": "股票代码",
+                    "type": "string",
+                    "location": "path",
+                    "required": True,
+                    "fill_mode": "llm",
+                },
+                {
+                    "name": "limit",
+                    "description": "条数",
+                    "type": "integer",
+                    "location": "body",
+                    "required": False,
+                    "fill_mode": "llm",
+                },
+            ],
         )
 
 
-def test_api_tool_create_accepts_post_body_template():
+def test_api_tool_create_requires_path_params_to_match_url():
     from neo_stock_team.schemas.api_tool import APIToolCreate
 
-    model = APIToolCreate(
-        name="create_order",
-        description="创建订单",
-        method="POST",
-        url="https://api.example.com/orders",
-        body_template='{"symbol": "{symbol}", "amount": {amount}}',
-        params_schema={"type": "object"},
-    )
-    assert model.body_template is not None
+    with pytest.raises(ValueError, match="URL 占位符"):
+        APIToolCreate(
+            name="create_order",
+            description="创建订单",
+            method="POST",
+            url="https://api.example.com/orders/{symbol}",
+            request_content_type="application/json",
+            input_params=[
+                {
+                    "name": "amount",
+                    "description": "下单数量",
+                    "type": "integer",
+                    "location": "body",
+                    "required": True,
+                    "fill_mode": "llm",
+                }
+            ],
+        )
 
 
 @pytest.mark.asyncio
@@ -63,15 +131,19 @@ async def test_create_api_tool(client: AsyncClient, auth_headers: dict[str, str]
     resp = await client.post("/api/api-tools", json=api_tool_payload, headers=auth_headers)
     assert resp.status_code == 201
     data = resp.json()
-    assert data["name"] == "get_quote"
-    assert data["method"] == "GET"
-    assert data["url"] == "https://api.example.com/stocks/{symbol}"
+    assert data["name"] == "景点搜索"
+    assert data["method"] == "POST"
+    assert data["url"] == "https://api.example.com/attractions/{city}"
+    assert data["request_content_type"] == "application/json"
     assert data["is_data_source"] is True
     assert data["last_test_success"] is None
+    assert data["input_params"][0]["location"] == "path"
+    assert data["output_params"][1]["name"] == "attractions"
 
     record = await db_session.scalar(select(APITool).where(APITool.id == data["id"]))
     assert record is not None
-    assert record.query_params == {"market": "cn"}
+    assert record.input_params[0]["name"] == "city"
+    assert record.examples[0]["value"] == "杭州"
 
 
 @pytest.mark.asyncio
@@ -116,12 +188,12 @@ async def test_test_api_tool_updates_status(
             "success": True,
             "status_code": 200,
             "latency_ms": 12,
-            "request_url": "https://api.example.com/stocks/600519",
-            "request_headers": {"Accept": "application/json"},
-            "request_query_params": {"market": "cn", "symbol": "600519"},
-            "request_body": None,
-            "response_raw": '{"price": 123.45}',
-            "response_extracted": {"price": 123.45},
+            "request_url": "https://api.example.com/attractions/杭州",
+            "request_headers": {"X-Trace-Id": "trace-1"},
+            "request_query_params": {"page": 1},
+            "request_body": {"keyword": "西湖"},
+            "response_raw": '{"city":"杭州","attractions":[{"name":"西湖"}]}',
+            "response_extracted": {"city": "杭州", "attractions": [{"name": "西湖"}]},
             "error_message": None,
         }
 
@@ -132,14 +204,15 @@ async def test_test_api_tool_updates_status(
 
     resp = await client.post(
         f"/api/api-tools/{tool_id}/test",
-        json={"args": {"symbol": "600519"}},
+        json={"args": {"city": "杭州", "keyword": "西湖", "page": 1}},
         headers=auth_headers,
     )
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["success"] is True
     assert payload["status_code"] == 200
-    assert payload["response_extracted"] == {"price": 123.45}
+    assert payload["request_body"] == {"keyword": "西湖"}
+    assert payload["response_extracted"] == {"city": "杭州", "attractions": [{"name": "西湖"}]}
 
     record = await db_session.scalar(select(APITool).where(APITool.id == tool_id))
     assert record is not None

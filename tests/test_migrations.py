@@ -158,3 +158,35 @@ def test_add_api_tools_migration_creates_expected_columns(monkeypatch):
     assert captured["index_table_name"] == "api_tools"
     assert captured["index_columns"] == ["owner_id"]
     assert captured["index_unique"] is False
+
+
+def test_refactor_api_tools_migration_replaces_template_fields(monkeypatch):
+    """API 工具产品化迁移应新增结构化字段并移除旧模板字段。"""
+
+    refactor_migration = _load_migration_module(
+        "3bf1cbf4d2ce_refactor_api_tools_product_fields.py",
+        "refactor_api_tools_migration",
+    )
+
+    added_columns: list[sa.Column] = []
+    dropped_columns: list[str] = []
+
+    monkeypatch.setattr(
+        refactor_migration.op,
+        "add_column",
+        lambda table_name, column: added_columns.append(column),
+    )
+    monkeypatch.setattr(
+        refactor_migration.op,
+        "drop_column",
+        lambda table_name, column_name: dropped_columns.append(column_name),
+    )
+
+    refactor_migration.upgrade()
+
+    added_names = [column.name for column in added_columns]
+    for required in ["request_content_type", "input_params", "output_params", "examples"]:
+        assert required in added_names
+
+    for removed in ["headers", "query_params", "body_template", "params_schema", "response_extract"]:
+        assert removed in dropped_columns
