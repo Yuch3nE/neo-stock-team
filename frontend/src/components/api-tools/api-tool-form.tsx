@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -31,6 +31,8 @@ import type {
   APIToolValueType,
 } from "@/types/api";
 
+import { APIToolTestDialog } from "./api-tool-test-dialog";
+
 interface APIToolFormProps {
   initial?: Partial<APIToolResponse>;
   onSubmit: (data: APIToolCreate | APIToolUpdate) => Promise<void>;
@@ -40,6 +42,27 @@ interface APIToolFormProps {
 
 type ApiKeyPlacement = "header" | "query";
 type FormSectionId = "tool-info" | "input-params" | "output-params" | "advanced-settings";
+type FormFieldKey =
+  | "name"
+  | "description"
+  | "serviceBase"
+  | "endpointPath"
+  | "timeoutSeconds"
+  | "bearerTokenEnv"
+  | "apiKeyEnv"
+  | "apiKeyName"
+  | "basicUsernameEnv"
+  | "basicPasswordEnv"
+  | "dataType";
+type FormFieldErrors = Partial<Record<FormFieldKey, string>>;
+type InputParamError = Partial<Record<"row" | "name" | "location", string>>;
+type OutputParamError = {
+  row?: string;
+  name?: string;
+  type?: string;
+  children: OutputParamError[];
+};
+type ExampleError = Partial<Record<"row" | "query" | "input_param" | "value", string>>;
 
 const FORM_SECTIONS: Array<{ id: FormSectionId; label: string }> = [
   { id: "tool-info", label: "工具信息" },
@@ -290,19 +313,80 @@ function SelectTriggerLabel({
   );
 }
 
+function trimOutputParams(params: APIToolOutputParam[]): APIToolOutputParam[] {
+  return params.map((item) => ({
+    ...item,
+    name: item.name.trim(),
+    description: item.description?.trim() ? item.description.trim() : "",
+    children: trimOutputParams(item.children),
+  }));
+}
+
+function createEmptyOutputErrors(params: APIToolOutputParam[]): OutputParamError[] {
+  return params.map((item) => ({
+    children: createEmptyOutputErrors(item.children),
+  }));
+}
+
+function validateOutputParams(params: APIToolOutputParam[]): { errors: OutputParamError[]; hasError: boolean } {
+  let hasError = false;
+  const errors: OutputParamError[] = params.map((param) => ({
+    children: createEmptyOutputErrors(param.children),
+  }));
+
+  const seenNames = new Map<string, number>();
+
+  params.forEach((param, index) => {
+    const trimmedName = param.name.trim();
+    if (!trimmedName) {
+      errors[index].name = "请填写返回字段名称。";
+      errors[index].row = "返回字段需要填写名称，助手才能理解结果结构。";
+      hasError = true;
+    } else {
+      const previousIndex = seenNames.get(trimmedName);
+      if (previousIndex !== undefined) {
+        const message = `返回字段名重复：${trimmedName}`;
+        errors[index].name = message;
+        errors[index].row = message;
+        errors[previousIndex].name = message;
+        errors[previousIndex].row = message;
+        hasError = true;
+      } else {
+        seenNames.set(trimmedName, index);
+      }
+    }
+
+    if (param.children.length && param.type !== "object") {
+      errors[index].type = "只有对象类型才能继续添加子字段。";
+      errors[index].row = "当前字段包含子字段，请把类型改成 Object。";
+      hasError = true;
+    }
+
+    const childValidation = validateOutputParams(param.children);
+    errors[index].children = childValidation.errors;
+    if (childValidation.hasError) {
+      hasError = true;
+    }
+  });
+
+  return { errors, hasError };
+}
+
 interface OutputParamEditorProps {
   params: APIToolOutputParam[];
+  errors: OutputParamError[];
   depth?: number;
   onChange: (params: APIToolOutputParam[]) => void;
 }
 
-function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorProps) {
+function OutputParamEditor({ params, errors, depth = 0, onChange }: OutputParamEditorProps) {
   if (!params.length) return null;
 
   return (
     <div className={cn("flex flex-col gap-3", getOutputDepthPadding(depth))}>
       {params.map((param, index) => {
         const path = [index];
+        const paramError = errors[index] ?? { children: [] };
         return (
           <div key={`${depth}-${index}`} className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/10 p-4">
             <div className="flex items-center justify-between gap-3">
@@ -316,16 +400,20 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
               </Button>
             </div>
 
+            <FieldError>{paramError.row}</FieldError>
+
             <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
-              <Field>
+              <Field data-invalid={!!paramError.name}>
                 <FieldLabel>字段名称</FieldLabel>
                 <Input
                   value={param.name}
                   onChange={(event) =>
                     onChange(updateOutputParamAtPath(params, path, (current) => ({ ...current, name: event.target.value })))
                   }
+                  aria-invalid={!!paramError.name}
                   placeholder="例如：attractions"
                 />
+                <FieldError>{paramError.name}</FieldError>
               </Field>
               <Field>
                 <FieldLabel>字段说明</FieldLabel>
@@ -340,7 +428,7 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
             </div>
 
             <div className="grid gap-3 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
-              <Field>
+              <Field data-invalid={!!paramError.type}>
                 <FieldLabel>类型</FieldLabel>
                 <Select
                   value={param.type}
@@ -354,7 +442,7 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
                     )
                   }
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full" aria-invalid={!!paramError.type}>
                     <SelectTriggerLabel label={getOptionLabel(INPUT_TYPE_OPTIONS, param.type)} />
                   </SelectTrigger>
                   <SelectContent>
@@ -367,6 +455,7 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
                     </SelectGroup>
                   </SelectContent>
                 </Select>
+                <FieldError>{paramError.type}</FieldError>
               </Field>
               <div className="flex items-end">
                 <div className="rounded-lg border border-dashed border-border/60 bg-background/70 px-3 py-2 text-sm text-muted-foreground">
@@ -403,6 +492,7 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
                 {param.children.length ? (
                   <OutputParamEditor
                     params={param.children}
+                    errors={paramError.children}
                     depth={depth + 1}
                     onChange={(children) =>
                       onChange(updateOutputParamAtPath(params, path, (current) => ({ ...current, children })))
@@ -460,6 +550,8 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
   const [formError, setFormError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<FormSectionId>("tool-info");
+  const [draftTool, setDraftTool] = useState<APIToolCreate | null>(null);
+  const [hasValidated, setHasValidated] = useState(false);
 
   const fullUrl = composeUrl(serviceBase, endpointPath);
   const inputParamNames = useMemo(() => inputParams.map((item) => item.name).filter(Boolean), [inputParams]);
@@ -474,6 +566,147 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
     placeholderNames.length > 0
       ? [...pathParamNames].sort().join("|") !== [...placeholderNames].sort().join("|")
       : false;
+  const normalizedInputNames = useMemo(
+    () => inputParams.map((item) => item.name.trim()).filter(Boolean),
+    [inputParams]
+  );
+  const validationState = useMemo(() => {
+    const fieldErrors: FormFieldErrors = {};
+    const inputParamErrors: InputParamError[] = inputParams.map(() => ({}));
+    const exampleErrors: ExampleError[] = examples.map(() => ({}));
+    const trimmedOutputParams = trimOutputParams(outputParams);
+    const outputValidation = validateOutputParams(trimmedOutputParams);
+    const summary: string[] = [];
+
+    if (!name.trim()) fieldErrors.name = "请填写工具名称。";
+    if (!description.trim()) fieldErrors.description = "请填写工具说明。";
+    if (!serviceBase.trim()) fieldErrors.serviceBase = "请填写服务地址。";
+    if (!endpointPath.trim()) fieldErrors.endpointPath = "请填写接口路径。";
+
+    const fullUrlValue = composeUrl(serviceBase, endpointPath);
+    if (serviceBase.trim() && endpointPath.trim()) {
+      try {
+        new URL(fullUrlValue);
+      } catch {
+        fieldErrors.endpointPath = "服务地址和接口路径拼接后不是合法 URL。";
+      }
+    }
+
+    const parsedTimeout = Number(timeoutSeconds);
+    if (!Number.isInteger(parsedTimeout) || parsedTimeout < 1 || parsedTimeout > 120) {
+      fieldErrors.timeoutSeconds = "超时时间必须是 1 到 120 之间的整数。";
+    }
+
+    const seenNames = new Map<string, number>();
+    inputParams.forEach((item, index) => {
+      const trimmedName = item.name.trim();
+      if (!trimmedName) {
+        inputParamErrors[index].name = "请输入参数名称。";
+        inputParamErrors[index].row = "输入参数需要填写名称。";
+      } else {
+        const previousIndex = seenNames.get(trimmedName);
+        if (previousIndex !== undefined) {
+          const message = `输入参数名重复：${trimmedName}`;
+          inputParamErrors[index].name = message;
+          inputParamErrors[index].row = message;
+          inputParamErrors[previousIndex].name = message;
+          inputParamErrors[previousIndex].row = message;
+        } else {
+          seenNames.set(trimmedName, index);
+        }
+      }
+
+      if ((method === "GET" || method === "DELETE") && item.location === "body") {
+        inputParamErrors[index].location = "当前请求方式不能使用 Body 参数。";
+        inputParamErrors[index].row = "GET / DELETE 请求只能使用 Path、Query 或 Header 参数。";
+      }
+    });
+
+    if (hasPathMismatch) {
+      fieldErrors.endpointPath = "接口路径里的占位符需要和 Path 参数完全一致。";
+      inputParams.forEach((item, index) => {
+        if (item.location === "path") {
+          inputParamErrors[index].location = "请检查接口路径占位符和 Path 参数名称是否一致。";
+          inputParamErrors[index].row = "Path 参数还没有和接口路径对齐。";
+        }
+      });
+    }
+
+    examples.forEach((example, index) => {
+      if (!example.query.trim()) {
+        exampleErrors[index].query = "请填写用户提问。";
+        exampleErrors[index].row = "调用示例需要同时填写用户提问、对应参数和示例值。";
+      }
+      if (!example.input_param.trim()) {
+        exampleErrors[index].input_param = "请选择一个输入参数。";
+        exampleErrors[index].row = "调用示例需要同时填写用户提问、对应参数和示例值。";
+      } else if (!normalizedInputNames.includes(example.input_param.trim())) {
+        exampleErrors[index].input_param = "当前示例关联的参数不存在，请重新选择。";
+        exampleErrors[index].row = "调用示例引用了不存在的输入参数。";
+      }
+      if (!example.value.trim()) {
+        exampleErrors[index].value = "请填写示例值。";
+        exampleErrors[index].row = "调用示例需要同时填写用户提问、对应参数和示例值。";
+      }
+    });
+
+    if (authType === "bearer" && !bearerTokenEnv.trim()) {
+      fieldErrors.bearerTokenEnv = "请填写 Bearer Token 对应的环境变量名。";
+    }
+    if (authType === "api_key") {
+      if (!apiKeyEnv.trim()) fieldErrors.apiKeyEnv = "请填写 API Key 对应的环境变量名。";
+      if (!apiKeyName.trim()) fieldErrors.apiKeyName = "请填写 API Key 的传递字段名称。";
+    }
+    if (authType === "basic") {
+      if (!basicUsernameEnv.trim()) fieldErrors.basicUsernameEnv = "请填写用户名环境变量名。";
+      if (!basicPasswordEnv.trim()) fieldErrors.basicPasswordEnv = "请填写密码环境变量名。";
+    }
+    if (isDataSource && !dataType) {
+      fieldErrors.dataType = "作为数据源输出时，请选择结果类型。";
+    }
+
+    if (Object.keys(fieldErrors).length) summary.push("基础信息或高级配置里还有内容需要完善。");
+    if (inputParamErrors.some((item) => Object.keys(item).length > 0)) summary.push("输入参数里还有未完成或冲突的配置。");
+    if (outputValidation.hasError) summary.push("返回结果里还有未完成的字段说明。");
+    if (exampleErrors.some((item) => Object.keys(item).length > 0)) summary.push("调用示例里还有未完成的内容。");
+
+    return {
+      fieldErrors,
+      inputParamErrors,
+      outputParamErrors: outputValidation.errors,
+      exampleErrors,
+      hasError:
+        summary.length > 0,
+      summaryMessage: summary.length
+        ? summary.join(" ")
+        : null,
+      trimmedOutputParams,
+    };
+  }, [
+    authType,
+    basicPasswordEnv,
+    basicUsernameEnv,
+    bearerTokenEnv,
+    dataType,
+    description,
+    endpointPath,
+    examples,
+    hasPathMismatch,
+    inputParams,
+    isDataSource,
+    method,
+    name,
+    normalizedInputNames,
+    outputParams,
+    serviceBase,
+    timeoutSeconds,
+    apiKeyEnv,
+    apiKeyName,
+  ]);
+  const fieldErrors: FormFieldErrors = hasValidated ? validationState.fieldErrors : {};
+  const inputParamErrors: InputParamError[] = hasValidated ? validationState.inputParamErrors : inputParams.map(() => ({}));
+  const outputParamErrors = hasValidated ? validationState.outputParamErrors : createEmptyOutputErrors(outputParams);
+  const exampleErrors: ExampleError[] = hasValidated ? validationState.exampleErrors : examples.map(() => ({}));
 
   useEffect(() => {
     const elements = FORM_SECTIONS.map((section) => document.getElementById(section.id)).filter(
@@ -544,84 +777,73 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
     setExamples((prev) => prev.map((item, currentIndex) => (currentIndex === index ? updater(item) : item)));
   }
 
-  function validatePayload(url: string) {
-    if (!name.trim()) throw new Error("请填写工具名称。");
-    if (!description.trim()) throw new Error("请填写工具说明。");
-    if (!serviceBase.trim()) throw new Error("请填写服务地址。");
-    if (!endpointPath.trim()) throw new Error("请填写接口路径。");
+  function buildPayload(url: string): APIToolCreate {
+    const authConfig = buildAuthConfig({
+      authType,
+      bearerTokenEnv,
+      apiKeyEnv,
+      apiKeyPlacement,
+      apiKeyName,
+      basicUsernameEnv,
+      basicPasswordEnv,
+    });
+
+    return {
+      name: name.trim(),
+      description: description.trim(),
+      method,
+      url,
+      request_content_type: requestContentType,
+      input_params: inputParams.map((item) => ({
+        ...item,
+        name: item.name.trim(),
+        description: item.description?.trim() ? item.description.trim() : undefined,
+      })),
+      output_params: validationState.trimmedOutputParams,
+      examples: examples.map((item) => ({
+        query: item.query.trim(),
+        input_param: item.input_param.trim(),
+        value: item.value.trim(),
+      })),
+      auth_type: authType,
+      auth_config: authConfig ?? null,
+      timeout_seconds: parseInt(timeoutSeconds, 10),
+      is_data_source: isDataSource,
+      data_type: isDataSource ? dataType : null,
+      is_active: isActive,
+    };
+  }
+
+  function ensureReadyForAction(): APIToolCreate | null {
+    setHasValidated(true);
+    if (validationState.hasError) {
+      setFormError(validationState.summaryMessage ?? "请先完善标记为红色的内容，再继续保存或测试。");
+      return null;
+    }
+
     try {
-      new URL(url);
-    } catch {
-      throw new Error("服务地址或接口路径格式不正确，请检查完整请求地址。");
+      const url = composeUrl(serviceBase, endpointPath);
+      const payload = buildPayload(url);
+      setFormError(null);
+      return payload;
+    } catch (error: unknown) {
+      setFormError(error instanceof Error ? error.message : "表单校验失败");
+      return null;
     }
+  }
 
-    const usedInputNames = new Set<string>();
-    for (const item of inputParams) {
-      if (!item.name.trim()) throw new Error("请输入每个输入参数的名称。");
-      if (usedInputNames.has(item.name)) throw new Error(`输入参数名重复：${item.name}`);
-      usedInputNames.add(item.name);
-    }
-
-    if (hasBodyParamConflict) {
-      throw new Error("GET 和 DELETE 请求不能包含 Body 参数，请调整参数传入位置。");
-    }
-
-    if (hasPathMismatch) {
-      throw new Error("接口路径里的占位符需要和 Path 参数完全一致，例如 /items/{id} 对应一个名为 id 的 Path 参数。");
-    }
-
-    for (const example of examples) {
-      if (!example.query.trim() || !example.value.trim()) {
-        throw new Error("示例中的用户提问和示例值都不能为空。");
-      }
-      if (!example.input_param.trim()) {
-        throw new Error("示例需要关联一个输入参数。");
-      }
-    }
+  function handleOpenDraftTest() {
+    const payload = ensureReadyForAction();
+    if (!payload) return;
+    setDraftTool(payload);
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    setFormError(null);
+    const payload = ensureReadyForAction();
+    if (!payload) return;
 
     try {
-      const url = composeUrl(serviceBase, endpointPath);
-      validatePayload(url);
-      const authConfig = buildAuthConfig({
-        authType,
-        bearerTokenEnv,
-        apiKeyEnv,
-        apiKeyPlacement,
-        apiKeyName,
-        basicUsernameEnv,
-        basicPasswordEnv,
-      });
-
-      const payload: APIToolCreate | APIToolUpdate = {
-        name: name.trim(),
-        description: description.trim(),
-        method,
-        url,
-        request_content_type: requestContentType,
-        input_params: inputParams.map((item) => ({
-          ...item,
-          name: item.name.trim(),
-          description: item.description?.trim() ? item.description.trim() : undefined,
-        })),
-        output_params: outputParams,
-        examples: examples.map((item) => ({
-          query: item.query.trim(),
-          input_param: item.input_param.trim(),
-          value: item.value.trim(),
-        })),
-        auth_type: authType,
-        auth_config: authConfig ?? null,
-        timeout_seconds: parseInt(timeoutSeconds, 10) || 30,
-        is_data_source: isDataSource,
-        data_type: isDataSource ? dataType : null,
-        is_active: isActive,
-      };
-
       await onSubmit(payload);
     } catch (error: unknown) {
       setFormError(error instanceof Error ? error.message : "表单校验失败");
@@ -646,55 +868,63 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
             </CardHeader>
             <CardContent>
               <FieldGroup>
-                <Field>
+                <Field data-invalid={!!fieldErrors.name}>
                   <FieldLabel htmlFor="name">工具名称 *</FieldLabel>
                   <Input
                     id="name"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
+                    aria-invalid={!!fieldErrors.name}
                     required
                     maxLength={50}
                     placeholder="例如：景点搜索"
                   />
                   <FieldDescription>给助手看的名字，尽量简短准确。{name.length}/50</FieldDescription>
+                  <FieldError>{fieldErrors.name}</FieldError>
                 </Field>
 
-                <Field>
+                <Field data-invalid={!!fieldErrors.description}>
                   <FieldLabel htmlFor="description">工具说明 *</FieldLabel>
                   <Textarea
                     id="description"
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
+                    aria-invalid={!!fieldErrors.description}
                     rows={4}
                     required
                     maxLength={200}
                     placeholder="例如：按城市名称查询热门景点和简介"
                   />
                   <FieldDescription>告诉助手什么时候该调用这个工具，以及它大致会返回什么。{description.length}/200</FieldDescription>
+                  <FieldError>{fieldErrors.description}</FieldError>
                 </Field>
 
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                  <Field>
+                  <Field data-invalid={!!fieldErrors.serviceBase}>
                     <FieldLabel htmlFor="service-base">服务地址 *</FieldLabel>
                     <Input
                       id="service-base"
                       value={serviceBase}
                       onChange={(event) => setServiceBase(event.target.value)}
+                      aria-invalid={!!fieldErrors.serviceBase}
                       placeholder="例如：https://api.example.com"
                       required
                     />
                     <FieldDescription>只填写域名和服务前缀，不要把具体参数写进这里。</FieldDescription>
+                    <FieldError>{fieldErrors.serviceBase}</FieldError>
                   </Field>
-                  <Field>
+                  <Field data-invalid={!!fieldErrors.endpointPath}>
                     <FieldLabel htmlFor="endpoint-path">接口路径 *</FieldLabel>
                     <Input
                       id="endpoint-path"
                       value={endpointPath}
                       onChange={(event) => setEndpointPath(event.target.value)}
+                      aria-invalid={!!fieldErrors.endpointPath}
                       placeholder="例如：/attractions/{city}"
                       required
                     />
                     <FieldDescription>Path 参数请使用 {"{param}"} 占位符，例如 {"{city}"}。</FieldDescription>
+                    <FieldError>{fieldErrors.endpointPath}</FieldError>
                   </Field>
                 </div>
 
@@ -782,14 +1012,18 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                           </Button>
                         </div>
 
+                        <FieldError>{inputParamErrors[index]?.row}</FieldError>
+
                         <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
-                          <Field>
+                          <Field data-invalid={!!inputParamErrors[index]?.name}>
                             <FieldLabel>参数名称</FieldLabel>
                             <Input
                               value={param.name}
                               onChange={(event) => updateInputParam(index, (current) => ({ ...current, name: event.target.value }))}
+                              aria-invalid={!!inputParamErrors[index]?.name}
                               placeholder="例如：city"
                             />
+                            <FieldError>{inputParamErrors[index]?.name}</FieldError>
                           </Field>
 
                           <Field>
@@ -826,7 +1060,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                             </Select>
                           </Field>
 
-                          <Field>
+                          <Field data-invalid={!!inputParamErrors[index]?.location}>
                             <FieldLabel>传入位置</FieldLabel>
                             <Select
                               value={param.location}
@@ -837,7 +1071,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                                 }))
                               }
                             >
-                              <SelectTrigger className="w-full">
+                              <SelectTrigger className="w-full" aria-invalid={!!inputParamErrors[index]?.location}>
                                 <SelectTriggerLabel label={getOptionLabel(INPUT_LOCATION_OPTIONS, param.location)} />
                               </SelectTrigger>
                               <SelectContent>
@@ -850,6 +1084,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                                 </SelectGroup>
                               </SelectContent>
                             </Select>
+                            <FieldError>{inputParamErrors[index]?.location}</FieldError>
                           </Field>
 
                           <Field>
@@ -937,7 +1172,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
             <CardContent>
               <div className="flex flex-col gap-4">
                 {outputParams.length ? (
-                  <OutputParamEditor params={outputParams} onChange={setOutputParams} />
+                  <OutputParamEditor params={outputParams} errors={outputParamErrors} onChange={setOutputParams} />
                 ) : (
                   <Empty className="border border-dashed border-border/70 bg-muted/20 py-10">
                     <EmptyHeader>
@@ -972,16 +1207,19 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                     <div className="flex flex-col gap-3">
                       {examples.map((example, index) => (
                         <div key={index} className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/10 p-4">
+                          <FieldError>{exampleErrors[index]?.row}</FieldError>
                           <div className="grid gap-3 xl:grid-cols-[minmax(0,1.2fr)_220px_minmax(0,1fr)_auto] xl:items-start">
-                            <Field>
+                            <Field data-invalid={!!exampleErrors[index]?.query}>
                               <FieldLabel>用户提问</FieldLabel>
                               <Input
                                 value={example.query}
                                 onChange={(event) => updateExample(index, (current) => ({ ...current, query: event.target.value }))}
+                                aria-invalid={!!exampleErrors[index]?.query}
                                 placeholder="例如：帮我查一下杭州的热门景点"
                               />
+                              <FieldError>{exampleErrors[index]?.query}</FieldError>
                             </Field>
-                            <Field>
+                            <Field data-invalid={!!exampleErrors[index]?.input_param}>
                               <FieldLabel>对应参数</FieldLabel>
                               <Select
                                 value={inputParamNames.includes(example.input_param) ? example.input_param : "__none__"}
@@ -992,7 +1230,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                                   }))
                                 }
                               >
-                                <SelectTrigger className="w-full">
+                                <SelectTrigger className="w-full" aria-invalid={!!exampleErrors[index]?.input_param}>
                                   <SelectTriggerLabel
                                     label={inputParamNames.includes(example.input_param) ? example.input_param : "暂不关联"}
                                     placeholder="请选择一个输入参数"
@@ -1011,14 +1249,17 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                                   </SelectGroup>
                                 </SelectContent>
                               </Select>
+                              <FieldError>{exampleErrors[index]?.input_param}</FieldError>
                             </Field>
-                            <Field>
+                            <Field data-invalid={!!exampleErrors[index]?.value}>
                               <FieldLabel>示例值</FieldLabel>
                               <Input
                                 value={example.value}
                                 onChange={(event) => updateExample(index, (current) => ({ ...current, value: event.target.value }))}
+                                aria-invalid={!!exampleErrors[index]?.value}
                                 placeholder="例如：杭州"
                               />
+                              <FieldError>{exampleErrors[index]?.value}</FieldError>
                             </Field>
                             <div className="flex items-end justify-end">
                               <Button type="button" variant="ghost" size="icon-sm" onClick={() => setExamples((prev) => prev.filter((_, currentIndex) => currentIndex !== index))}>
@@ -1072,14 +1313,16 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                   </Field>
 
                   {authType === "bearer" ? (
-                    <Field>
+                    <Field data-invalid={!!fieldErrors.bearerTokenEnv}>
                       <FieldLabel htmlFor="bearer-token-env">Token 环境变量名</FieldLabel>
                       <Input
                         id="bearer-token-env"
                         value={bearerTokenEnv}
                         onChange={(event) => setBearerTokenEnv(event.target.value)}
+                        aria-invalid={!!fieldErrors.bearerTokenEnv}
                         placeholder="例如：ATTRACTIONS_API_TOKEN"
                       />
+                      <FieldError>{fieldErrors.bearerTokenEnv}</FieldError>
                     </Field>
                   ) : null}
 
@@ -1099,46 +1342,54 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                           </SelectContent>
                         </Select>
                       </Field>
-                      <Field>
+                      <Field data-invalid={!!fieldErrors.apiKeyName}>
                         <FieldLabel htmlFor="api-key-name">{apiKeyPlacement === "header" ? "请求头名称" : "查询参数名称"}</FieldLabel>
                         <Input
                           id="api-key-name"
                           value={apiKeyName}
                           onChange={(event) => setApiKeyName(event.target.value)}
+                          aria-invalid={!!fieldErrors.apiKeyName}
                           placeholder={apiKeyPlacement === "header" ? "例如：X-API-Key" : "例如：api_key"}
                         />
+                        <FieldError>{fieldErrors.apiKeyName}</FieldError>
                       </Field>
-                      <Field>
+                      <Field data-invalid={!!fieldErrors.apiKeyEnv}>
                         <FieldLabel htmlFor="api-key-env">API Key 环境变量名</FieldLabel>
                         <Input
                           id="api-key-env"
                           value={apiKeyEnv}
                           onChange={(event) => setApiKeyEnv(event.target.value)}
+                          aria-invalid={!!fieldErrors.apiKeyEnv}
                           placeholder="例如：ATTRACTIONS_API_KEY"
                         />
+                        <FieldError>{fieldErrors.apiKeyEnv}</FieldError>
                       </Field>
                     </div>
                   ) : null}
 
                   {authType === "basic" ? (
                     <div className="grid gap-4 md:grid-cols-2">
-                      <Field>
+                      <Field data-invalid={!!fieldErrors.basicUsernameEnv}>
                         <FieldLabel htmlFor="basic-username-env">用户名环境变量名</FieldLabel>
                         <Input
                           id="basic-username-env"
                           value={basicUsernameEnv}
                           onChange={(event) => setBasicUsernameEnv(event.target.value)}
+                          aria-invalid={!!fieldErrors.basicUsernameEnv}
                           placeholder="例如：ATTRACTIONS_API_USER"
                         />
+                        <FieldError>{fieldErrors.basicUsernameEnv}</FieldError>
                       </Field>
-                      <Field>
+                      <Field data-invalid={!!fieldErrors.basicPasswordEnv}>
                         <FieldLabel htmlFor="basic-password-env">密码环境变量名</FieldLabel>
                         <Input
                           id="basic-password-env"
                           value={basicPasswordEnv}
                           onChange={(event) => setBasicPasswordEnv(event.target.value)}
+                          aria-invalid={!!fieldErrors.basicPasswordEnv}
                           placeholder="例如：ATTRACTIONS_API_PASSWORD"
                         />
+                        <FieldError>{fieldErrors.basicPasswordEnv}</FieldError>
                       </Field>
                     </div>
                   ) : null}
@@ -1159,10 +1410,10 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                   </Field>
 
                   {isDataSource ? (
-                    <Field>
+                    <Field data-invalid={!!fieldErrors.dataType}>
                       <FieldLabel>结果类型</FieldLabel>
                       <Select value={dataType} onValueChange={(value) => setDataType((value as APIToolDataType | null) ?? "json")}>
-                        <SelectTrigger className="w-full md:w-60">
+                        <SelectTrigger className="w-full md:w-60" aria-invalid={!!fieldErrors.dataType}>
                           <SelectTriggerLabel label={getOptionLabel(DATA_TYPE_OPTIONS, dataType)} />
                         </SelectTrigger>
                         <SelectContent>
@@ -1175,6 +1426,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                           </SelectGroup>
                         </SelectContent>
                       </Select>
+                      <FieldError>{fieldErrors.dataType}</FieldError>
                     </Field>
                   ) : null}
                 </FieldSet>
@@ -1185,7 +1437,7 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                   <FieldLegend>其他设置</FieldLegend>
 
                   <div className="grid gap-4 md:grid-cols-[200px_minmax(0,1fr)]">
-                    <Field>
+                    <Field data-invalid={!!fieldErrors.timeoutSeconds}>
                       <FieldLabel htmlFor="timeout-seconds">超时时间（秒）</FieldLabel>
                       <Input
                         id="timeout-seconds"
@@ -1194,7 +1446,9 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                         type="number"
                         min={1}
                         max={120}
+                        aria-invalid={!!fieldErrors.timeoutSeconds}
                       />
+                      <FieldError>{fieldErrors.timeoutSeconds}</FieldError>
                     </Field>
 
                     <Field orientation="horizontal">
@@ -1217,25 +1471,37 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
             <CardDescription>按顺序完成 4 个步骤，右侧会显示当前正在编辑的区域。</CardDescription>
           </CardHeader>
           <CardContent>
-            <ScrollArea className="max-h-[70vh]">
-              <div className="flex flex-col gap-2">
-                {FORM_SECTIONS.map((section) => (
-                  <Button
-                    key={section.id}
-                    type="button"
-                    variant={activeSection === section.id ? "secondary" : "ghost"}
-                    className="h-auto justify-between px-3 py-2"
-                    onClick={() => scrollToSection(section.id)}
-                  >
-                    <div className="flex items-center gap-2">
-                      <ChevronRight className={cn(activeSection === section.id && "text-primary")} />
-                      <span>{section.label}</span>
-                    </div>
-                    <Badge variant={activeSection === section.id ? "default" : "outline"}>{getSectionSummary(section.id)}</Badge>
-                  </Button>
-                ))}
+            <div className="flex flex-col gap-5">
+              <ScrollArea className="max-h-[56vh]">
+                <div className="flex flex-col gap-2">
+                  {FORM_SECTIONS.map((section) => (
+                    <Button
+                      key={section.id}
+                      type="button"
+                      variant={activeSection === section.id ? "secondary" : "ghost"}
+                      className="h-auto justify-between px-3 py-2"
+                      onClick={() => scrollToSection(section.id)}
+                    >
+                      <div className="flex items-center gap-2">
+                        <ChevronRight className={cn(activeSection === section.id && "text-primary")} />
+                        <span>{section.label}</span>
+                      </div>
+                      <Badge variant={activeSection === section.id ? "default" : "outline"}>{getSectionSummary(section.id)}</Badge>
+                    </Button>
+                  ))}
+                </div>
+              </ScrollArea>
+
+              <div className="rounded-lg border border-border/70 bg-muted/20 p-4">
+                <div className="flex flex-col gap-1">
+                  <div className="text-sm font-medium">接口验证</div>
+                  <p className="text-sm text-muted-foreground">不必先保存，先用当前配置试一次请求，确认参数位置、认证和返回结果都正确。</p>
+                </div>
+                <Button type="button" variant="outline" className="mt-4 w-full" onClick={handleOpenDraftTest}>
+                  保存前测试
+                </Button>
               </div>
-            </ScrollArea>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -1244,10 +1510,15 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
         <Button type="button" variant="outline" onClick={() => window.history.back()}>
           取消
         </Button>
+        <Button type="button" variant="outline" onClick={handleOpenDraftTest}>
+          保存前测试
+        </Button>
         <Button type="submit" disabled={loading}>
           {submitLabel}
         </Button>
       </div>
+
+      <APIToolTestDialog tool={null} draftTool={draftTool} onClose={() => setDraftTool(null)} />
     </form>
   );
 }

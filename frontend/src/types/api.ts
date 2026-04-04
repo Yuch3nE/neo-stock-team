@@ -195,6 +195,11 @@ export interface APIToolTestRequest {
   args: Record<string, unknown>;
 }
 
+export interface APIToolDraftTestRequest {
+  tool: APIToolCreate;
+  args: Record<string, unknown>;
+}
+
 export interface APIToolTestResult {
   success: boolean;
   status_code: number | null;

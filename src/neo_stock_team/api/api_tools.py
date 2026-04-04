@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,7 @@ from neo_stock_team.models.user import User
 from neo_stock_team.repositories import api_tool as api_tool_repo
 from neo_stock_team.schemas.api_tool import (
     APIToolCreate,
+    APIToolDraftTestRequest,
     APIToolResponse,
     APIToolTestRequest,
     APIToolTestResult,
@@ -70,6 +72,20 @@ def _validate_next_state(current_tool, data: dict) -> None:
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
+
+
+def _build_runtime_tool(data: APIToolCreate | dict) -> SimpleNamespace:
+    payload = data.model_dump() if isinstance(data, APIToolCreate) else data
+    return SimpleNamespace(
+        name=payload["name"],
+        description=payload["description"],
+        method=payload["method"],
+        url=payload["url"],
+        input_params=payload.get("input_params") or [],
+        auth_type=payload.get("auth_type") or "none",
+        auth_config=payload.get("auth_config"),
+        timeout_seconds=payload.get("timeout_seconds", 30),
+    )
 
 
 @router.post("", response_model=APIToolResponse, status_code=status.HTTP_201_CREATED)
@@ -170,4 +186,15 @@ async def run_test(
         last_tested_at=datetime.now(UTC),
         last_test_success=result["success"],
     )
+    return APIToolTestResult(**result)
+
+
+@router.post("/test-draft", response_model=APIToolTestResult)
+async def run_draft_test(
+    body: APIToolDraftTestRequest,
+    current_user: User = Depends(get_current_user),
+):
+    _ = current_user
+    draft_tool = _build_runtime_tool(body.tool)
+    result = await test_api_tool(draft_tool, body.args)
     return APIToolTestResult(**result)

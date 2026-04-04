@@ -10,11 +10,14 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useTestAPITool } from "@/hooks/use-api-tools";
-import type { APIToolInputParam, APIToolResponse, APIToolTestResult } from "@/types/api";
+import { useTestAPITool, useTestDraftAPITool } from "@/hooks/use-api-tools";
+import type { APIToolCreate, APIToolInputParam, APIToolResponse, APIToolTestResult } from "@/types/api";
+
+import { createFailedTestResult, getRequestPreviewItems, getResponsePreviewItems } from "./api-tool-test-result-presenter";
 
 interface APIToolTestDialogProps {
   tool: APIToolResponse | null;
+  draftTool?: APIToolCreate | null;
   onClose: () => void;
 }
 
@@ -92,11 +95,6 @@ function buildArgsFromFields(fields: APIToolInputParam[], values: Record<string,
   return args;
 }
 
-function formatJsonForDisplay(value: unknown): string {
-  if (typeof value === "string") return value;
-  return JSON.stringify(value, null, 2) ?? String(value);
-}
-
 function getLocationLabel(location: APIToolInputParam["location"]): string {
   switch (location) {
     case "path":
@@ -112,61 +110,58 @@ function getLocationLabel(location: APIToolInputParam["location"]): string {
   }
 }
 
-export function APIToolTestDialog({ tool, onClose }: APIToolTestDialogProps) {
-  const testTool = useTestAPITool(tool?.id ?? "");
+export function APIToolTestDialog({ tool, draftTool = null, onClose }: APIToolTestDialogProps) {
+  const savedToolTest = useTestAPITool(tool?.id ?? "");
+  const draftToolTest = useTestDraftAPITool();
   const [mode, setMode] = useState<"form" | "raw">("form");
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [rawArgsText, setRawArgsText] = useState("{}");
   const [result, setResult] = useState<APIToolTestResult | null>(null);
+  const activeTool = tool ?? draftTool;
+  const isPending = savedToolTest.isPending || draftToolTest.isPending;
 
-  const fields = useMemo(() => tool?.input_params ?? [], [tool?.input_params]);
+  const fields = useMemo(() => activeTool?.input_params ?? [], [activeTool?.input_params]);
 
   useEffect(() => {
-    if (!tool) return;
+    if (!activeTool) return;
     setResult(null);
     setRawArgsText("{}");
     setMode(fields.length ? "form" : "raw");
     setFieldValues(Object.fromEntries(fields.map((field) => [field.name, getInitialFieldValue(field)])));
-  }, [fields, tool]);
+  }, [activeTool, fields]);
 
   function updateFieldValue(name: string, value: string) {
     setFieldValues((prev) => ({ ...prev, [name]: value }));
   }
 
   async function handleTest() {
-    if (!tool) return;
+    if (!activeTool) return;
     try {
       const args = mode === "raw" ? parseJson<Record<string, unknown>>(rawArgsText, "测试参数") : buildArgsFromFields(fields, fieldValues);
-      const response = await testTool.mutateAsync({ args });
+      const response = tool?.id
+        ? await savedToolTest.mutateAsync({ args })
+        : await draftToolTest.mutateAsync({
+            tool: activeTool as APIToolCreate,
+            args,
+          });
       setResult(response);
     } catch (error: unknown) {
-      setResult({
-        success: false,
-        status_code: null,
-        latency_ms: null,
-        request_url: null,
-        request_headers: null,
-        request_query_params: null,
-        request_body: null,
-        response_raw: null,
-        response_extracted: null,
-        error_message: error instanceof Error ? error.message : String(error),
-      });
+      setResult(createFailedTestResult(error instanceof Error ? error.message : String(error)));
     }
   }
 
   return (
-    <Dialog open={!!tool} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={!!activeTool} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>测试 API 工具</DialogTitle>
+          <DialogTitle>接口验证</DialogTitle>
         </DialogHeader>
 
         <div className="grid gap-6 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <Card className="self-start">
             <CardHeader>
               <CardTitle>测试参数</CardTitle>
-              <CardDescription>按表单填写更直观，遇到复杂对象时也可以切到原始 JSON。</CardDescription>
+              <CardDescription>建议先用表单快速验证；如果参数结构比较复杂，再切到高级模式补原始 JSON。</CardDescription>
             </CardHeader>
             <CardContent>
               <FieldGroup>
@@ -179,7 +174,7 @@ export function APIToolTestDialog({ tool, onClose }: APIToolTestDialogProps) {
                     <SelectContent>
                       <SelectGroup>
                         <SelectItem value="form">表单输入</SelectItem>
-                        <SelectItem value="raw">原始 JSON</SelectItem>
+                        <SelectItem value="raw">高级模式（原始 JSON）</SelectItem>
                       </SelectGroup>
                     </SelectContent>
                   </Select>
@@ -265,24 +260,16 @@ export function APIToolTestDialog({ tool, onClose }: APIToolTestDialogProps) {
             <Card>
               <CardHeader>
                 <CardTitle>请求预览</CardTitle>
-                <CardDescription>方便确认最终发出的地址、请求头和请求体。</CardDescription>
+                <CardDescription>这里展示最终发出的请求内容，包括请求地址、请求头、查询参数和请求体，方便你确认参数位置和认证信息是否正确。</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="flex flex-col gap-3 text-xs">
-                  <div className="font-mono text-muted-foreground">request_url</div>
-                  <pre className="overflow-x-auto rounded-md bg-muted/30 p-3 whitespace-pre-wrap break-all">{result?.request_url ?? "—"}</pre>
-                  <div className="font-mono text-muted-foreground">request_headers</div>
-                  <pre className="overflow-x-auto rounded-md bg-muted/30 p-3 whitespace-pre-wrap break-all">
-                    {result?.request_headers ? formatJsonForDisplay(result.request_headers) : "—"}
-                  </pre>
-                  <div className="font-mono text-muted-foreground">request_query_params</div>
-                  <pre className="overflow-x-auto rounded-md bg-muted/30 p-3 whitespace-pre-wrap break-all">
-                    {result?.request_query_params ? formatJsonForDisplay(result.request_query_params) : "—"}
-                  </pre>
-                  <div className="font-mono text-muted-foreground">request_body</div>
-                  <pre className="overflow-x-auto rounded-md bg-muted/30 p-3 whitespace-pre-wrap break-all">
-                    {result?.request_body !== undefined && result?.request_body !== null ? formatJsonForDisplay(result.request_body) : "—"}
-                  </pre>
+                  {getRequestPreviewItems(result).map((item) => (
+                    <div key={item.label} className="flex flex-col gap-2">
+                      <div className="font-medium text-muted-foreground">{item.label}</div>
+                      <pre className="overflow-x-auto rounded-md bg-muted/30 p-3 whitespace-pre-wrap break-all">{item.value}</pre>
+                    </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>
@@ -290,16 +277,16 @@ export function APIToolTestDialog({ tool, onClose }: APIToolTestDialogProps) {
             <Card>
               <CardHeader>
                 <CardTitle>响应结果</CardTitle>
-                <CardDescription>同时保留原始返回和系统最终交付给工具的结果。</CardDescription>
+                <CardDescription>同时保留接口的原始响应，以及系统最终会交给助手使用的最终结果。</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="flex flex-col gap-3 text-xs">
-                  <div className="font-mono text-muted-foreground">response_raw</div>
-                  <pre className="max-h-40 overflow-auto rounded-md bg-muted/30 p-3 whitespace-pre-wrap break-all">{result?.response_raw ?? "—"}</pre>
-                  <div className="font-mono text-muted-foreground">response_extracted</div>
-                  <pre className="max-h-40 overflow-auto rounded-md bg-muted/30 p-3 whitespace-pre-wrap break-all">
-                    {result?.response_extracted !== undefined && result?.response_extracted !== null ? formatJsonForDisplay(result.response_extracted) : "—"}
-                  </pre>
+                  {getResponsePreviewItems(result).map((item) => (
+                    <div key={item.label} className="flex flex-col gap-2">
+                      <div className="font-medium text-muted-foreground">{item.label}</div>
+                      <pre className="max-h-40 overflow-auto rounded-md bg-muted/30 p-3 whitespace-pre-wrap break-all">{item.value}</pre>
+                    </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>
@@ -307,11 +294,11 @@ export function APIToolTestDialog({ tool, onClose }: APIToolTestDialogProps) {
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={testTool.isPending}>
+          <Button variant="outline" onClick={onClose} disabled={isPending}>
             关闭
           </Button>
-          <Button onClick={handleTest} disabled={testTool.isPending}>
-            {testTool.isPending ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null}
+          <Button onClick={handleTest} disabled={isPending}>
+            {isPending ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null}
             开始测试
           </Button>
         </DialogFooter>

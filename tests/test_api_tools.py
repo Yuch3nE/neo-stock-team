@@ -218,3 +218,42 @@ async def test_test_api_tool_updates_status(
     assert record is not None
     assert record.last_test_success is True
     assert record.last_tested_at is not None
+
+
+@pytest.mark.asyncio
+async def test_test_draft_api_tool_does_not_persist_status(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    api_tool_payload: dict,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    async def fake_test_api_tool(*args, **kwargs):
+        return {
+            "success": True,
+            "status_code": 200,
+            "latency_ms": 8,
+            "request_url": "https://api.example.com/attractions/杭州",
+            "request_headers": {"X-Trace-Id": "trace-draft"},
+            "request_query_params": {"page": 1},
+            "request_body": {"keyword": "西湖"},
+            "response_raw": '{"city":"杭州","attractions":[{"name":"西湖"}]}',
+            "response_extracted": {"city": "杭州", "attractions": [{"name": "西湖"}]},
+            "error_message": None,
+        }
+
+    monkeypatch.setattr("neo_stock_team.api.api_tools.test_api_tool", fake_test_api_tool)
+
+    resp = await client.post(
+        "/api/api-tools/test-draft",
+        json={
+            "tool": api_tool_payload,
+            "args": {"city": "杭州", "keyword": "西湖", "page": 1},
+        },
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["success"] is True
+    assert payload["request_body"] == {"keyword": "西湖"}
+    assert payload["response_extracted"] == {"city": "杭州", "attractions": [{"name": "西湖"}]}

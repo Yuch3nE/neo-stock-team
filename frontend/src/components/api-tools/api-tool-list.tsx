@@ -17,13 +17,19 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAPITools, useDeleteAPITool } from "@/hooks/use-api-tools";
 import type { APIToolResponse } from "@/types/api";
 
 import { APIToolTestDialog } from "./api-tool-test-dialog";
+
+function formatTestTime(value: string | null): string {
+  if (!value) return "还没有验证过";
+  return new Date(value).toLocaleString();
+}
 
 export function APIToolList() {
   const { data: tools, isLoading } = useAPITools();
@@ -45,9 +51,9 @@ export function APIToolList() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-4">
         {Array.from({ length: 3 }).map((_, index) => (
-          <Skeleton key={index} className="h-10 w-full" />
+          <Skeleton key={index} className="h-40 w-full rounded-xl" />
         ))}
       </div>
     );
@@ -72,66 +78,91 @@ export function APIToolList() {
 
   return (
     <>
-      <div className="rounded-md border bg-card text-card-foreground shadow-sm">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>名称</TableHead>
-              <TableHead>方法</TableHead>
-              <TableHead>URL</TableHead>
-              <TableHead>最近测试</TableHead>
-              <TableHead>测试状态</TableHead>
-              <TableHead>启用状态</TableHead>
-              <TableHead className="text-right">操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {tools.map((tool) => (
-              <TableRow key={tool.id}>
-                <TableCell className="font-medium">{tool.name}</TableCell>
-                <TableCell>
+      <div className="flex flex-col gap-4">
+        {tools.map((tool) => (
+          <Card key={tool.id}>
+            <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CardTitle className="text-xl">{tool.name}</CardTitle>
                   <Badge variant="outline">{tool.method}</Badge>
-                </TableCell>
-                <TableCell className="max-w-[320px] truncate text-muted-foreground" title={tool.url}>
-                  {tool.url}
-                </TableCell>
-                <TableCell className="text-muted-foreground">{tool.last_tested_at ? new Date(tool.last_tested_at).toLocaleString() : "—"}</TableCell>
-                <TableCell>
+                  <Badge variant={tool.is_active ? "default" : "outline"}>{tool.is_active ? "启用中" : "已停用"}</Badge>
                   {tool.last_test_success === null ? (
-                    <span className="text-sm text-muted-foreground">未测试</span>
+                    <Badge variant="outline">未验证</Badge>
                   ) : (
-                    <Badge variant={tool.last_test_success ? "default" : "destructive"}>{tool.last_test_success ? "成功" : "失败"}</Badge>
+                    <Badge variant={tool.last_test_success ? "default" : "destructive"}>{tool.last_test_success ? "验证成功" : "验证失败"}</Badge>
                   )}
-                </TableCell>
-                <TableCell>
-                  <Badge variant={tool.is_active ? "default" : "outline"}>{tool.is_active ? "启用" : "停用"}</Badge>
-                </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-1">
-                    <Button size="icon-sm" variant="outline" onClick={() => setTestTarget(tool)} title="测试">
-                      <Play className="h-3.5 w-3.5" />
-                    </Button>
-                    <Link href={`/api-tools/${tool.id}/edit`}>
-                      <Button size="icon-sm" variant="ghost" title="编辑">
-                        <Edit2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </Link>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      className="text-destructive hover:text-destructive"
-                      onClick={() => setDeleteTarget({ id: tool.id, name: tool.name })}
-                      disabled={deleteTool.isPending}
-                      title="删除"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium text-foreground">工具说明</p>
+                  <p className="text-sm leading-6 text-muted-foreground">{tool.description}</p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 lg:justify-end">
+                <Button variant="outline" size="sm" onClick={() => setTestTarget(tool)}>
+                  <Play data-icon="inline-start" />
+                  测试工具
+                </Button>
+                <Link href={`/api-tools/${tool.id}/edit`}>
+                  <Button variant="secondary" size="sm">
+                    <Edit2 data-icon="inline-start" />
+                    编辑设置
+                  </Button>
+                </Link>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setDeleteTarget({ id: tool.id, name: tool.name })}
+                  disabled={deleteTool.isPending}
+                >
+                  <Trash2 data-icon="inline-start" />
+                  删除工具
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="flex flex-col gap-4">
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(220px,0.6fr)_minmax(220px,0.6fr)]">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <p className="text-sm font-medium text-foreground">请求地址</p>
+                  <p className="truncate text-sm text-muted-foreground" title={tool.url}>
+                    {tool.url}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium text-foreground">最后一次验证</p>
+                  <p className="text-sm text-muted-foreground">{formatTestTime(tool.last_tested_at)}</p>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium text-foreground">结果用途</p>
+                  <p className="text-sm text-muted-foreground">{tool.is_data_source ? `数据源 · ${tool.data_type ?? "json"}` : "普通工具能力"}</p>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="grid gap-3 text-sm text-muted-foreground md:grid-cols-3">
+                <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
+                  <p className="font-medium text-foreground">输入参数</p>
+                  <p className="mt-1">{tool.input_params.length ? `${tool.input_params.length} 个参数` : "无需额外参数"}</p>
+                </div>
+                <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
+                  <p className="font-medium text-foreground">返回结果</p>
+                  <p className="mt-1">{tool.output_params.length ? `${tool.output_params.length} 个关键字段` : "未补充返回字段说明"}</p>
+                </div>
+                <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
+                  <p className="font-medium text-foreground">调用示例</p>
+                  <p className="mt-1">{tool.examples.length ? `${tool.examples.length} 条示例` : "还没有示例"}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>

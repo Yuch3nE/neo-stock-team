@@ -1,7 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api-client";
-import type { APIToolCreate, APIToolResponse, APIToolTestRequest, APIToolTestResult, APIToolUpdate } from "@/types/api";
+import type {
+  APIToolCreate,
+  APIToolDraftTestRequest,
+  APIToolResponse,
+  APIToolTestRequest,
+  APIToolTestResult,
+  APIToolUpdate,
+} from "@/types/api";
 
 const API_TOOLS_KEY = ["api-tools"] as const;
 
@@ -50,5 +57,11 @@ export function useDeleteAPITool() {
 export function useTestAPITool(id: string) {
   return useMutation({
     mutationFn: (body: APIToolTestRequest) => apiClient.post<APIToolTestResult>(`/api/api-tools/${id}/test`, body),
+  });
+}
+
+export function useTestDraftAPITool() {
+  return useMutation({
+    mutationFn: (body: APIToolDraftTestRequest) => apiClient.post<APIToolTestResult>("/api/api-tools/test-draft", body),
   });
 }

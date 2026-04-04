@@ -445,8 +445,40 @@ def test_api_tool_test_dialog_contains_request_response_debug_regions() -> None:
 
     assert "请求预览" in dialog
     assert "响应结果" in dialog
-    assert "request_url" in dialog
-    assert "response_extracted" in dialog
+    assert "请求地址" in dialog
+    assert "请求头" in dialog
+    assert "查询参数" in dialog
+    assert "请求体" in dialog
+    assert "原始响应" in dialog
+    assert "最终结果" in dialog
+    assert "request_url" not in dialog
+    assert "response_extracted" not in dialog
+
+
+def test_api_tool_form_supports_draft_validation_and_field_level_errors() -> None:
+    form = Path("frontend/src/components/api-tools/api-tool-form.tsx").read_text(encoding="utf-8")
+    hook = Path("frontend/src/hooks/use-api-tools.ts").read_text(encoding="utf-8")
+
+    assert "保存前测试" in form
+    assert "接口验证" in form
+    assert "FieldError" in form
+    assert "aria-invalid" in form
+    assert "inputParamErrors" in form
+    assert "outputParamErrors" in form
+    assert "exampleErrors" in form
+    assert "useTestDraftAPITool" in hook
+    assert '"/api/api-tools/test-draft"' in hook
+
+
+def test_api_tool_list_uses_product_friendly_summary_and_actions() -> None:
+    listing = Path("frontend/src/components/api-tools/api-tool-list.tsx").read_text(encoding="utf-8")
+
+    assert "工具说明" in listing
+    assert "测试工具" in listing
+    assert "编辑设置" in listing
+    assert "删除工具" in listing
+    assert "最后一次验证" in listing
+    assert "TableHead>URL</TableHead>" not in listing
 
 
 def test_agent_form_supports_api_tool_selection() -> None:

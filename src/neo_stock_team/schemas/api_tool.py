@@ -193,6 +193,11 @@ class APIToolTestRequest(BaseModel):
     args: dict[str, Any] = Field(default_factory=dict)
 
 
+class APIToolDraftTestRequest(BaseModel):
+    tool: APIToolCreate
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
 class APIToolTestResult(BaseModel):
     success: bool
     status_code: int | None = None
