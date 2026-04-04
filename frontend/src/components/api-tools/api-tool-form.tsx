@@ -259,6 +259,13 @@ function getOutputDepthPadding(depth: number): string {
   return "ml-12 border-l pl-4";
 }
 
+function getOptionLabel<T extends string>(
+  options: Array<{ value: T; label: string }>,
+  value: T
+): string {
+  return options.find((option) => option.value === value)?.label ?? value;
+}
+
 interface OutputParamEditorProps {
   params: APIToolOutputParam[];
   depth?: number;
@@ -273,8 +280,19 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
       {params.map((param, index) => {
         const path = [index];
         return (
-          <div key={`${depth}-${index}`} className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/10 p-4">
-            <div className="grid gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1.1fr)_180px_auto] xl:items-start">
+          <div key={`${depth}-${index}`} className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/10 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">字段 {index + 1}</Badge>
+                <Badge variant="secondary">{getOptionLabel(INPUT_TYPE_OPTIONS, param.type)}</Badge>
+              </div>
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => onChange(removeOutputParamAtPath(params, path))}>
+                <Trash2 />
+                <span className="sr-only">删除字段</span>
+              </Button>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
               <Field>
                 <FieldLabel>字段名称</FieldLabel>
                 <Input
@@ -295,6 +313,9 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
                   placeholder="例如：景点列表及详情"
                 />
               </Field>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
               <Field>
                 <FieldLabel>类型</FieldLabel>
                 <Select
@@ -323,11 +344,10 @@ function OutputParamEditor({ params, depth = 0, onChange }: OutputParamEditorPro
                   </SelectContent>
                 </Select>
               </Field>
-              <div className="flex items-end justify-end">
-                <Button type="button" variant="ghost" size="icon-sm" onClick={() => onChange(removeOutputParamAtPath(params, path))}>
-                  <Trash2 />
-                  <span className="sr-only">删除字段</span>
-                </Button>
+              <div className="flex items-end">
+                <div className="rounded-lg border border-dashed border-border/60 bg-background/70 px-3 py-2 text-sm text-muted-foreground">
+                  {param.type === "object" ? "对象类型支持继续补充子字段，适合描述嵌套返回结构。" : "简单字段保留名称、说明和类型即可，结构会更清晰。"}
+                </div>
               </div>
             </div>
 
@@ -722,8 +742,23 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                 {inputParams.length ? (
                   <div className="flex flex-col gap-3">
                     {inputParams.map((param, index) => (
-                      <div key={index} className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/10 p-4">
-                        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.15fr)_160px_160px_140px_170px_auto] xl:items-start">
+                      <div key={index} className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/10 p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline">参数 {index + 1}</Badge>
+                            <Badge variant="secondary">{getOptionLabel(INPUT_TYPE_OPTIONS, param.type)}</Badge>
+                            <Badge variant="outline">{getOptionLabel(INPUT_LOCATION_OPTIONS, param.location)}</Badge>
+                            <Badge variant={param.required ? "default" : "outline"}>
+                              {param.required ? "必填" : "可选"}
+                            </Badge>
+                          </div>
+                          <Button type="button" variant="ghost" size="icon-sm" onClick={() => removeInputParam(index)}>
+                            <Trash2 />
+                            <span className="sr-only">删除输入参数</span>
+                          </Button>
+                        </div>
+
+                        <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
                           <Field>
                             <FieldLabel>参数名称</FieldLabel>
                             <Input
@@ -741,7 +776,9 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                               placeholder="例如：要查询的城市名称"
                             />
                           </Field>
+                        </div>
 
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,200px)_minmax(0,200px)_minmax(0,180px)_minmax(0,220px)]">
                           <Field>
                             <FieldLabel>类型</FieldLabel>
                             <Select
@@ -833,13 +870,16 @@ export function APIToolForm({ initial, onSubmit, loading, submitLabel = "保存�
                               </SelectContent>
                             </Select>
                           </Field>
+                        </div>
 
-                          <div className="flex items-end justify-end">
-                            <Button type="button" variant="ghost" size="icon-sm" onClick={() => removeInputParam(index)}>
-                              <Trash2 />
-                              <span className="sr-only">删除输入参数</span>
-                            </Button>
-                          </div>
+                        <div className="rounded-lg border border-dashed border-border/60 bg-background/70 px-3 py-2 text-sm text-muted-foreground">
+                          {param.location === "path"
+                            ? "Path 参数会自动替换接口路径中的占位符，例如 /cities/{city}。"
+                            : param.location === "query"
+                              ? "Query 参数会自动追加到 URL 查询串，适合筛选条件和分页参数。"
+                              : param.location === "body"
+                                ? "Body 参数会自动组装成 JSON 请求体，适合 POST / PUT 请求。"
+                                : "Header 参数会作为请求头透传，适合 trace_id、租户标识等场景。"}
                         </div>
                       </div>
                     ))}
