@@ -37,10 +37,12 @@ async def create(
 ):
     data = body.model_dump()
     # 序列化嵌套 Pydantic 模型为 dict/list 以存入 JSONType 列
-    if data.get("model_config_json") is not None:
-        data["model_config_json"] = body.model_config_json.model_dump()
-    if data.get("tool_sources_json") is not None:
-        data["tool_sources_json"] = [ts.model_dump() for ts in body.tool_sources_json]
+    model_config = body.model_config_json
+    if model_config is not None:
+        data["model_config_json"] = model_config.model_dump()
+    tool_sources = body.tool_sources_json
+    if tool_sources is not None:
+        data["tool_sources_json"] = [ts.model_dump() for ts in tool_sources]
     return await agent_repo.create_agent(session, owner_id=current_user.id, **data)
 
 
@@ -78,10 +80,12 @@ async def update(
     if agent is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent 不存在")
     data = body.model_dump(exclude_unset=True)
-    if "model_config_json" in data and data["model_config_json"] is not None:
-        data["model_config_json"] = body.model_config_json.model_dump()
-    if "tool_sources_json" in data and data["tool_sources_json"] is not None:
-        data["tool_sources_json"] = [ts.model_dump() for ts in body.tool_sources_json]
+    model_config = body.model_config_json
+    if "model_config_json" in data and model_config is not None:
+        data["model_config_json"] = model_config.model_dump()
+    tool_sources = body.tool_sources_json
+    if "tool_sources_json" in data and tool_sources is not None:
+        data["tool_sources_json"] = [ts.model_dump() for ts in tool_sources]
     return await agent_repo.update_agent(session, agent, **data)
 
 
