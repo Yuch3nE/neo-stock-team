@@ -62,6 +62,7 @@ logs/
 
 # Local environment
 *.local
+.worktrees/
 
 # Ignore Python Bytecode
 **/__pycache__/
@@ -73,4 +74,3 @@ logs/
 *.db-journal
 *.db-shm
 *.db-wal
-
