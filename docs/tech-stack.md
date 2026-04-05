@@ -2,8 +2,8 @@
 
 | 属性 | 值 |
 |------|-----|
-| **日期** | 2026-03-30 |
-| **版本** | v2（基于 v1 补充多模型支持、MCP 集成、DB 兼容策略） |
+| **日期** | 2026-04-05 |
+| **版本** | v2.1（补充 Workflow Collector 一期技术方案） |
 | **配套文档** | [设计文档](design.md) |
 
 ---
@@ -41,7 +41,7 @@
 │  └──────┬───────┘  └──────┬───────┘  └────────┬───────────┘ │
 │         │                 │                    │             │
 │  ┌──────▼─────────────────▼────────────────────▼───────────┐ │
-│  │              LangGraph (Workflow DAG)                    │ │
+│  │     LangGraph (Workflow DAG + Hidden Collector Step)     │ │
 │  │    ┌─────────────────────────────────────────────────┐  │ │
 │  │    │  LangChain (LLM / Tools / Prompt / Memory)      │  │ │
 │  │    └─────────────────────────────────────────────────┘  │ │
@@ -263,11 +263,12 @@ class JSONType(sa.types.TypeDecorator):
 |----|------|------|
 | `users` | 一期 | 用户表（账号、密码哈希、角色 admin/member） |
 | `agents` | 一期 | Agent 定义（名称、角色、prompt、模型配置），含 `owner_id` FK |
+| `collectors` | 一期增强 | Collector 定义（guidance_prompt、模型配置、工具池、专属工具），含 `owner_id` FK |
 | `departments` | 一期 | Department 定义（成员、work_mode、manager），含 `owner_id` FK |
-| `workflows` | 一期 | Workflow 定义（steps、topology、参数），含 `owner_id` FK |
+| `workflows` | 一期 | Workflow 定义（steps、topology、参数、可选 `collector_id`），含 `owner_id` FK |
 | `workflow_runs` | 一期 | 运行记录 + config_snapshot，含 `user_id` FK（发起者） |
-| `step_runs` | 一期 | step 级执行快照：`department_id`（真实 id 或合成 `__auto_dept_{agent_id}`）+ `agent_id`（`agent:` step 可溯源）|
-| `result_docs` | 一期 | 运行期产出物：`final_result` / `data_attachment` / `agent_output`，`source_type/source_id` 标识产出来源 |
+| `step_runs` | 一期增强 | step 级执行快照：`department_id`（真实 id 或合成 `__auto_dept_{agent_id}`）+ `agent_id`（`agent:` step 可溯源）+ `collector_id`（隐藏 `__collector__` 可溯源） |
+| `result_docs` | 一期增强 | 运行期产出物：`final_result` / `data_attachment` / `agent_output`，`source_type/source_id` 标识产出来源，新增 `collector` 来源 |
 | `agent_runs` | 二期 | Agent 级执行详情 |
 | `observability_events` | 一期 | 结构化业务事件日志 |
 | `llm_configs` | 二期 | LLM 模型配置（provider、model、API Key 加密、参数），供 Agent 引用 |
@@ -441,8 +442,9 @@ SSE 事件对应设计文档 **§16.2 管道 A** 定义的实时事件全集（�
 | 页面 | 功能 | 阶段 |
 |------|------|------|
 | Agent 管理 | 创建/编辑/配置 Agent | 一期 |
+| Collector 管理 | 创建/编辑前置 Collector，配置 guidance_prompt 与工具池 | 一期增强 |
 | Department 管理 | 组建 Department，配置成员与 work_mode | 一期 |
-| Workflow 编辑器 | DAG 拖拽构建 Workflow | 一期 |
+| Workflow 编辑器 | DAG 拖拽构建 Workflow，并可选挂载 Collector | 一期 |
 | Workflow 运行 | 流式输出 + 执行进度（SSE） | 一期 |
 | 报告查看 | final_result + data_attachments 展示 | 一期 |
 | Agent 执行详情 | 输入摘要、工具调用、输出 | 二期 |
@@ -540,6 +542,7 @@ neo_stock_team/
 │       │   ├── auth.py             # 认证端点（register / login / refresh / me）
 │       │   ├── deps.py             # 依赖注入（get_current_user / require_admin）
 │       │   ├── agents.py
+│       │   ├── collectors.py       # Collector CRUD + Workflow 挂载选择（一期增强）
 │       │   ├── departments.py
 │       │   ├── workflows.py
 │       │   ├── runs.py             # Workflow 运行端点（create run / get run / list runs）
@@ -551,6 +554,7 @@ neo_stock_team/
 │       ├── models/                 # SQLAlchemy ORM 模型（每个领域实体一个文件）
 │       │   ├── user.py             # User（账号 + 角色）
 │       │   ├── agent.py            # Agent 定义
+│       │   ├── collector.py        # Collector 定义（一期增强）
 │       │   ├── department.py       # Department 定义
 │       │   ├── workflow.py         # Workflow 定义
 │       │   ├── run.py              # WorkflowRun + StepRun（运行记录）
@@ -561,6 +565,7 @@ neo_stock_team/
 │       │   └── api_tool.py         # APITool（API 工具定义，二期）
 │       ├── repositories/           # 数据访问层（封装 DB 查询 + 方言差异，不暴露到业务层）
 │       │   ├── agent.py
+│       │   ├── collector.py
 │       │   ├── department.py
 │       │   ├── workflow.py
 │       │   ├── run.py
@@ -569,8 +574,11 @@ neo_stock_team/
 │       │   ├── mcp_server.py       # MCP Server CRUD + 引用检查（二期）
 │       │   └── api_tool.py         # API 工具 CRUD + 引用检查（二期）
 │       ├── schemas/                # Pydantic 请求/响应模型 + YAML schema
+│       │   ├── collector.py        # CollectorCreate / CollectorUpdate / CollectorResponse（一期增强）
+│       │   └── ...
 │       ├── engine/                 # 核心执行引擎
 │       │   ├── graph.py            # LangGraph Workflow DAG 构建
+│       │   ├── collector.py        # Collector prompt 组装 + 隐藏首节点执行（一期增强）
 │       │   ├── department.py       # Department 执行逻辑
 │       │   ├── agent.py            # 自实现 ReAct Agent 执行器
 │       │   ├── llm.py              # LLM Provider 注册表 + 工厂
@@ -597,6 +605,7 @@ neo_stock_team/
 │   ├── src/
 │   │   ├── app/                    # App Router 页面
 │   │   ├── components/             # UI 组件
+│   │   │   ├── collectors/         # Collector 管理组件（一期增强）
 │   │   │   ├── models/             # Model 管理组件（二期）
 │   │   │   ├── mcp/                # MCP 管理组件（二期）
 │   │   │   └── tools/              # Tools 管理组件（二期）

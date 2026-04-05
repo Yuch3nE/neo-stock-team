@@ -2,11 +2,11 @@
 
 | 属性 | 值 |
 |------|-----|
-| **日期** | 2026-04-03 |
-| **版本** | v5.1（补充 Agent Guidance Copilot 设计） |
+| **日期** | 2026-04-05 |
+| **版本** | v5.2（补充 Workflow Collector 一期设计） |
 | **定位** | 面向股票市场分析的 Agent 协作平台 |
 
-用户可以创建专业分析师 Agent，将多个 Agent 组织为 Department，再通过 Workflow 串联多个 Department 或 Agent，形成自己的研究流水线。
+用户可以创建专业分析师 Agent 和前置 Collector，将多个 Agent 组织为 Department，再通过 Workflow 串联多个 Department 或 Agent，形成自己的研究流水线。
 
 ---
 
@@ -43,12 +43,13 @@
 
 > 让用户像搭建研究团队一样，搭建自己的股票分析流水线。
 
-不追求做成通用 Agent 操作系统，也不追求让用户理解底层 graph、状态机和执行器。聚焦以下 4 件事：
+不追求做成通用 Agent 操作系统，也不追求让用户理解底层 graph、状态机和执行器。聚焦以下 5 件事：
 
 1. 用户可以创建专业分析师 Agent
-2. 用户可以把多个 Agent 组织成 Department
-3. 用户可以用 Department 或单个 Agent 组成 Workflow
-4. 各 Department 的结果可以稳定流转给下游消费
+2. 用户可以创建前置 Collector，作为 Workflow 的数据准备器
+3. 用户可以把多个 Agent 组织成 Department
+4. 用户可以用 Collector、Department 或单个 Agent 组成 Workflow
+5. Collector 与 Department 的结果可以稳定流转给下游消费
 
 ---
 
@@ -56,7 +57,7 @@
 
 ### 2.1 用户模型简单
 
-对用户只暴露 `Agent`、`Department`、`Workflow`。
+对用户只暴露 `Agent`、`Collector`、`Department`、`Workflow`。
 
 不需要直接面对节点、边、调度器、状态机等底层概念。
 
@@ -103,10 +104,11 @@ Workflow 的职责是编排顺序、组织上游结果流转、保存完整状�
 
 ### 2.8 数据采集与分析分离（推荐实践）
 
-推荐（但不强制）将原始数据搜集独立于分析归纳过程。原因：
+推荐（但不强制）在 Workflow 前置 `Collector`，将原始数据搜集独立于分析归纳过程。原因：
 
 - 防止 LLM 总结时丢失关键数据和细节
 - 原始数据独立存在，不会在分析过程中被压缩
+- 基础工具优先在 Collector 阶段消耗，减少后续节点乱调用工具
 - 下游 Department 都能直接引用原始数据
 
 ### 2.9 错误处理分层负责
@@ -117,7 +119,7 @@ Workflow 的职责是编排顺序、组织上游结果流转、保存完整状�
 
 ### 2.10 配置即代码
 
-> Agent / Department / Workflow 配置支持 YAML 文件描述，可版本管理、分享、批量导入。
+> Agent / Collector / Department / Workflow 配置支持 YAML 文件描述，可版本管理、分享、批量导入。
 
 YAML 是配置的标准交换格式。数据库是运行时唯一数据源。两者通过 import/export 桥接，不存在"有的从 YAML 读、有的从 DB 读"的分歧。详见第 12 章。
 
@@ -304,7 +306,66 @@ class ProviderConfig(TypedDict, total=False):
 
 第一阶段只在编辑页提供该能力，创建页仍保持轻量表单；待交互成熟后，再评估是否扩展到创建页。
 
-### 3.2 Department
+### 3.2 Collector
+
+`Collector` 是用户可创建的前置数据准备器，专用于 Workflow 执行前的数据收集、基础工具消耗和结果整理。
+
+它与 `Agent` 的区别是：
+
+- **定位不同** — Collector 只负责采集和整理，不负责业务分析与结论生成
+- **挂载方式不同** — Collector 绑定在 Workflow 级别，不作为普通 step 参与 DAG 编排
+- **工具策略不同** — Collector 的工具池由用户显式选择，可额外声明“Collector 专属工具”
+- **运行结果不同** — Collector 以 `data_attachments` 为主产物，`final_result` 只承担摘要职责
+
+最小配置示例：
+
+```yaml
+collectors:
+  - id: market_collector
+    name: 市场预采集器
+    description: 在 Workflow 执行前采集基础行情、财务与新闻数据
+    guidance_prompt: |
+      先满足后续分析节点对基础数据的需要，再补充新闻与公告摘要。
+      优先使用本地结构化工具，不要重复调用等价工具。
+    model:
+      provider: openai
+      model: gpt-4o
+      temperature: 0.1
+    tool_sources:
+      - type: local
+        name: search_stock_info
+      - type: local
+        name: get_financial_data
+    exclusive_tool_sources:
+      - type: local
+        name: search_stock_info
+      - type: local
+        name: get_financial_data
+```
+
+#### 3.2.1 Collector Prompt 组成
+
+Collector 运行时 prompt 由四段拼装：
+
+1. **系统固定 Collector Prompt** — 定义边界：只做采集、整理、引用，不直接下投资结论
+2. **自动生成的 Workflow 需求摘要** — 从后续节点的类型、角色说明、Department objective 中抽取“需要什么数据”
+3. **用户填写的 `guidance_prompt`** — 补充采集顺序、工具使用细节、数据偏好
+4. **本次运行 `user_input`** — 标的、问题、时间范围等输入
+
+自动生成的 Workflow 摘要只使用精简画像，不直接拼接下游节点完整 `system_prompt`，避免提示词污染和上下文膨胀。
+
+#### 3.2.2 Collector 工具控制
+
+一期采用“用户选允许池，LLM 在池内决策”的半手动模式：
+
+- 用户手动选择 Collector 可用的 `tool_sources`
+- LLM 只在这些已选工具中决定调用顺序与实际使用子集
+- 用户可额外声明 `exclusive_tool_sources`
+- 当前 Workflow 一旦挂载该 Collector，`exclusive_tool_sources` 会在本次运行中从后续节点工具集中全局移除
+
+一期不做按 step 动态分配工具，只做**精确匹配的全局剥离**。这样规则简单、可解释，也足够满足“基础工具先在 Collector 阶段用完”的目标。
+
+### 3.3 Department
 
 `Department` 是一组 Agent 的协作单元，至少包含：
 
@@ -326,79 +387,54 @@ departments:
     objective: 形成研究结论
 ```
 
-#### 3.2.1 数据研究 Department（推荐模式）
+#### 3.3.1 数据研究 Department（可选）
 
-建议配置专门的数据研究 Department，成员只调用工具搜集数据、整理格式，不做分析归纳：
+即使 Workflow 已挂载 Collector，仍可配置专门的数据研究 Department，但职责应从“重复抓基础数据”收敛为：
 
-```yaml
-departments:
-  - id: data_research_dept
-    name: 数据研究部门
-    members: [stock_data_collector, financial_data_collector, news_data_collector]
-    manager: data_organizer
-    work_mode: sequential
-    objective: 搜集并整理原始数据，不做分析归纳
-    output_mode: structured_data
+- 校验 Collector 提供的数据完整性
+- 补充少量未覆盖的特殊数据
+- 将多源数据整理为更利于下游消费的结构化附件
+
+推荐顺序：
+
+```text
+Collector 预采集 → 数据研究 Department（补充 / 校验 / 整理）→ 分析 Department
 ```
 
-输出以 `data_attachments` 形式传递，保持原始数据结构。下游分析 Department 的 prompt 可显式引用。
+### 3.4 Workflow
 
-#### 3.2.2 数据预取 Agent
+`Workflow` 定义哪些 Collector / Agent / Department 参与、前后顺序、步骤间依赖关系。
 
-在数据研究 Department 之前，建议配置一个**数据预取 Agent** 作为 DAG 首个 step：
+默认按列表顺序执行，复杂分叉场景才显式声明依赖。用户可在 Workflow 中直接引用 Department 或单个 Agent，并可在 Workflow 级别选择是否挂载一个 Collector。
 
-```yaml
-agents:
-  - id: data_prefetch_agent
-    name: 数据预取助手
-    system_prompt: |
-      你是数据预取助手。根据用户的研究标的，依次调用以下工具获取基础数据：
-      1. get_market_overview — 大盘整体数据
-      2. get_stock_history — 标的近 90 天历史数据
-      3. get_realtime_quote — 标的当日行情
-      4. get_stock_basic_info — 标的基本信息
-      请逐一调用所有工具，确保全部获取。
-    tool_sources:
-      - type: local
-        name: get_market_overview
-      - type: local
-        name: get_stock_history
-      - type: local
-        name: get_realtime_quote
-      - type: local
-        name: get_stock_basic_info
-```
+**Workflow / Step 关键字段：**
 
-设计要点：
+| 字段 | 所在层级 | 值类型 | 含义 |
+|------|----------|--------|------|
+| `collector_id` | Workflow | Collector id | 可选，绑定前置 Collector |
+| `agent:` | Step | Agent id | 直接引用单个 Agent；运行时自动包装为单人 Department 执行 |
+| `department:` | Step | Department id | 引用完整 Department（多成员协作场景） |
 
-- 走单人 Department 简化路径（直接输出 → `final_result` + `data_attachments`）
-- LLM 自动从 `user_input` 解析参数（如"分析 000001" → `symbol="000001"`）
-- 工具返回的结构化数据自动收集为 `data_attachments`，通过 `latest_upstream_results` 流转
-- prompt 极简，一次 function calling 即可完成，token 消耗低
-- 基础数据确定性高；数据研究 Department 的成员可按需补充额外数据
+> 运行时统一规则：`agent:` 字段在运行时自动包装成单人 Department 执行；`collector_id` 则在运行时注入为系统隐藏首节点，不出现在用户配置的 step 列表中。
 
-数据来源自然分两层：
-1. **预取层**（data_prefetch_agent）：确定性数据，系统确保获取
-2. **补充层**（data_research_dept 成员）：灵活数据，Agent 自主决策
+YAML 层语义清晰（引用 Agent 用 `agent:`，引用 Department 用 `department:`，挂载 Collector 用 `collector_id`），运行层再统一为“Collector 首阶段 + Department 结果包”两层边界。
 
-### 3.3 Workflow
+#### 3.4.1 Collector 挂载与隐藏首节点
 
-`Workflow` 定义哪些 Agent / Department 参与、前后顺序、步骤间依赖关系。
+若 Workflow 配置了 `collector_id`，运行时自动执行以下规则：
 
-默认按列表顺序执行，复杂分叉场景才显式声明依赖。用户可在 Workflow 中直接引用 Department 或单个 Agent。
+1. 注入系统隐藏 step：`__collector__`
+2. 先运行 Collector，产出 `final_result` 摘要和 `data_attachments`
+3. 将 `__collector__` 追加为所有用户 step 的直接上游
+4. 计算每个 step 的有效工具集：`节点声明工具 - collector.exclusive_tool_sources`
 
-**Step 执行目标字段（互斥，必须且只能存在其一）：**
+这样做的目的：
 
-| 字段 | 值类型 | 含义 |
-|------|--------|------|
-| `agent:` | Agent id | 直接引用单个 Agent；运行时自动包装为单人 Department 执行 |
-| `department:` | Department id | 引用完整 Department（多成员协作场景） |
+- 让所有后续 step 都能通过现有 `latest_upstream_results` 机制直接看到 Collector 结果
+- 不需要为一期额外设计第二套上下文分发通道
+- 用最小改动实现“Collector 先收集，后续节点少带工具”
 
-> 运行时统一规则：`agent:` 字段在运行时自动包装成单人 Department 执行，保证执行边界与结果流转逻辑一致。
-
-YAML 层语义清晰（引用 Agent 用 `agent:`，引用 Department 用 `department:`），运行层统一走 Department 接口，JSON Schema 与后端校验均可按字段名做精准类型路由。
-
-#### 3.3.1 单人 Department 简化路径
+#### 3.4.2 单人 Department 简化路径
 
 单人 Department 的执行链：
 
@@ -408,28 +444,23 @@ Agent 执行 → 输出即为 final_result → 收集 data_attachments（如有�
 
 跳过 manager 收口阶段，因为单人场景下无需汇总多个成员结果。
 
-最小 Workflow step 示例（`data_prefetch` 直引 Agent，其余引 Department）：
+最小 Workflow 示例（挂载 Collector，step 中同时引用 Agent 和 Department）：
 
 ```yaml
-steps:
-  - id: data_prefetch
-    agent: data_prefetch_agent       # 直接引用 Agent，运行时自动包装
+workflow:
+  name: 股票深度分析
+  collector_id: market_collector
+  steps:
+    - id: data_research
+      department: data_research_dept
 
-  - id: data_research
-    department: data_research_dept   # 引用 Department
-    depends_on: [data_prefetch]
+    - id: research
+      department: research_dept
+      depends_on: [data_research]
 
-  - id: research
-    department: research_dept
-    depends_on: [data_research]
-
-  - id: debate
-    department: debate_dept
-    depends_on: [research]
-
-  - id: risk
-    department: risk_dept
-    depends_on: [debate]
+    - id: manager_review
+      agent: research_manager
+      depends_on: [research]
 ```
 
 ---
@@ -640,7 +671,7 @@ Department 内部辩论 → judge 裁决 → manager 基于裁决收口 → 结�
 
 ## 6. Workflow 编排与执行
 
-Workflow 外层使用 `LangGraph` 按 DAG 编排 step，用户配置层 step 可引用 Agent 或 Department。
+Workflow 外层使用 `LangGraph` 按 DAG 编排 step；若挂载 Collector，则先运行系统注入的隐藏首节点 `__collector__`，再执行用户配置层的 Agent / Department step。
 
 线性流程是 DAG 的特例，多上游汇聚天然适合 DAG 表达：
 
@@ -657,22 +688,24 @@ Workflow **只负责**：
 
 1. 选择当前 step
 2. 根据 topology 从 `upstream_results` 中提取 `latest_upstream_results`
-3. 调用当前 step 的执行单元
-4. 接收结果包并更新 graph state
-5. 推进到下一步
+3. 若 Workflow 挂载 Collector，则先执行 Collector 并改写本次运行的工具可见性
+4. 调用当前 step 的执行单元
+5. 接收结果包并更新 graph state
+6. 推进到下一步
 
 **不负责**：Department 内部协作、结果整理 prompt 细节、业务分析内容。
 
 ### 6.2 Step 统一执行
 
-在 Workflow 眼里，所有 step 统一为 Department 级执行单元：
+在 Workflow 眼里，所有**用户定义的 step** 统一为 Department 级执行单元：
 
 - Department step → 直接执行
-- Agent step → 自动包装成单人 Department，走简化路径（见 3.3.1）
+- Agent step → 自动包装成单人 Department，走简化路径（见 3.4.2）
+- Collector → 不是普通 step，而是运行时插入的系统节点
 
 **合成 Department ID 规则**：`agent:` step 自动包装时，合成 `department_id = "__auto_dept_{agent_id}"`。合成 ID 带固定前缀 `__auto_dept_`，代码可据此判断是否为自动包装。同时 `StepRuntimeInfo.agent_id` 和 `step_runs.agent_id` 记录原始 Agent id，方便溯源。
 
-统一后：执行前以 graph state 为输入，执行后交回结果包，外层不分两套逻辑。
+统一后：Collector 负责前置数据准备与工具收缩；用户 step 仍然以 graph state 为输入，执行后交回统一结果包。
 
 ```text
 Workflow DAG → Department 执行节点 → Department 内部按 work_mode 执行
@@ -750,9 +783,14 @@ DepartmentResultPackage(
 2. 从 `upstream_results` 中取每个上游的最新结果包（`[-1]`）
 3. 组装为 `dict[str, DepartmentResultPackage]`
 
+若 Workflow 挂载了 Collector，则运行时会把 `__collector__` 追加到每个用户 step 的依赖中，因此所有用户 step 的 `latest_upstream_results` 至少都可见 Collector 的最新结果包。
+
 > **并行安全**：作为局部变量传入 Department，不写入 graph state，无竞态。
 
-**第一个 step 的输入**：无上游依赖时 `latest_upstream_results` 为空，输入来源是 `state["run"]["user_input"]`。
+**第一个用户 step 的输入**：
+
+- 未挂载 Collector 时：无上游依赖，`latest_upstream_results` 为空，输入来源是 `state["run"]["user_input"]`
+- 已挂载 Collector 时：`latest_upstream_results` 至少包含 `__collector__`
 
 `user_input` 由启动 API 传入，写入 `RunInfo` 后不可变。详见第 14 章运行生命周期。
 
@@ -799,6 +837,7 @@ class StepRuntimeInfo(TypedDict):
     step_id: str
     department_id: str          # 真实 Department id 或合成 id（见 §6.2）
     agent_id: str | None        # 仅 agent: step 有值，department: step 为 None
+    collector_id: str | None    # 仅隐藏 __collector__ step 有值，其余为 None
     status: Literal["pending", "running", "completed", "failed", "skipped"]
     started_at: str | None
     ended_at: str | None
@@ -835,7 +874,7 @@ class WorkflowState(TypedDict, total=False):
 | `run` | 运行全局信息：`workflow_run_id` 关联数据库记录，`status` 完整状态机见 §14.4。恢复依赖 `thread_id` + `checkpointer` |
 | `topology` | 步骤与依赖关系，启动时由配置初始化 |
 | `upstream_results` | 完整历史结果包池。常规场景每 step 一个包，重试时追加新版本。调度层取 `[-1]` |
-| `step_runtime` | step 级运行状态，不含 Department 内部细节 |
+| `step_runtime` | step 级运行状态，不含 Department 内部细节；隐藏 `__collector__` 也在此记录一条运行状态 |
 
 **从 graph state 中移除的字段**：
 - `latest_upstream_results` — 调度层计算的局部变量，不入 state（见 6.4 节）
@@ -856,6 +895,8 @@ class WorkflowState(TypedDict, total=False):
 
 - `final_result`（分析结论）
 - `data_attachments`（原始数据，如有）
+
+若 Workflow 已挂载 Collector，则每个用户 step 默认都能读取 `__collector__` 的 `data_attachments`，应优先消费这些基础数据，而不是重新调用被剥离的基础工具。
 
 消费模型极简：
 
@@ -1132,13 +1173,13 @@ YAML 文件 ──(import)──→ 数据库 ←──(API 创建)── 前端
 # workflow_stock_analysis.yaml
 version: "1"
 
-agents:
-  - id: data_collector
-    name: 数据搜集员
-    role_description: 负责搜集股票基础数据
-    system_prompt: |
-      你是一名专业的金融数据搜集员，负责通过工具搜集原始数据。
-      搜集完成后整理为结构化格式，不做分析归纳。
+collectors:
+  - id: market_collector
+    name: 市场预采集器
+    description: 在 Workflow 执行前采集基础行情、财务和新闻
+    guidance_prompt: |
+      优先采集基础行情和财务数据，再补充新闻与公告摘要。
+      若基础工具已足够满足后续节点，不要重复调用等价工具。
     model:
       provider: openai
       model: gpt-4o
@@ -1148,10 +1189,13 @@ agents:
         name: search_stock_info
       - type: local
         name: get_financial_data
-      - type: mcp
-        uri: http://localhost:3001
-        tools: [get_annual_report]
+    exclusive_tool_sources:
+      - type: local
+        name: search_stock_info
+      - type: local
+        name: get_financial_data
 
+agents:
   - id: fundamental_analyst
     name: 基本面分析师
     role_description: 分析财务报表与基本面指标
@@ -1175,8 +1219,9 @@ departments:
   - id: data_research_dept
     name: 数据研究部门
     work_mode: sequential
-    members: [data_collector]
-    objective: 搜集并整理原始数据，不做分析归纳
+    members: [fundamental_analyst]
+    manager: research_manager
+    objective: 校验 Collector 提供的数据，并补充必要的结构化整理
 
   - id: analysis_dept
     name: 基本面分析部
@@ -1187,7 +1232,8 @@ departments:
 
 workflow:
   name: 股票深度分析
-  description: 数据搜集 → 基本面分析的标准研究流程
+  description: Collector 预采集 → 数据整理 → 基本面分析的标准研究流程
+  collector_id: market_collector
   steps:
     - id: data_research
       department: data_research_dept
@@ -1230,8 +1276,8 @@ agents:
 - 支持 dry-run 模式：只校验不写入
 
 **导出范围**：
-- 导出 Workflow 时自动包含关联的 Department 和 Agent 定义
-- 导出单个 Agent / Department 只包含自身定义
+- 导出 Workflow 时自动包含关联的 Collector、Department 和 Agent 定义
+- 导出单个 Collector / Agent / Department 只包含自身定义
 
 ### 12.4 校验规则
 
@@ -1239,20 +1285,29 @@ YAML 导入时执行以下校验：
 
 1. **Schema 校验** — 字段类型、必填字段（复用 Pydantic schema）
 2. **Step 执行目标互斥** — 每个 step 必须且只能包含 `agent:` 或 `department:` 其中之一；两者同时存在或均缺失均为校验失败
-3. **引用完整性** — `agent:` 的值必须在 agents 注册表中存在；`department:` 的值必须在 departments 注册表中存在
+3. **引用完整性** — `workflow.collector_id` 必须在 collectors 注册表中存在；`agent:` 的值必须在 agents 注册表中存在；`department:` 的值必须在 departments 注册表中存在
 4. **工具存在性** — `local` 工具必须在注册表中注册；`mcp` 的 uri 格式合法
-5. **模型配置** — `provider` 必须是受支持的值；`openai_compatible` 必须提供 `base_url`
+5. **Collector 专属工具约束** — `exclusive_tool_sources` 必须是 `tool_sources` 的子集，不允许引用未授权工具
+6. **模型配置** — `provider` 必须是受支持的值；`openai_compatible` 必须提供 `base_url`
 
 ---
 
 ## 13. 整体执行链
 
 ```text
-用户配置 Agent / Department / Workflow
+用户配置 Agent / Collector / Department / Workflow
   ↓
 Workflow 启动，快照运行时配置
   ↓
-Workflow 按 DAG 依赖执行 step
+若挂载 Collector，组装 Collector Prompt
+  ↓
+执行隐藏首节点 __collector__
+  ↓
+写入 Collector summary + data_attachments
+  ↓
+从后续节点工具集中剥离 collector.exclusive_tool_sources
+  ↓
+Workflow 按 DAG 依赖执行用户 step
   ↓
 prepare_step: 根据 topology 提取 latest_upstream_results
   ↓
@@ -1272,7 +1327,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
           ├── upstream_results[step_id].append(result_package)
           └── step_runtime[step_id].status = "completed"
                   ↓
-          下游消费 latest_upstream_results
+          下游消费 latest_upstream_results（默认含 __collector__）
 ```
 
 运行过程中的进度暴露通过两条管道：
@@ -1286,7 +1341,7 @@ manager 收口（debate 先 judge 裁决）      输出即为 final_result
 
 ### 14.1 启动模型：后台任务 + 事件总线
 
-`POST /api/workflows/{workflow_id}/run` 立即返回 `workflow_run_id`，执行在后台任务中异步进行：
+`POST /api/workflows/{workflow_id}/run` 立即返回 `workflow_run_id`，执行在后台任务中异步进行。若 Workflow 挂载了 Collector，则配置快照中同时包含该 Collector 定义，并在运行图构建阶段注入隐藏 `__collector__` 节点：
 
 ```python
 # api/runs.py（/api/workflows/{workflow_id}/run 路由由此文件负责）
@@ -1556,7 +1611,7 @@ sse_events:
 | `user_id` | 发起运行的用户（FK → `users.id`） |
 | `user_input` | 用户本次运行的原始请求文本（TEXT）。重试时原样使用 |
 | `status`, `current_step_id` | 状态（完整状态机见 §14.4） |
-| `config_snapshot_json` | 运行时完整配置快照（Agent / Department / Workflow 定义） |
+| `config_snapshot_json` | 运行时完整配置快照（Collector / Agent / Department / Workflow 定义） |
 | `started_at`, `ended_at` | 时间 |
 
 #### `step_runs`
@@ -1566,8 +1621,9 @@ sse_events:
 | `id`, `workflow_run_id`, `step_id` | 标识与关联 |
 | `department_id` | 真实 Department id 或合成 id（`__auto_dept_{agent_id}`） |
 | `agent_id` | 仅 `agent:` step 有值（nullable），用于溯源原始 Agent 引用 |
+| `collector_id` | 仅隐藏 `__collector__` step 有值（nullable），用于溯源挂载的 Collector |
 | `work_mode`, `status`, `manager_id` | 配置与状态 |
-| `current_phase` | `collaboration` / `manager_finalize` / `result_generation` / `completed` |
+| `current_phase` | `collection` / `collaboration` / `manager_finalize` / `result_generation` / `completed` |
 | `started_at`, `ended_at` | 时间 |
 
 #### `agent_runs`（二期）
@@ -1597,8 +1653,8 @@ sse_events:
 | `id` | 主键 |
 | `workflow_run_id` | 所属运行（FK → `workflow_runs.id`） |
 | `step_run_id` | 所属 step（FK → `step_runs.id`，可选） |
-| `source_type` | 产出来源类型：`department` / `agent` |
-| `source_id` | 产出来源 ID（Department 或 Agent 的业务 ID） |
+| `source_type` | 产出来源类型：`department` / `agent` / `collector` |
+| `source_id` | 产出来源 ID（Department、Agent 或 Collector 的业务 ID） |
 | `doc_type` | `final_result` / `agent_output` / `data_attachment` |
 | `title`, `summary`, `content` | 文档内容 |
 | `created_at` | 时间 |
@@ -1689,6 +1745,12 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 - Department 失败范围由 Workflow 配置决定
 - Manager 失败 = Department 失败
 
+**Collector 失败规则（一期）**：
+
+- Collector 视为固定首节点，默认策略为 `fail_workflow`
+- Collector 成功后才允许后续用户 step 开始执行
+- 二期如需支持“部分数据继续”，再引入 Collector 专用失败策略
+
 ---
 
 ## 18. 实现阶段规划
@@ -1699,9 +1761,10 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 | 表名 | 阶段 | 承担职责 |
 |------|------|----------|
+| `collectors` | **一期增强** | Workflow 前置数据准备器：用户 guidance_prompt、模型配置、工具池、Collector 专属工具 |
 | `workflow_runs` | **一期** | Workflow 执行记录：状态机（pending / running / completed / failed / cancelled / interrupted）、触发者、user_input、config_snapshot、起止时间戳 |
-| `step_runs` | **一期** | Step 级执行快照：执行阶段（current_phase）、状态、执行节点（department_id / agent_id）、起止时间戳；输出文档经由 result_docs 独立存储，Agent 级 retry 计数由二期 agent_runs 承担 |
-| `result_docs` | **一期** | 运行期产出物存储：`doc_type`（`final_result` / `data_attachment` / `agent_output`）× `source_type`（`department` / `agent`），通过 `workflow_run_id` + `step_run_id` + `source_id` 完整溯源 |
+| `step_runs` | **一期增强** | Step 级执行快照：执行阶段（current_phase）、状态、执行节点（department_id / agent_id / collector_id）、起止时间戳；输出文档经由 result_docs 独立存储，Agent 级 retry 计数由二期 agent_runs 承担 |
+| `result_docs` | **一期增强** | 运行期产出物存储：`doc_type`（`final_result` / `data_attachment` / `agent_output`）× `source_type`（`department` / `agent` / `collector`），通过 `workflow_run_id` + `step_run_id` + `source_id` 完整溯源 |
 | `observability_events` | **一期** | 旁路事件流：工具调用、阶段事件、SSE 推送原料；插入即可，不阻塞主流程 |
 | `agent_runs` | **二期** | Agent 级执行详情：token 用量、LLM 调用链、完整 ReAct 轨迹，供调试面板与成本分析使用 |
 | `llm_configs` | **二期** | LLM 模型配置：provider、model、API Key（加密）、参数；供 Agent 引用，支持连通性测试 |
@@ -1733,7 +1796,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 | 顺序 | 内容 | 阶段 |
 |------|------|------|
-| 1 | 数据库表：`workflow_runs` + `step_runs` + `result_docs` | 一期 |
+| 1 | 数据库表：`collectors` + `workflow_runs` + `step_runs` + `result_docs` | 一期增强 |
 | 2 | 数据库表：`observability_events` | 一期 |
 | 3 | SSE 实时推送 | 一期 |
 | 4 | UI：Workflow 视图 + Department 视图 + 文档视图 | 一期 |
@@ -1755,10 +1818,11 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 | 优势 | 说明 |
 |------|------|
-| **用户心智统一** | 用户只理解分析师、部门、工作流 |
+| **用户心智统一** | 用户只理解分析师、Collector、部门、工作流 |
 | **Department 抽象成立** | 内部封装，对外 `final_result` + `data_attachments` 稳定交付 |
 | **主流转简单** | 下游只看上游最新结果包，不被内部过程淹没 |
 | **数据不丢失** | 采集分离 + `data_attachments` 独立传递 |
+| **工具边界更清晰** | 基础工具优先在 Collector 阶段消费，后续节点默认少带工具 |
 | **自由度保留** | 历史读取（`upstream_results`）+ 数据库完整观测记录 |
 | **工作模式可扩展** | `WorkMode` 接口 + 注册表，新增模式不动外层 |
 | **错误可控** | 五层独立处理，按 step 可配置策略 |
@@ -1769,6 +1833,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 - 不做 protocol 字段级 DSL
 - 不让下游默认读取上游全部内部过程
 - 不让用户直接配置复杂状态结构
+- 不在一期做按 step 动态工具授权
 - 不引入独立上下文框架层
 - 不在一期把 Department 内部做成 LangGraph 子图
 - 不做可见性隔离机制（用上下文注入替代）
@@ -1780,19 +1845,19 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 ## 20. 结论
 
-1. 用户模型：`Agent / Department / Workflow`
+1. 用户模型：`Agent / Collector / Department / Workflow`
 2. Workflow 外层：`LangGraph` DAG 串联 step，支持并行（`Send()` + reducer）
-3. 单个 Agent step 运行时自动包装为单人 Department，走简化路径
-4. Department 协作完成后 manager 收口，一次 LLM 整理生成 `final_result`
-5. debate 模式 judge / manager 角色分离
-6. `final_result` 是正式结果文档 + 下游默认消费对象
-7. `data_attachments` 可选结构化附件，系统从工具调用返回中自动收集
-8. `latest_upstream_results` 由调度层根据 topology 计算注入（局部变量）
-9. `upstream_results` 保存完整历史结果包池（reducer 合并并行分支）
-10. 下游只通过 `latest_upstream_results` 消费上游，不提供额外补读
-11. 首个 step 输入来源：`state["run"]["user_input"]`
+3. 若 Workflow 挂载 Collector，运行时先注入隐藏首节点 `__collector__`
+4. 单个 Agent step 运行时自动包装为单人 Department，走简化路径
+5. Department 协作完成后 manager 收口，一次 LLM 整理生成 `final_result`
+6. debate 模式 judge / manager 角色分离
+7. `final_result` 是正式结果文档 + 下游默认消费对象
+8. `data_attachments` 可选结构化附件，系统从工具调用返回中自动收集
+9. `latest_upstream_results` 由调度层根据 topology 计算注入（局部变量）；挂载 Collector 时默认含 `__collector__`
+10. `upstream_results` 保存完整历史结果包池（reducer 合并并行分支）
+11. 基础工具可在 Collector 阶段先消费，并通过 `exclusive_tool_sources` 从后续节点剥离
 12. Workflow 最终输出 = DAG 终端节点结果包集合
-13. 错误五层分治，Department 失败策略按 step 可配置
+13. 错误五层分治，Collector 默认 `fail_workflow`
 14. `WorkMode` 接口扩展，注册即可用
 15. Department 内部一期纯 Python，二期 LangGraph 子图
 16. Department 内部状态和中间产物只写数据库
@@ -1821,7 +1886,7 @@ Department failed → 查 on_failure 策略 → fail_workflow / skip_and_continu
 
 系统从一期开始支持多用户，确保：
 
-1. 每个用户的 Agent / Department / Workflow 互相隔离
+1. 每个用户的 Agent / Collector / Department / Workflow 互相隔离
 2. Admin 可管理所有用户和资源
 3. 认证实现简单可靠，不过度设计
 
@@ -1873,7 +1938,7 @@ JWT payload: `{ sub: user_id, role: "admin" | "member", exp }`
 
 | 操作 | Admin | Member |
 |------|-------|--------|
-| CRUD 自己的 Agent / Department / Workflow | ✅ | ✅ |
+| CRUD 自己的 Agent / Collector / Department / Workflow | ✅ | ✅ |
 | 查看/修改/删除他人资源 | ✅ | ❌ |
 | 运行自己的 Workflow | ✅ | ✅ |
 | 查看所有运行历史 | ✅ | 仅自己发起的 |
@@ -1889,6 +1954,9 @@ JWT payload: `{ sub: user_id, role: "admin" | "member", exp }`
 class Agent(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     # ... 其他字段
+
+class Collector(Base):
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
 
 class Department(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)

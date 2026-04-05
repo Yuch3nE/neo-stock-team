@@ -2,8 +2,8 @@
 
 | 属性 | 值 |
 |------|-----|
-| **日期** | 2026-04-03 |
-| **版本** | v2.1（补充 Agent Guidance Copilot 规划） |
+| **日期** | 2026-04-05 |
+| **版本** | v2.2（补充 Workflow Collector 一期增强规划） |
 | **配套文档** | [设计文档](design.md) · [技术栈](tech-stack.md) |
 
 ---
@@ -14,6 +14,7 @@
   - [目录](#目录)
   - [1. 里程碑总览](#1-里程碑总览)
     - [一期](#一期)
+    - [一期增强](#一期增强)
     - [二期](#二期)
   - [2. 依赖关系图](#2-依赖关系图)
   - [M0 项目骨架](#m0-项目骨架)
@@ -49,6 +50,8 @@
   - [M10 集成测试与端到端验证](#m10-集成测试与端到端验证)
     - [任务列表](#任务列表-10)
     - [交付标准](#交付标准-10)
+  - [一期增强路线图](#一期增强路线图)
+    - [M21 Workflow Collector（一期增强）](#m21-workflow-collector一期增强)
   - [二期路线图](#二期路线图)
     - [M11 Department LangGraph 子图迁移](#m11-department-langgraph-子图迁移)
     - [M12 扩展工作模式](#m12-扩展工作模式)
@@ -62,6 +65,7 @@
     - [M20 Agent Guidance Copilot](#m20-agent-guidance-copilot)
   - [验收标准](#验收标准)
     - [一期完成标准](#一期完成标准)
+    - [一期增强完成标准](#一期增强完成标准)
     - [二期完成标准](#二期完成标准)
 
 ---
@@ -83,6 +87,12 @@
 | **M8** | 错误处理与重试 | ✅ 已完成 | M5 | 五层错误策略、on_failure 配置、失败占位包 |
 | **M9** | 前端核心页面 | ✅ 已完成 | M6 | Next.js 项目、Agent/Department/Workflow CRUD、运行页 |
 | **M10** | 集成测试与端到端验证 | ✅ 已完成 | M7, M8, M9 | E2E 测试、示例 Workflow YAML、并行 DAG 测试 |
+
+### 一期增强
+
+| 里程碑 | 名称 | 状态 | 前置依赖 | 核心交付 |
+|--------|------|------|---------|---------|
+| **M21** | Workflow Collector（一期增强） | 📝 规划中 | M10 | Collector 资源 CRUD、Workflow 可选挂载、隐藏首节点执行、Collector 专属工具剥离 |
 
 ### 二期
 
@@ -106,7 +116,7 @@
 ```text
 M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
                        │
-                       ├──→ M5 ──→ M6 ──→ M7 ──→ M10
+                       ├──→ M5 ──→ M6 ──→ M7 ──→ M10 ──→ M21
                        │           │              ↑
                        │           ├──→ M8 ───────┘
                        │           │
@@ -377,6 +387,37 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 ---
 
+## 一期增强路线图
+
+### M21 Workflow Collector（一期增强）
+
+| ID | 任务 | 说明 |
+|----|------|------|
+| M21.1 | Collector 数据模型 | `models/collector.py`：Collector SQLAlchemy 模型，字段含 `name`、`description`、`guidance_prompt`、`model_config`、`tool_sources`、`exclusive_tool_sources`、`owner_id` |
+| M21.2 | Alembic 迁移 | 新增 `collectors` 表；为 `workflows` 增加可选 `collector_id`；为 `step_runs` 增加可选 `collector_id`；`result_docs.source_type` 支持 `collector` |
+| M21.3 | Repository 与 Schema | `repositories/collector.py` + `schemas/collector.py`：Collector CRUD、owner_id 过滤、Pydantic 请求/响应模型 |
+| M21.4 | Collector CRUD API | `api/collectors.py`：`POST /api/collectors`、`GET /api/collectors`、`GET /api/collectors/{id}`、`PUT /api/collectors/{id}`、`DELETE /api/collectors/{id}` |
+| M21.5 | Workflow 绑定 Collector | `models/workflow.py` / `schemas/workflow.py` / `api/workflows.py`：Workflow 创建与编辑时可选 `collector_id` |
+| M21.6 | Collector Prompt 组装 | `engine/collector.py`：拼装固定系统提示词 + 下游节点画像摘要 + 用户 `guidance_prompt` + 本次 `user_input` |
+| M21.7 | 隐藏首节点注入 | `engine/graph.py` / `engine/topology.py`：若 Workflow 绑定 Collector，则运行时注入 `__collector__`，并将其追加到所有用户 step 的依赖中 |
+| M21.8 | Collector 执行与结果写入 | Collector 复用现有 Agent 执行链，在允许工具池内由 LLM 决定实际调用；完成后写入 `step_runs`、`result_docs`、`upstream_results["__collector__"]` |
+| M21.9 | Collector 专属工具剥离 | 运行时计算后续节点有效工具集：`effective_tools = declared_tools - exclusive_tool_sources`，一期只做全局精确匹配剥离 |
+| M21.10 | YAML import/export 扩展 | `schemas/yaml_config.py` / `api/config_io.py`：支持 `collectors` 区段和 `workflow.collector_id` 的导入导出 |
+| M21.11 | 前端 Collector 管理页 | 新增 Collector 列表与表单：名称、说明、模型、guidance_prompt、工具池、Collector 专属工具 |
+| M21.12 | Workflow 编辑器挂载能力 | Workflow 创建/编辑页新增 `Collector` 下拉选择；挂载后在 DAG 上展示只读的系统首节点提示 |
+| M21.13 | 前后端测试 | 后端：Collector CRUD、Workflow 挂载、隐藏首节点、专属工具剥离；前端：Collector 页面路由、Workflow 表单挂载与保存 |
+
+**交付标准**：
+
+- 用户可手动创建 Collector，并配置 guidance prompt 与可用工具池
+- Workflow 可手动选择是否挂载某个 Collector
+- Workflow 运行时，Collector 先于所有用户 step 执行
+- 后续用户 step 默认都能读取 `__collector__` 的结果包
+- `exclusive_tool_sources` 能在本次运行里从后续节点工具集中被剥离
+- YAML import/export 能覆盖 Collector 与 Workflow 挂载关系
+
+---
+
 ## 二期路线图
 
 ### M11 Department LangGraph 子图迁移
@@ -542,6 +583,17 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 12. SQLite / PostgreSQL 双环境功能一致（JSONType 适配）
 13. 多用户认证授权可用（注册/登录/JWT + Admin/Member 双角色 + 资源归属隔离）
 14. 运行生命周期完整（后台任务执行 + SSE 解耦订阅 + 取消 + 重连补历史 + 重启标记中断）
+
+### 一期增强完成标准
+
+1. Collector 资源 CRUD 可用，且遵循 owner_id 隔离规则
+2. Workflow 可手动挂载一个 Collector，也可选择不挂载
+3. Collector prompt 由系统摘要下游节点需求，并叠加用户 `guidance_prompt`
+4. Collector 在已选工具池内自主决定实际调用哪些工具
+5. Workflow 运行时会先执行隐藏 `__collector__` 节点，再执行用户 step
+6. 后续用户 step 默认可见 Collector 的 `data_attachments`
+7. `exclusive_tool_sources` 能在本次运行里从后续节点工具集中全局剥离
+8. YAML import/export 可完整覆盖 Collector 与 Workflow 挂载关系
 
 ### 二期完成标准
 
