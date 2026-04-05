@@ -63,9 +63,20 @@ class YAMLDepartmentConfig(BaseModel):
     objective: str | None = None
 
 
+class YAMLCollectorConfig(BaseModel):
+    id: str
+    name: str
+    description: str | None = None
+    guidance_prompt: str | None = None
+    model: ModelConfig | None = None
+    tool_sources: list[ToolSource] | None = None
+    exclusive_tool_sources: list[ToolSource] | None = None
+
+
 class YAMLWorkflowConfig(BaseModel):
     name: str
     description: str | None = None
+    collector_id: str | None = None
     steps: list[StepConfig] = Field(default_factory=list)
 
 
@@ -75,4 +86,5 @@ class YAMLConfig(BaseModel):
     api_tools: list[YAMLAPIToolConfig] | None = None
     agents: list[YAMLAgentConfig] | None = None
     departments: list[YAMLDepartmentConfig] | None = None
+    collectors: list[YAMLCollectorConfig] | None = None
     workflow: YAMLWorkflowConfig | None = None

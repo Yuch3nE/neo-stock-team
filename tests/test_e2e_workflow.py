@@ -86,6 +86,7 @@ def _make_mock_run_department(step_contents: dict[str, str] | None = None):
         step_id: str,
         upstream_results: dict | None = None,
         user_input: str | None = None,
+        excluded_tool_sources: list[dict] | None = None,
         session: AsyncSession,
         event_emitter=None,
         mcp_client=None,
@@ -99,6 +100,27 @@ def _make_mock_run_department(step_contents: dict[str, str] | None = None):
             step_id=step_id,
             final_result=content,
             data_attachments=None,
+            completed_at=datetime.now(UTC).isoformat(),
+        )
+
+    return _mock
+
+
+def _make_mock_run_collector(content: str | None = None):
+    async def _mock(*, collector, step_id: str, user_input: str | None = None, **kwargs) -> DepartmentResultPackage:
+        final_result = content or f"[mock] collector={collector.id} step={step_id} user_input={user_input}"
+        return DepartmentResultPackage(
+            department_id="__collector__",
+            step_id=step_id,
+            final_result=final_result,
+            data_attachments=[
+                {
+                    "id": "collector-attachment-1",
+                    "type": "json",
+                    "title": "前置采集数据",
+                    "content": '{"symbol":"600519","source":"collector"}',
+                }
+            ],
             completed_at=datetime.now(UTC).isoformat(),
         )
 
@@ -119,22 +141,43 @@ async def test_e2e_import_creates_resources(
     """导入 YAML 后，Agents / Departments / Workflow 均应存在于 DB。"""
     result = imported_workflow
     assert result["workflow"]["action"] in ("created", "updated")
-    assert len(result["agents"]) == 3
-    assert len(result["departments"]) == 2
+    assert len(result["agents"]) == 2
+    assert len(result["departments"]) == 1
+    assert len(result["collectors"]) == 1
 
     # 验证 Agent 可通过 API 查到
     resp = await client.get("/api/agents", headers=auth_headers)
     agent_ids = {a["id"] for a in resp.json()}
-    assert "data_collector" in agent_ids
     assert "fundamental_analyst" in agent_ids
     assert "research_manager" in agent_ids
+
+    resp = await client.get("/api/collectors", headers=auth_headers)
+    assert resp.status_code == 200
+    collector_ids = {item["id"] for item in resp.json()}
+    assert "market_collector" in collector_ids
 
     # 验证 Workflow 可查到
     wf_id = result["workflow"]["id"]
     resp = await client.get(f"/api/workflows/{wf_id}", headers=auth_headers)
     assert resp.status_code == 200
     wf = resp.json()
-    assert len(wf["steps"]) == 2
+    assert len(wf["steps"]) == 1
+    assert wf["collector_id"] == "market_collector"
+
+
+@pytest.mark.asyncio
+async def test_topology_includes_hidden_collector_when_workflow_bound(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    imported_workflow: dict,
+):
+    wf_id = imported_workflow["workflow"]["id"]
+
+    resp = await client.get(f"/api/workflows/{wf_id}/topology", headers=auth_headers)
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert "__collector__" in payload["steps"]
+    assert "__collector__" in payload["dependencies"]["analysis"]
 
 
 @pytest.mark.asyncio
@@ -142,13 +185,11 @@ async def test_e2e_happy_path(
     db_session: AsyncSession,
     workflow_run_record: tuple[str, str],
 ):
-    """完整 2-step Workflow 执行：结果写入 step_runs 和 result_docs。"""
+    """挂载 Collector 的 Workflow 执行：先跑隐藏 __collector__，再跑分析 step。"""
     wf_id, workflow_run_id = workflow_run_record
 
-    step_contents = {
-        "data_research": "股票 600519（贵州茅台）基础数据整理完毕。PE=28.5，毛利率75%，近三年营收稳定增长。",
-        "analysis": "贵州茅台基本面优秀。护城河宽广，财务健康，估值合理。投资评级：推荐。",
-    }
+    collector_content = "Collector 已完成市场与财务数据预采集。"
+    analysis_content = "贵州茅台基本面优秀。护城河宽广，财务健康，估值合理。投资评级：推荐。"
 
     workflow = await get_workflow(db_session, wf_id)
     assert workflow is not None
@@ -163,11 +204,14 @@ async def test_e2e_happy_path(
         "failure_reason": None,
     }
 
-    compiled = build_workflow_graph(step_configs)
+    compiled = build_workflow_graph(step_configs, collector_id=workflow.collector_id)
 
     with patch(
         "neo_stock_team.engine.graph.run_department",
-        side_effect=_make_mock_run_department(step_contents),
+        side_effect=_make_mock_run_department({"analysis": analysis_content}),
+    ), patch(
+        "neo_stock_team.engine.graph.run_collector",
+        side_effect=_make_mock_run_collector(collector_content),
     ):
         final_state = await run_workflow_graph(
             compiled,
@@ -186,27 +230,31 @@ async def test_e2e_happy_path(
     assert len(step_runtime) == 2
     for step_id, info in step_runtime.items():
         assert info["status"] == "completed", f"step {step_id!r} status={info['status']}"
+    assert "__collector__" in step_runtime
+    assert "analysis" in step_runtime
 
     # 验证 step_runs 写入 DB
     step_runs = await list_step_runs(db_session, workflow_run_id)
     assert len(step_runs) == 2
-    for sr in step_runs:
-        assert sr.status == "completed"
-        assert sr.step_id in ("data_research", "analysis")
+    assert [sr.step_id for sr in step_runs] == ["__collector__", "analysis"]
+    assert step_runs[0].collector_id == "market_collector"
+    assert step_runs[1].collector_id is None
 
-    # 验证 result_docs 写入 DB（两个 step 各一条 final_result）
+    # 验证 result_docs 写入 DB（Collector + analysis 各一条 final_result）
     stmt = select(ResultDoc).where(ResultDoc.workflow_run_id == workflow_run_id)
     result = await db_session.execute(stmt)
     docs = list(result.scalars().all())
     final_docs = [d for d in docs if d.doc_type == "final_result"]
     assert len(final_docs) == 2
+    assert any(d.source_type == "collector" for d in final_docs)
+    assert any(d.source_type == "department" for d in final_docs)
 
-    # 验证 upstream_results 包含两个 step 的结果包
+    # 验证 upstream_results 包含 Collector 与用户 step 的结果包
     upstream = final_state.get("upstream_results") or {}
-    assert "data_research" in upstream
+    assert "__collector__" in upstream
     assert "analysis" in upstream
-    assert upstream["data_research"][-1]["final_result"] == step_contents["data_research"]
-    assert upstream["analysis"][-1]["final_result"] == step_contents["analysis"]
+    assert upstream["__collector__"][-1]["final_result"] == collector_content
+    assert upstream["analysis"][-1]["final_result"] == analysis_content
 
 
 @pytest.mark.asyncio
@@ -234,11 +282,14 @@ async def test_e2e_result_content_matches_api(
         "failure_reason": None,
     }
 
-    compiled = build_workflow_graph(step_configs)
+    compiled = build_workflow_graph(step_configs, collector_id=workflow.collector_id)
 
     with patch(
         "neo_stock_team.engine.graph.run_department",
         side_effect=_make_mock_run_department({"analysis": expected_analysis}),
+    ), patch(
+        "neo_stock_team.engine.graph.run_collector",
+        side_effect=_make_mock_run_collector("Collector 摘要"),
     ):
         await run_workflow_graph(compiled, run_info=run_info, session=db_session)
 
@@ -249,15 +300,8 @@ async def test_e2e_result_content_matches_api(
     )
     assert resp.status_code == 200
     docs = resp.json()
-    analysis_doc = next((d for d in docs if d.get("step_id") == "analysis"), None)
-
-    # 如果 result_docs 返回中没有 step_id 字段，通过 content 匹配
-    if analysis_doc is None:
-        # 通过内容匹配
-        matching = [d for d in docs if expected_analysis in (d.get("content") or "")]
-        assert len(matching) >= 1, f"未找到包含预期内容的文档，实际 docs={docs}"
-    else:
-        assert analysis_doc.get("content") == expected_analysis
+    matching = [d for d in docs if d.get("source_type") == "department" and expected_analysis in (d.get("content") or "")]
+    assert len(matching) >= 1, f"未找到包含预期内容的部门文档，实际 docs={docs}"
 
 
 @pytest.mark.asyncio
@@ -290,7 +334,7 @@ async def test_e2e_step_runs_order(
     db_session: AsyncSession,
     workflow_run_record: tuple[str, str],
 ):
-    """线性 DAG 的 step_runs 应按 data_research → analysis 顺序创建。"""
+    """挂载 Collector 后，step_runs 应按 __collector__ → analysis 顺序创建。"""
     wf_id, workflow_run_id = workflow_run_record
 
     workflow = await get_workflow(db_session, wf_id)
@@ -306,16 +350,18 @@ async def test_e2e_step_runs_order(
         "failure_reason": None,
     }
 
-    compiled = build_workflow_graph(step_configs)
+    compiled = build_workflow_graph(step_configs, collector_id=workflow.collector_id)
 
     with patch(
         "neo_stock_team.engine.graph.run_department",
         side_effect=_make_mock_run_department(),
+    ), patch(
+        "neo_stock_team.engine.graph.run_collector",
+        side_effect=_make_mock_run_collector("Collector 排序测试"),
     ):
         await run_workflow_graph(compiled, run_info=run_info, session=db_session)
 
     step_runs = await list_step_runs(db_session, workflow_run_id)
     step_ids = [sr.step_id for sr in step_runs]
 
-    # 由于线性依赖，data_research 必须先于 analysis 创建
-    assert step_ids.index("data_research") < step_ids.index("analysis")
+    assert step_ids.index("__collector__") < step_ids.index("analysis")

@@ -37,6 +37,10 @@ api_tools_migration = _load_migration_module(
     "8e42cf4d1f8b_add_api_tools_table.py",
     "api_tools_migration",
 )
+collector_migration = _load_migration_module(
+    "6a1f8e2c4b11_add_collectors_and_workflow_bindings.py",
+    "collector_migration",
+)
 
 
 def test_add_failure_reason_migration_adds_nullable_text_column(monkeypatch):
@@ -226,3 +230,60 @@ def test_refactor_api_tools_migration_replaces_template_fields(monkeypatch):
 
     for removed in ["headers", "query_params", "body_template", "params_schema", "response_extract"]:
         assert removed in dropped_columns
+
+
+def test_add_collectors_migration_creates_table_and_binding_columns(monkeypatch):
+    """Collector 迁移应创建 collectors 表，并为 workflows/step_runs 添加 collector_id。"""
+
+    captured: dict[str, object] = {
+        "tables": [],
+        "indexes": [],
+        "added_columns": [],
+    }
+
+    monkeypatch.setattr(
+        collector_migration.op,
+        "create_table",
+        lambda table_name, *columns, **kwargs: captured["tables"].append((table_name, columns, kwargs)),
+    )
+    monkeypatch.setattr(
+        collector_migration.op,
+        "create_index",
+        lambda index_name, table_name, columns, *, unique: captured["indexes"].append(
+            (index_name, table_name, columns, unique)
+        ),
+    )
+    monkeypatch.setattr(
+        collector_migration.op,
+        "add_column",
+        lambda table_name, column: captured["added_columns"].append((table_name, column)),
+    )
+    monkeypatch.setattr(collector_migration.op, "f", lambda name: name)
+
+    collector_migration.upgrade()
+
+    tables = captured["tables"]
+    assert tables, "应创建 collectors 表"
+    table_name, columns, _ = tables[0]
+    assert table_name == "collectors"
+    column_names = [col.name for col in columns if isinstance(col, sa.Column)]
+    for required in [
+        "id",
+        "name",
+        "description",
+        "guidance_prompt",
+        "model_config_json",
+        "tool_sources_json",
+        "exclusive_tool_sources_json",
+        "owner_id",
+        "created_at",
+        "updated_at",
+    ]:
+        assert required in column_names
+
+    indexes = captured["indexes"]
+    assert indexes == [("ix_collectors_owner_id", "collectors", ["owner_id"], False)]
+
+    added_columns = {(table_name, column.name) for table_name, column in captured["added_columns"]}
+    assert ("workflows", "collector_id") in added_columns
+    assert ("step_runs", "collector_id") in added_columns

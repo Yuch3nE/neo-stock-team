@@ -35,6 +35,7 @@ class StepRun(Base):
     step_id: Mapped[str] = mapped_column(String(64), nullable=False)
     department_id: Mapped[str] = mapped_column(String(64), nullable=False)
     agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    collector_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     work_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     current_phase: Mapped[str | None] = mapped_column(String(32), nullable=True)

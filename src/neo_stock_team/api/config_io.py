@@ -6,10 +6,12 @@ from neo_stock_team.api.deps import get_current_user
 from neo_stock_team.config import get_settings
 from neo_stock_team.db.session import get_session
 from neo_stock_team.models.api_tool import APITool
+from neo_stock_team.models.collector import Collector
 from neo_stock_team.models.mcp_server import MCPServer
 from neo_stock_team.models.user import User
 from neo_stock_team.repositories import agent as agent_repo
 from neo_stock_team.repositories import api_tool as api_tool_repo
+from neo_stock_team.repositories import collector as collector_repo
 from neo_stock_team.repositories import department as dept_repo
 from neo_stock_team.repositories import mcp_server as mcp_repo
 from neo_stock_team.repositories import workflow as wf_repo
@@ -17,6 +19,16 @@ from neo_stock_team.schemas.yaml_config import YAMLConfig
 from neo_stock_team.tools.mcp_manager import encrypt_mcp_payload
 
 router = APIRouter(prefix="/api/config", tags=["config"])
+
+
+def _validate_exclusive_subset(tool_sources: list[dict] | None, exclusive_tool_sources: list[dict] | None) -> None:
+    allowed_set = {repr(item) for item in (tool_sources or [])}
+    for item in exclusive_tool_sources or []:
+        if repr(item) not in allowed_set:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="collectors[*].exclusive_tool_sources 必须是 tool_sources 的子集",
+            )
 
 
 @router.post("/import")
@@ -35,7 +47,7 @@ async def import_config(
     try:
         config = YAMLConfig.model_validate(raw)
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"配置校验失败: {e}")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"配置校验失败: {e}")
 
     if dry_run:
         return {
@@ -44,10 +56,18 @@ async def import_config(
             "api_tools": len(config.api_tools or []),
             "agents": len(config.agents or []),
             "departments": len(config.departments or []),
+            "collectors": len(config.collectors or []),
             "workflow": config.workflow is not None,
         }
 
-    created = {"mcp_servers": [], "api_tools": [], "agents": [], "departments": [], "workflow": None}
+    created = {
+        "mcp_servers": [],
+        "api_tools": [],
+        "agents": [],
+        "departments": [],
+        "collectors": [],
+        "workflow": None,
+    }
 
     if config.mcp_servers:
         settings = get_settings()
@@ -152,11 +172,37 @@ async def import_config(
                 await session.refresh(dept)
                 created["departments"].append({"id": dp.id, "action": "created"})
 
+    # 导入 Collectors
+    if config.collectors:
+        for item in config.collectors:
+            existing = await collector_repo.get_collector(session, item.id, owner_id=current_user.id)
+            data = {
+                "name": item.name,
+                "description": item.description,
+                "guidance_prompt": item.guidance_prompt,
+                "model_config_json": item.model.model_dump() if item.model else None,
+                "tool_sources_json": [tool.model_dump() for tool in item.tool_sources] if item.tool_sources else None,
+                "exclusive_tool_sources_json": (
+                    [tool.model_dump() for tool in item.exclusive_tool_sources] if item.exclusive_tool_sources else None
+                ),
+            }
+            _validate_exclusive_subset(data["tool_sources_json"], data["exclusive_tool_sources_json"])
+            if existing:
+                await collector_repo.update_collector(session, existing, **data)
+                created["collectors"].append({"id": item.id, "action": "updated"})
+            else:
+                collector = Collector(id=item.id, owner_id=current_user.id, **data)
+                session.add(collector)
+                await session.commit()
+                await session.refresh(collector)
+                created["collectors"].append({"id": item.id, "action": "created"})
+
     # 导入 Workflow
     if config.workflow:
         wf_data = {
             "name": config.workflow.name,
             "description": config.workflow.description,
+            "collector_id": config.workflow.collector_id,
             "steps": [s.model_dump() for s in config.workflow.steps],
         }
         # YAML 中 workflow 无 id，自动创建
@@ -185,11 +231,14 @@ async def export_config(
         # 收集关联 Agent 和 Department ids
         agent_ids: set[str] = set()
         dept_ids: set[str] = set()
+        collector_ids: set[str] = set()
         for step in (wf.steps or []):
             if step.get("agent"):
                 agent_ids.add(step["agent"])
             if step.get("department"):
                 dept_ids.add(step["department"])
+        if wf.collector_id:
+            collector_ids.add(wf.collector_id)
 
         # 导出 Agents
         dept_map = {}
@@ -229,6 +278,32 @@ async def export_config(
                                 api_tool_ids.add(source["api_tool_id"])
                     agents_out.append(entry)
             result["agents"] = agents_out
+
+        if collector_ids:
+            collectors_out = []
+            for collector_id in collector_ids:
+                collector = await collector_repo.get_collector(session, collector_id, owner_id=owner_id)
+                if collector is None:
+                    continue
+                entry: dict = {"id": collector.id, "name": collector.name}
+                if collector.description:
+                    entry["description"] = collector.description
+                if collector.guidance_prompt:
+                    entry["guidance_prompt"] = collector.guidance_prompt
+                if collector.model_config_json:
+                    entry["model"] = collector.model_config_json
+                if collector.tool_sources_json:
+                    entry["tool_sources"] = collector.tool_sources_json
+                    for source in collector.tool_sources_json:
+                        if source.get("type") == "mcp" and source.get("mcp_server_id"):
+                            mcp_server_ids.add(source["mcp_server_id"])
+                        if source.get("type") == "api" and source.get("api_tool_id"):
+                            api_tool_ids.add(source["api_tool_id"])
+                if collector.exclusive_tool_sources_json:
+                    entry["exclusive_tool_sources"] = collector.exclusive_tool_sources_json
+                collectors_out.append(entry)
+            if collectors_out:
+                result["collectors"] = collectors_out
 
         # 导出 Departments
         if dept_ids:
@@ -310,6 +385,7 @@ async def export_config(
         result["workflow"] = {
             "name": wf.name,
             "description": wf.description,
+            "collector_id": wf.collector_id,
             "steps": wf.steps,
         }
 

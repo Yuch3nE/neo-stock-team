@@ -1,23 +1,17 @@
 version: "1"
-# 股票深度分析 — 完整版（5-step DAG，含并行分支与辩论）
-# 用途：完整研究流水线文档参考，展示并行执行与 debate 工作模式
+# 股票深度分析 — 完整版（Collector + 多部门 DAG）
+# 用途：完整研究流水线文档参考，展示前置采集、综合分析、辩论与风控
 #
-# DAG 结构：
-#   [数据研究] ──┐
-#               ├──> [基本面分析] ──┐
-#               ├──> [市场分析]   ──┼──> [辩论] ──> [风控]
-#               └──> [事件分析]   ──┘
+# 运行时结构：
+#   [隐藏 Collector] ──> [综合分析] ──> [辩论] ──> [风控]
 
-agents:
-  - id: data_collector
-    name: 数据搜集员
-    role_description: 负责通过工具搜集原始股票数据，整理为结构化格式，不做分析归纳
-    system_prompt: |
-      你是一名专业的金融数据搜集员。
-      接到研究任务后，依次调用以下工具获取目标股票的基础数据：
-      1. search_stock_info — 获取股票名称、行业、市值、PE 等基本信息
-      2. get_financial_data — 获取最近三年营收、净利润、毛利率等财务指标
-      搜集完成后，整理为 Markdown 表格格式，不做分析。
+collectors:
+  - id: market_collector
+    name: 全局数据采集器
+    description: 在全流程开始前搜集股票基础信息、财务数据与事件线索
+    guidance_prompt: |
+      先保证基础面与财务数据完整，再补充必要的市场面和事件线索。
+      避免重复调用相同工具，不要替代后续节点完成深度结论推理。
     model:
       provider: openai
       model: gpt-4o
@@ -27,7 +21,13 @@ agents:
         name: search_stock_info
       - type: local
         name: get_financial_data
+    exclusive_tool_sources:
+      - type: local
+        name: search_stock_info
+      - type: local
+        name: get_financial_data
 
+agents:
   - id: fundamental_analyst
     name: 基本面分析师
     role_description: 分析财务报表与基本面指标，评估内在价值
@@ -124,7 +124,7 @@ agents:
     role_description: 综合上游所有分析，评估风险并给出最终投资决策建议
     system_prompt: |
       你是风险管理部门的经理，这是整个分析流程的最后一环。
-      综合数据研究、基本面分析、市场分析、事件分析和多空辩论的全部成果，
+      综合前置采集、综合分析与多空辩论的全部成果，
       从风险管理视角给出最终投资决策建议：
       1. 综合评级：强烈推荐/推荐/中性/回避/强烈回避
       2. 建议仓位：重仓（>10%）/标配（5-10%）/轻仓（<5%）/观望
@@ -153,13 +153,6 @@ agents:
       temperature: 0.2
 
 departments:
-  - id: data_research_dept
-    name: 数据研究部门
-    work_mode: sequential
-    members:
-      - data_collector
-    objective: 搜集并整理原始股票数据，输出结构化数据，不做分析归纳
-
   - id: analysis_dept
     name: 综合分析部门
     work_mode: sequential
@@ -190,26 +183,12 @@ departments:
 workflow:
   name: 股票深度分析（完整版）
   description: |
-    完整股票研究流水线，包含并行多维分析与多空辩论。
+    完整股票研究流水线，包含前置采集、综合分析、多空辩论与风控决策。
     适用于需要深度、全面研究的投资决策场景。
+  collector_id: market_collector
   steps:
-    - id: data_research
-      department: data_research_dept
-
     - id: fundamental_analysis
       department: analysis_dept
-      depends_on:
-        - data_research
-
-    # 以下三个分析 step 并行执行（共同依赖 data_research）
-    # 注：analysis_dept 包含基本面、市场、事件三位分析师，此处展示并行 department 模式
-    # 如需每个维度独立 department 并行执行，可拆分为三个独立 department（见注释）
-    # - id: market_analysis
-    #   department: market_analysis_dept
-    #   depends_on: [data_research]
-    # - id: event_analysis
-    #   department: event_analysis_dept
-    #   depends_on: [data_research]
 
     - id: debate
       department: debate_dept

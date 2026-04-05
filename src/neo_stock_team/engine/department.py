@@ -85,6 +85,7 @@ async def run_department(
     step_id: str,
     upstream_results: dict[str, Any] | None = None,
     user_input: str | None = None,
+    excluded_tool_sources: list[dict[str, Any]] | None = None,
     session: AsyncSession,
     event_emitter: EventEmitter | None = None,
     mcp_client: MultiServerMCPClient | None = None,
@@ -140,6 +141,7 @@ async def run_department(
         agent_configs=agent_configs,
         upstream_results=upstream_results,
         user_input=user_input,
+        excluded_tool_sources=excluded_tool_sources,
         session=session,
         event_emitter=event_emitter,
         mcp_client=mcp_client,
@@ -153,6 +155,7 @@ async def execute_department(
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None = None,
     user_input: str | None = None,
+    excluded_tool_sources: list[dict[str, Any]] | None = None,
     session: AsyncSession | None = None,
     event_emitter: EventEmitter | None = None,
     mcp_client: MultiServerMCPClient | None = None,
@@ -182,6 +185,7 @@ async def execute_department(
             agent_configs=agent_configs,
             upstream_results=upstream_results,
             user_input=user_input,
+            excluded_tool_sources=excluded_tool_sources,
             session=session,
             event_emitter=dept_emitter,
             mcp_client=mcp_client,
@@ -193,6 +197,7 @@ async def execute_department(
             agent_configs=agent_configs,
             upstream_results=upstream_results,
             user_input=user_input,
+            excluded_tool_sources=excluded_tool_sources,
             session=session,
             event_emitter=dept_emitter,
             mcp_client=mcp_client,
@@ -218,6 +223,7 @@ async def _execute_simplified(
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None,
     user_input: str | None,
+    excluded_tool_sources: list[dict[str, Any]] | None,
     session: AsyncSession | None,
     event_emitter: EventEmitter | DepartmentEventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
@@ -234,6 +240,7 @@ async def _execute_simplified(
         agent.tool_sources or [],
         session=session,
         mcp_client=mcp_client,
+        excluded_tool_sources=excluded_tool_sources,
     )
 
     system_msg = build_member_system_message(agent, department.objective)
@@ -270,6 +277,7 @@ async def _execute_standard(
     agent_configs: dict[str, AgentConfig],
     upstream_results: dict[str, Any] | None,
     user_input: str | None,
+    excluded_tool_sources: list[dict[str, Any]] | None,
     session: AsyncSession | None,
     event_emitter: EventEmitter | DepartmentEventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
@@ -283,6 +291,7 @@ async def _execute_standard(
         department=department,
         agent_configs=agent_configs,
         upstream_results=upstream_results,
+        excluded_tool_sources=excluded_tool_sources,
         session=session,
         user_input=user_input,
         event_emitter=event_emitter,
@@ -317,6 +326,7 @@ async def _execute_standard(
         manager.tool_sources or [],
         session=session,
         mcp_client=mcp_client,
+        excluded_tool_sources=excluded_tool_sources,
     )
 
     # §17.3：检查成员失败情况，注入失败通知给 manager

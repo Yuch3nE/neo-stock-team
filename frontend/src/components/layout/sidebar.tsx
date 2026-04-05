@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bot, Building2, Cpu, GitFork, History, LayoutDashboard, LogOut, Moon, PanelsTopLeft, Plug, Sun, TerminalSquare, Wrench } from "lucide-react";
+import { Bot, Building2, Cpu, DatabaseZap, GitFork, History, LayoutDashboard, LogOut, Moon, PanelsTopLeft, Plug, Sun, TerminalSquare, Wrench } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,7 @@ const navSections: NavSection[] = [
     description: "配置助手、流程和可用工具",
     items: [
       { href: "/agents", label: "助手", description: "设置不同角色的回答方式和能力", icon: Bot },
+      { href: "/collectors", label: "Collectors", description: "管理前置数据采集器和专属工具", icon: DatabaseZap },
       { href: "/departments", label: "协作小组", description: "把多个助手组织成协作单元", icon: Building2 },
       { href: "/workflows", label: "流程", description: "编排任务步骤与执行顺序", icon: GitFork },
       { href: "/models", label: "模型", description: "管理可用的大模型配置", icon: Cpu },

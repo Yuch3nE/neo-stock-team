@@ -598,6 +598,21 @@ class TestSnapshotConfig:
         assert config["agents"]["agent-1"]["updated_at"] == now.isoformat()
         json.dumps(config, sort_keys=True)
 
+    def test_collectors_are_included_in_snapshot(self) -> None:
+        class FakeWorkflow:
+            id = "wf1"
+            name = "Test"
+            collector_id = "collector-1"
+
+        class FakeCollector:
+            id = "collector-1"
+            name = "Market Collector"
+            guidance_prompt = "先抓基础数据"
+
+        config, _ = snapshot_workflow_config(FakeWorkflow(), [], [], [FakeCollector()])
+        assert "collectors" in config
+        assert config["collectors"]["collector-1"]["name"] == "Market Collector"
+
 
 # ---------------------------------------------------------------------------
 # Test: M8.6 failure_reason 写入 state

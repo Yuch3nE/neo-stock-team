@@ -73,6 +73,7 @@ class WorkMode(ABC):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        excluded_tool_sources: list[dict[str, Any]] | None = None,
         session: AsyncSession | None = None,
         user_input: str | None = None,
         event_emitter: EventEmitter | DepartmentEventEmitter | None = None,

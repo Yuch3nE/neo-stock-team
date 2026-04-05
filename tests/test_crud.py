@@ -94,13 +94,76 @@ async def test_department_crud(client: AsyncClient, auth_headers: dict[str, str]
 
 
 @pytest.mark.asyncio
+async def test_collector_crud(client: AsyncClient, auth_headers: dict[str, str]):
+    resp = await client.post(
+        "/api/collectors",
+        json={
+            "name": "市场预采集器",
+            "description": "在分析前搜集基础行情与财务数据",
+            "guidance_prompt": "先抓基础行情，再抓财务数据。",
+            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
+            "tool_sources_json": [
+                {"type": "local", "name": "search_stock_info"},
+                {"type": "local", "name": "get_financial_data"},
+            ],
+            "exclusive_tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 201
+    collector = resp.json()
+    collector_id = collector["id"]
+    assert collector["name"] == "市场预采集器"
+    assert collector["model_config_json"]["provider"] == "openai"
+    assert collector["exclusive_tool_sources_json"] == [{"type": "local", "name": "search_stock_info"}]
+
+    resp = await client.get("/api/collectors", headers=auth_headers)
+    assert resp.status_code == 200
+    collectors = resp.json()
+    assert any(item["id"] == collector_id for item in collectors)
+
+    resp = await client.get(f"/api/collectors/{collector_id}", headers=auth_headers)
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "市场预采集器"
+
+    resp = await client.put(
+        f"/api/collectors/{collector_id}",
+        json={"guidance_prompt": "优先保证基础面数据完整。"},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["guidance_prompt"] == "优先保证基础面数据完整。"
+
+    resp = await client.delete(f"/api/collectors/{collector_id}", headers=auth_headers)
+    assert resp.status_code == 204
+
+    resp = await client.get(f"/api/collectors/{collector_id}", headers=auth_headers)
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_workflow_crud(client: AsyncClient, auth_headers: dict[str, str]):
+    collector_resp = await client.post(
+        "/api/collectors",
+        json={
+            "name": "流程前置采集器",
+            "guidance_prompt": "根据下游节点角色准备基础数据。",
+            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
+            "tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
+            "exclusive_tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
+        },
+        headers=auth_headers,
+    )
+    assert collector_resp.status_code == 201
+    collector_id = collector_resp.json()["id"]
+
     # Create
     resp = await client.post(
         "/api/workflows",
         json={
             "name": "股票分析流程",
             "description": "测试流程",
+            "collector_id": collector_id,
             "steps": [
                 {"id": "step1", "agent": "data_collector"},
                 {"id": "step2", "department": "research_dept", "depends_on": ["step1"]},
@@ -113,23 +176,87 @@ async def test_workflow_crud(client: AsyncClient, auth_headers: dict[str, str]):
     wf_id = wf["id"]
     assert wf["name"] == "股票分析流程"
     assert len(wf["steps"]) == 2
+    assert wf["collector_id"] == collector_id
 
     # Get
     resp = await client.get(f"/api/workflows/{wf_id}", headers=auth_headers)
     assert resp.status_code == 200
+    assert resp.json()["collector_id"] == collector_id
 
     # Update
     resp = await client.put(
         f"/api/workflows/{wf_id}",
-        json={"name": "更新后的流程"},
+        json={"name": "更新后的流程", "collector_id": collector_id},
         headers=auth_headers,
     )
     assert resp.status_code == 200
     assert resp.json()["name"] == "更新后的流程"
+    assert resp.json()["collector_id"] == collector_id
 
     # Delete
     resp = await client.delete(f"/api/workflows/{wf_id}", headers=auth_headers)
     assert resp.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_workflow_rejects_missing_collector(client: AsyncClient, auth_headers: dict[str, str]):
+    resp = await client.post(
+        "/api/workflows",
+        json={
+            "name": "非法流程",
+            "collector_id": "missing-collector",
+            "steps": [{"id": "step1", "agent": "data_collector"}],
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_collector_rejects_exclusive_tool_outside_allowlist(client: AsyncClient, auth_headers: dict[str, str]):
+    resp = await client.post(
+        "/api/collectors",
+        json={
+            "name": "非法采集器",
+            "guidance_prompt": "测试非法工具配置",
+            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
+            "tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
+            "exclusive_tool_sources_json": [{"type": "local", "name": "get_financial_data"}],
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_delete_collector_rejects_referenced_workflow(client: AsyncClient, auth_headers: dict[str, str]):
+    collector_resp = await client.post(
+        "/api/collectors",
+        json={
+            "name": "被引用采集器",
+            "guidance_prompt": "供流程引用",
+            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
+            "tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
+            "exclusive_tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
+        },
+        headers=auth_headers,
+    )
+    assert collector_resp.status_code == 201
+    collector_id = collector_resp.json()["id"]
+
+    workflow_resp = await client.post(
+        "/api/workflows",
+        json={
+            "name": "引用采集器流程",
+            "collector_id": collector_id,
+            "steps": [{"id": "step1", "agent": "data_collector"}],
+        },
+        headers=auth_headers,
+    )
+    assert workflow_resp.status_code == 201
+
+    resp = await client.delete(f"/api/collectors/{collector_id}", headers=auth_headers)
+    assert resp.status_code == 409
 
 
 @pytest.mark.asyncio

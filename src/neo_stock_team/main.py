@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from neo_stock_team.api.agents import router as agents_router
 from neo_stock_team.api.api_tools import router as api_tools_router
 from neo_stock_team.api.auth import router as auth_router
+from neo_stock_team.api.collectors import router as collectors_router
 from neo_stock_team.api.config_io import router as config_io_router
 from neo_stock_team.api.departments import router as departments_router
 from neo_stock_team.api.llm_configs import router as llm_configs_router
@@ -68,6 +69,7 @@ async def health_check() -> dict[str, str]:
 app.include_router(auth_router)
 app.include_router(agents_router)
 app.include_router(api_tools_router)
+app.include_router(collectors_router)
 app.include_router(config_io_router)
 app.include_router(departments_router)
 app.include_router(llm_configs_router)

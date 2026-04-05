@@ -15,6 +15,7 @@ from typing import Any
 
 from neo_stock_team.config import get_settings
 from neo_stock_team.db.session import async_session_factory
+from neo_stock_team.engine.collector import collector_config_from_model
 from neo_stock_team.engine.events import (
     AGENT_COMPLETED,
     AGENT_LLM_END,
@@ -35,7 +36,9 @@ from neo_stock_team.engine.events import (
 )
 from neo_stock_team.engine.graph import build_workflow_graph, run_workflow_graph, snapshot_workflow_config
 from neo_stock_team.engine.state import RunInfo
+from neo_stock_team.repositories.api_tool import get_api_tool
 from neo_stock_team.repositories.agent import list_agents
+from neo_stock_team.repositories.collector import get_collector
 from neo_stock_team.repositories.department import list_departments
 from neo_stock_team.repositories.mcp_server import get_mcp_server
 from neo_stock_team.repositories.observability import insert_observability_event
@@ -119,25 +122,77 @@ def _collect_workflow_agent_ids(workflow: Any, agents: list[Any], departments: l
     return {agent_id for agent_id in agent_ids if agent_id}
 
 
-def _collect_workflow_mcp_sources(workflow: Any, agents: list[Any], departments: list[Any]) -> list[dict[str, Any]]:
+def _collect_workflow_tool_sources(
+    workflow: Any,
+    agents: list[Any],
+    departments: list[Any],
+    collector: Any | None = None,
+) -> list[dict[str, Any]]:
     agent_map = {agent.id: agent for agent in agents}
     sources: list[dict[str, Any]] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[str] = set()
 
     for agent_id in _collect_workflow_agent_ids(workflow, agents, departments):
         agent = agent_map.get(agent_id)
         if agent is None:
             continue
         for source in agent.tool_sources_json or []:
-            if source.get("type") != "mcp":
+            dedupe_key = repr(source)
+            if dedupe_key in seen:
                 continue
-            source_key = source.get("mcp_server_id") or source.get("uri") or repr(source)
-            dedupe_key = ("mcp", source_key)
+            seen.add(dedupe_key)
+            sources.append(source)
+    if collector is not None:
+        for source in collector.tool_sources_json or []:
+            dedupe_key = repr(source)
             if dedupe_key in seen:
                 continue
             seen.add(dedupe_key)
             sources.append(source)
     return sources
+
+
+def _collect_workflow_mcp_sources(
+    workflow: Any,
+    agents: list[Any],
+    departments: list[Any],
+    collector: Any | None = None,
+) -> list[dict[str, Any]]:
+    return [
+        source
+        for source in _collect_workflow_tool_sources(workflow, agents, departments, collector)
+        if source.get("type") == "mcp"
+    ]
+
+
+def _collect_workflow_api_tool_ids(
+    workflow: Any,
+    agents: list[Any],
+    departments: list[Any],
+    collector: Any | None = None,
+) -> list[str]:
+    api_tool_ids: list[str] = []
+    for source in _collect_workflow_tool_sources(workflow, agents, departments, collector):
+        if source.get("type") == "api" and source.get("api_tool_id"):
+            api_tool_ids.append(source["api_tool_id"])
+    return api_tool_ids
+
+
+async def _collect_snapshot_api_tools(
+    session,
+    owner_id: str,
+    api_tool_ids: list[str],
+) -> list[Any]:
+    snapshot: list[Any] = []
+    seen: set[str] = set()
+    for tool_id in api_tool_ids:
+        if tool_id in seen:
+            continue
+        seen.add(tool_id)
+        tool = await get_api_tool(session, tool_id, owner_id=owner_id)
+        if tool is not None:
+            snapshot.append(tool)
+    return snapshot
 
 
 async def _collect_snapshot_mcp_servers(
@@ -276,7 +331,7 @@ async def execute_workflow(
     try:
         async with async_session_factory() as session:
             # 1. 加载 Workflow
-            workflow = await get_workflow(session, workflow_id)
+            workflow = await get_workflow(session, workflow_id, owner_id=user_id)
             if workflow is None:
                 logger.error("execute_workflow: workflow %s not found", workflow_id)
                 return
@@ -299,22 +354,38 @@ async def execute_workflow(
 
         # 3. 加载关联资源并创建配置快照
         async with async_session_factory() as session:
-            agents = await list_agents(session)
-            departments = await list_departments(session)
-            workflow = await get_workflow(session, workflow_id)
+            agents = await list_agents(session, owner_id=user_id)
+            departments = await list_departments(session, owner_id=user_id)
+            workflow = await get_workflow(session, workflow_id, owner_id=user_id)
+            collector_model = (
+                await get_collector(session, workflow.collector_id, owner_id=user_id)
+                if workflow and workflow.collector_id
+                else None
+            )
 
         if workflow is None:
             raise RuntimeError(f"Workflow {workflow_id} disappeared after initial load")
+        if workflow.collector_id and collector_model is None:
+            raise RuntimeError(f"Workflow {workflow_id} 引用的 Collector {workflow.collector_id!r} 不存在")
 
-        workflow_mcp_sources = _collect_workflow_mcp_sources(workflow, agents, departments)
+        workflow_mcp_sources = _collect_workflow_mcp_sources(workflow, agents, departments, collector_model)
+        workflow_api_tool_ids = _collect_workflow_api_tool_ids(workflow, agents, departments, collector_model)
         async with async_session_factory() as session:
             snapshot_mcp_servers = await _collect_snapshot_mcp_servers(session, user_id, workflow_mcp_sources)
+            snapshot_api_tools = await _collect_snapshot_api_tools(session, user_id, workflow_api_tool_ids)
+
+        collector_snapshot = [collector_model] if collector_model is not None else None
+        collector_config = collector_config_from_model(collector_model) if collector_model is not None else None
+        agent_lookup = {agent.id: agent for agent in agents}
+        department_lookup = {department.id: department for department in departments}
 
         config_snapshot, config_hash = snapshot_workflow_config(
             workflow,
             agents,
             departments,
-            snapshot_mcp_servers,
+            collectors=collector_snapshot,
+            mcp_servers=snapshot_mcp_servers,
+            api_tools=snapshot_api_tools,
         )
 
         # 保存配置快照到 workflow_runs 记录
@@ -330,7 +401,7 @@ async def execute_workflow(
         event_emitter = _build_event_emitter(workflow_run_id)
 
         # 6. 构建 LangGraph
-        compiled_graph = build_workflow_graph(step_configs)
+        compiled_graph = build_workflow_graph(step_configs, collector_id=workflow.collector_id)
 
         # 7. 构建 RunInfo
         run_info: RunInfo = {
@@ -357,6 +428,10 @@ async def execute_workflow(
                     run_info=run_info,
                     session=session,
                     event_emitter=event_emitter,
+                    collector_config=collector_config,
+                    workflow_step_configs=step_configs,
+                    agent_lookup=agent_lookup,
+                    department_lookup=department_lookup,
                 )
             else:
                 final_state = await run_workflow_graph(
@@ -365,6 +440,10 @@ async def execute_workflow(
                     session=session,
                     event_emitter=event_emitter,
                     mcp_client=mcp_client_manager,
+                    collector_config=collector_config,
+                    workflow_step_configs=step_configs,
+                    agent_lookup=agent_lookup,
+                    department_lookup=department_lookup,
                 )
 
         # 9. 根据 graph 最终状态更新 DB 状态

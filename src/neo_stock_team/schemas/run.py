@@ -31,6 +31,7 @@ class StepRunResponse(TimezoneResponseModel):
     step_id: str
     department_id: str
     agent_id: str | None = None
+    collector_id: str | None = None
     work_mode: str | None = None
     status: str
     current_phase: str | None = None

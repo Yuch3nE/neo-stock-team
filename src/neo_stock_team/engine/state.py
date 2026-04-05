@@ -42,6 +42,9 @@ class StepRuntimeInfo(TypedDict):
     agent_id: str | None
     """仅 agent: step 有值，department: step 为 None。"""
 
+    collector_id: str | None
+    """仅隐藏 __collector__ step 有值，其余为 None。"""
+
     work_mode: str | None
     """work_mode 名称，来自 Department 配置。"""
 

@@ -9,6 +9,7 @@ class StepConfig(BaseModel):
     id: str
     agent: str | None = None
     department: str | None = None
+    collector: str | None = None
     depends_on: list[str] = Field(default_factory=list)
     on_failure: str | None = None
 
@@ -16,8 +17,10 @@ class StepConfig(BaseModel):
     def check_target_exclusive(self) -> "StepConfig":
         has_agent = self.agent is not None
         has_dept = self.department is not None
-        if has_agent == has_dept:
-            msg = "step 必须且只能包含 agent 或 department 其中之一"
+        has_collector = self.collector is not None
+        target_count = sum((has_agent, has_dept, has_collector))
+        if target_count != 1:
+            msg = "step 必须且只能包含 agent、department 或 collector 其中之一"
             raise ValueError(msg)
         return self
 
@@ -25,6 +28,7 @@ class StepConfig(BaseModel):
 class WorkflowCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     description: str | None = None
+    collector_id: str | None = None
     steps: list[StepConfig] = Field(default_factory=list)
     topology: dict | None = None
 
@@ -32,6 +36,7 @@ class WorkflowCreate(BaseModel):
 class WorkflowUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=128)
     description: str | None = None
+    collector_id: str | None = None
     steps: list[StepConfig] | None = None
     topology: dict | None = None
 
@@ -40,6 +45,7 @@ class WorkflowResponse(TimezoneResponseModel):
     id: str
     name: str
     description: str | None = None
+    collector_id: str | None = None
     steps: list[StepConfig]
     topology: dict | None = None
     owner_id: str

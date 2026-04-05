@@ -72,6 +72,7 @@ class DebateMode(WorkMode):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        excluded_tool_sources: list[dict[str, Any]] | None = None,
         session: AsyncSession | None = None,
         user_input: str | None = None,
         event_emitter: EventEmitter | DepartmentEventEmitter | None = None,
@@ -89,9 +90,24 @@ class DebateMode(WorkMode):
         judge_agent = agent_configs[judge_id]
 
         # 初始化 model + tools（多轮复用）
-        bull_model, bull_tools = await self._init_agent_resources(bull_agent, mcp_client, session)
-        bear_model, bear_tools = await self._init_agent_resources(bear_agent, mcp_client, session)
-        judge_model, judge_tools = await self._init_agent_resources(judge_agent, mcp_client, session)
+        bull_model, bull_tools = await self._init_agent_resources(
+            bull_agent,
+            mcp_client,
+            session,
+            excluded_tool_sources=excluded_tool_sources,
+        )
+        bear_model, bear_tools = await self._init_agent_resources(
+            bear_agent,
+            mcp_client,
+            session,
+            excluded_tool_sources=excluded_tool_sources,
+        )
+        judge_model, judge_tools = await self._init_agent_resources(
+            judge_agent,
+            mcp_client,
+            session,
+            excluded_tool_sources=excluded_tool_sources,
+        )
 
         # 构建 system messages
         bull_sys = build_debate_system_message(bull_agent, "正方（看多）", department.objective)
@@ -303,6 +319,8 @@ class DebateMode(WorkMode):
         agent: AgentConfig,
         mcp_client: MultiServerMCPClient | None,
         session: AsyncSession | None,
+        *,
+        excluded_tool_sources: list[dict[str, Any]] | None = None,
     ) -> tuple[BaseChatModel, list[BaseTool]]:
         """初始化 Agent 的 LLM model 和 tools，供多轮复用。"""
         model = await resolve_model_config(agent.model_config_dict, session)
@@ -310,5 +328,6 @@ class DebateMode(WorkMode):
             agent.tool_sources or [],
             session=session,
             mcp_client=mcp_client,
+            excluded_tool_sources=excluded_tool_sources,
         )
         return model, tools

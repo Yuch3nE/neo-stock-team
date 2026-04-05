@@ -10,6 +10,14 @@ from typing import TYPE_CHECKING, Any, cast
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
+from neo_stock_team.engine.collector import (
+    COLLECTOR_DEPARTMENT_ID,
+    COLLECTOR_STEP_ID,
+    CollectorConfig,
+    collector_config_from_model,
+    inject_collector_step,
+    run_collector,
+)
 from neo_stock_team.engine.department import is_auto_department, make_auto_department_id, run_department
 from neo_stock_team.engine.state import RunInfo, StepRuntimeInfo, TopologyInfo, WorkflowState
 from neo_stock_team.engine.topology import (
@@ -21,6 +29,7 @@ from neo_stock_team.engine.topology import (
 )
 from neo_stock_team.engine.types import DepartmentResultPackage
 from neo_stock_team.repositories.department import get_department
+from neo_stock_team.repositories.collector import get_collector
 from neo_stock_team.repositories.result import create_result_doc
 from neo_stock_team.repositories.run import create_step_run, get_workflow_run, update_run_status, update_step_run
 
@@ -44,7 +53,9 @@ def snapshot_workflow_config(
     workflow: Any,
     agents: list[Any],
     departments: list[Any],
+    collectors: list[Any] | None = None,
     mcp_servers: list[Any] | None = None,
+    api_tools: list[Any] | None = None,
 ) -> tuple[dict[str, Any], str]:
     """序列化完整运行时配置并计算 SHA-256 哈希。
 
@@ -64,20 +75,45 @@ def snapshot_workflow_config(
         if isinstance(obj, (list, tuple, set)):
             return [_to_jsonable(v) for v in obj]
         if hasattr(obj, "__dict__"):
-            return {
+            data = {
                 k: _to_jsonable(v)
                 for k, v in vars(obj).items()
                 if not k.startswith("_")
             }
+            if data:
+                return data
+            # 兼容测试里使用类属性定义的轻量 fake 对象。
+            return {
+                attr: _to_jsonable(value)
+                for attr in dir(obj)
+                if not attr.startswith("_")
+                and not callable(value := getattr(obj, attr))
+            }
         return str(obj)
+
+    def _index_snapshot_items(items: list[Any]) -> dict[str, Any]:
+        indexed: dict[str, Any] = {}
+        for item in items:
+            item_id = None
+            if isinstance(item, dict):
+                item_id = item.get("id")
+            elif hasattr(item, "id"):
+                item_id = getattr(item, "id")
+            if item_id:
+                indexed[str(item_id)] = _to_jsonable(item)
+        return indexed
 
     config = {
         "workflow": _to_jsonable(workflow),
-        "agents": {a.id: _to_jsonable(a) for a in agents if hasattr(a, "id")},
-        "departments": {d.id: _to_jsonable(d) for d in departments if hasattr(d, "id")},
+        "agents": _index_snapshot_items(agents),
+        "departments": _index_snapshot_items(departments),
     }
+    if collectors is not None:
+        config["collectors"] = _index_snapshot_items(collectors)
     if mcp_servers is not None:
-        config["mcp_servers"] = {item.id: _to_jsonable(item) for item in mcp_servers if hasattr(item, "id")}
+        config["mcp_servers"] = _index_snapshot_items(mcp_servers)
+    if api_tools is not None:
+        config["api_tools"] = _index_snapshot_items(api_tools)
     config_str = json.dumps(config, sort_keys=True)
     config_hash = hashlib.sha256(config_str.encode()).hexdigest()[:16]
     return config, config_hash
@@ -140,6 +176,7 @@ def prepare_step(state: WorkflowState) -> dict[str, Any]:
             "step_id": step_id,
             "department_id": existing["department_id"] if existing else "",
             "agent_id": existing["agent_id"] if existing else None,
+            "collector_id": existing["collector_id"] if existing else None,
             "work_mode": existing["work_mode"] if existing else None,
             "on_failure": existing["on_failure"] if existing else None,
             "status": "running",
@@ -197,14 +234,23 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
         session: AsyncSession | None = configurable.get("session")
         event_emitter: EventEmitter | None = configurable.get("event_emitter")
         mcp_client: MultiServerMCPClient | None = configurable.get("mcp_client")
+        collector_config: CollectorConfig | None = configurable.get("collector_config")
+        workflow_step_configs: list[StepConfig] = configurable.get("workflow_step_configs") or []
+        agent_lookup: dict[str, Any] = configurable.get("agent_lookup") or {}
+        department_lookup: dict[str, Any] = configurable.get("department_lookup") or {}
+        collector_exclusive_tool_sources: list[dict[str, Any]] = (
+            configurable.get("collector_exclusive_tool_sources") or []
+        )
 
         # 确定 department_id
-        if step_config.agent:
+        if step_config.collector:
+            department_id = COLLECTOR_DEPARTMENT_ID
+        elif step_config.agent:
             department_id = make_auto_department_id(step_config.agent)
         else:
             department_id = step_config.department
             if department_id is None:
-                msg = f"execute_step({step_id!r}): step 缺少 agent 和 department 配置"
+                msg = f"execute_step({step_id!r}): step 缺少 agent、department 和 collector 配置"
                 raise ValueError(msg)
 
         # 提取上游结果
@@ -227,7 +273,9 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
 
             # 确定 work_mode（从 Department 配置中读取；auto-dept 无对应记录）
             work_mode: str | None = None
-            if not is_auto_department(department_id):
+            if step_config.collector:
+                work_mode = "collector"
+            elif not is_auto_department(department_id):
                 dept_rec = await get_department(session, department_id)
                 if dept_rec is not None:
                     work_mode = dept_rec.work_mode
@@ -239,9 +287,10 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                 step_id=step_id,
                 department_id=department_id,
                 agent_id=step_config.agent,
+                collector_id=step_config.collector,
                 work_mode=work_mode,
                 status="running",
-                current_phase="collaboration",
+                current_phase="collecting" if step_config.collector else "collaboration",
                 started_at=datetime.now(UTC),
             )
 
@@ -250,23 +299,46 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
             if run_rec is not None:
                 await update_run_status(session, run_rec, current_step_id=step_id)
 
-            result_package = await run_department(
-                department_id=department_id,
-                step_id=step_id,
-                upstream_results=latest_upstream if latest_upstream else None,
-                user_input=user_input,
-                session=session,
-                event_emitter=event_emitter,
-                mcp_client=mcp_client,
-            )
+            if step_config.collector:
+                active_collector_config = collector_config
+                if active_collector_config is None or active_collector_config.id != step_config.collector:
+                    collector_model = await get_collector(session, step_config.collector)
+                    if collector_model is None:
+                        msg = f"execute_step({step_id!r}): collector {step_config.collector!r} 不存在"
+                        raise RuntimeError(msg)
+                    active_collector_config = collector_config_from_model(collector_model)
+                result_package = await run_collector(
+                    collector=active_collector_config,
+                    workflow_steps=workflow_step_configs,
+                    agent_lookup=agent_lookup,
+                    department_lookup=department_lookup,
+                    step_id=step_id,
+                    user_input=user_input,
+                    session=session,
+                    event_emitter=event_emitter,
+                    mcp_client=mcp_client,
+                )
+            else:
+                run_department_kwargs = {
+                    "department_id": department_id,
+                    "step_id": step_id,
+                    "upstream_results": latest_upstream if latest_upstream else None,
+                    "user_input": user_input,
+                    "session": session,
+                    "event_emitter": event_emitter,
+                    "mcp_client": mcp_client,
+                }
+                if collector_exclusive_tool_sources:
+                    run_department_kwargs["excluded_tool_sources"] = collector_exclusive_tool_sources
+                result_package = await run_department(**run_department_kwargs)
 
             # 写入 result_docs
             await create_result_doc(
                 session,
                 workflow_run_id=workflow_run_id,
                 step_run_id=step_run.id,
-                source_type="department",
-                source_id=department_id,
+                source_type="collector" if step_config.collector else "department",
+                source_id=step_config.collector or department_id,
                 doc_type="final_result",
                 content=result_package["final_result"],
             )
@@ -276,8 +348,8 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                         session,
                         workflow_run_id=workflow_run_id,
                         step_run_id=step_run.id,
-                        source_type="department",
-                        source_id=department_id,
+                        source_type="collector" if step_config.collector else "department",
+                        source_id=step_config.collector or department_id,
                         doc_type="data_attachment",
                         title=att["title"],
                         content=att["content"],
@@ -292,6 +364,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                 "step_id": step_id,
                 "department_id": department_id,
                 "agent_id": step_config.agent,
+                "collector_id": step_config.collector,
                 "work_mode": work_mode,
                 "on_failure": on_failure,
                 "status": "completed",
@@ -329,6 +402,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                     "step_id": step_id,
                     "department_id": department_id,
                     "agent_id": step_config.agent,
+                    "collector_id": step_config.collector,
                     "work_mode": None,
                     "on_failure": on_failure,
                     "status": "skipped",
@@ -346,6 +420,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                     "step_id": step_id,
                     "department_id": department_id,
                     "agent_id": step_config.agent,
+                    "collector_id": step_config.collector,
                     "work_mode": None,
                     "on_failure": on_failure,
                     "status": "failed",
@@ -397,6 +472,7 @@ class CompiledWorkflowGraph:
 def build_workflow_graph(
     step_configs: list[StepConfig],
     *,
+    collector_id: str | None = None,
     checkpointer: Any = None,
 ) -> CompiledWorkflowGraph:
     """构建 Workflow DAG 的 LangGraph StateGraph 并编译。
@@ -415,19 +491,23 @@ def build_workflow_graph(
                                    └── __end__
     """
     # 校验 DAG 结构
-    topology = parse_topology(step_configs)
+    runtime_step_configs = inject_collector_step(step_configs, collector_id)
+
+    topology = parse_topology(runtime_step_configs)
     validate_dag(topology)
 
     # 初始化 step_runtime：所有 step 初始为 pending
     initial_step_runtime: dict[str, StepRuntimeInfo] = {}
-    for step in step_configs:
-        department_id = (
-            make_auto_department_id(step.agent) if step.agent else (step.department or "")
-        )
+    for step in runtime_step_configs:
+        if step.collector:
+            department_id = COLLECTOR_DEPARTMENT_ID
+        else:
+            department_id = make_auto_department_id(step.agent) if step.agent else (step.department or "")
         initial_step_runtime[step.id] = StepRuntimeInfo(
             step_id=step.id,
             department_id=department_id,
             agent_id=step.agent,
+            collector_id=step.collector,
             work_mode=None,
             on_failure=step.on_failure or "fail_workflow",
             status="pending",
@@ -436,21 +516,21 @@ def build_workflow_graph(
         )
 
     # 构建路由 mapping：step_id → exec 节点名
-    exec_node_names = {step.id: f"exec_{step.id}" for step in step_configs}
+    exec_node_names = {step.id: f"exec_{step.id}" for step in runtime_step_configs}
     route_mapping = {**{name: name for name in exec_node_names.values()}, "__end__": END}
 
     # StateGraph 构建
     graph = StateGraph(WorkflowState)
     graph.add_node("prepare_step", prepare_step)
 
-    for step in step_configs:
+    for step in runtime_step_configs:
         exec_fn = _make_execute_fn(step)
         graph.add_node(f"exec_{step.id}", exec_fn)
 
     # 边连接
     graph.add_edge(START, "prepare_step")
     graph.add_conditional_edges("prepare_step", _route_ready_steps, cast(dict[Any, str], route_mapping))
-    for step in step_configs:
+    for step in runtime_step_configs:
         graph.add_edge(f"exec_{step.id}", "prepare_step")
 
     # 编译
@@ -475,6 +555,10 @@ async def run_workflow_graph(
     session: AsyncSession,
     event_emitter: EventEmitter | None = None,
     mcp_client: MultiServerMCPClient | None = None,
+    collector_config: CollectorConfig | None = None,
+    workflow_step_configs: list[StepConfig] | None = None,
+    agent_lookup: dict[str, Any] | None = None,
+    department_lookup: dict[str, Any] | None = None,
 ) -> WorkflowState:
     """运行已编译的 Workflow graph，返回最终 state。
 
@@ -497,6 +581,11 @@ async def run_workflow_graph(
             "session": session,
             "event_emitter": event_emitter,
             "mcp_client": mcp_client,
+            "collector_config": collector_config,
+            "workflow_step_configs": workflow_step_configs or [],
+            "agent_lookup": agent_lookup or {},
+            "department_lookup": department_lookup or {},
+            "collector_exclusive_tool_sources": collector_config.exclusive_tool_sources if collector_config else [],
         }
     }
 

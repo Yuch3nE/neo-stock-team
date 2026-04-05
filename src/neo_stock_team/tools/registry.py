@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _TOOL_REGISTRY: dict[str, BaseTool] = {}
+
+
+def _tool_source_key(source: dict[str, Any]) -> str:
+    return json.dumps(source, ensure_ascii=False, sort_keys=True)
 
 
 def register_tool(tool: BaseTool) -> None:
@@ -39,6 +44,7 @@ async def resolve_tool_sources(
     *,
     session: AsyncSession | None = None,
     mcp_client: MultiServerMCPClient | None = None,
+    excluded_tool_sources: list[dict[str, Any]] | None = None,
 ) -> list[BaseTool]:
     """统一解析 tool_sources 为 BaseTool 列表。
 
@@ -49,7 +55,11 @@ async def resolve_tool_sources(
     """
     tools: list[BaseTool] = []
 
+    excluded_keys = {_tool_source_key(source) for source in (excluded_tool_sources or [])}
+
     for index, source in enumerate(tool_sources):
+        if _tool_source_key(source) in excluded_keys:
+            continue
         source_type = source.get("type")
 
         if source_type == "local":

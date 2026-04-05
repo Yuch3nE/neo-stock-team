@@ -129,6 +129,34 @@ async def test_resolve_tool_sources_local_not_found():
     assert len(tools) == 0
 
 
+async def test_resolve_tool_sources_excludes_exact_matched_sources():
+    """excluded_tool_sources 应按完整 source 精确剥离。"""
+    from langchain_core.tools import tool
+
+    @tool
+    def collector_only_tool(x: str) -> str:
+        """Collector 专属工具"""
+        return x
+
+    @tool
+    def shared_tool(x: str) -> str:
+        """共享工具"""
+        return x
+
+    register_tool(collector_only_tool)
+    register_tool(shared_tool)
+
+    tools = await resolve_tool_sources(
+        [
+            {"type": "local", "name": "collector_only_tool"},
+            {"type": "local", "name": "shared_tool"},
+        ],
+        excluded_tool_sources=[{"type": "local", "name": "collector_only_tool"}],
+    )
+
+    assert [tool.name for tool in tools] == ["shared_tool"]
+
+
 async def test_resolve_tool_sources_skill_skipped():
     """skill 类型在一期跳过。"""
     tools = await resolve_tool_sources([{"type": "skill", "skill_id": "some-skill"}])
@@ -229,11 +257,19 @@ async def test_resolve_tool_sources_api_from_db(db_session):
         description="获取行情",
         method="GET",
         url="https://api.example.com/quote/{symbol}",
-        params_schema={
-            "type": "object",
-            "properties": {"symbol": {"type": "string"}},
-            "required": ["symbol"],
-        },
+        request_content_type="application/json",
+        input_params=[
+            {
+                "name": "symbol",
+                "description": "股票代码",
+                "type": "string",
+                "location": "path",
+                "required": True,
+                "fill_mode": "llm",
+            }
+        ],
+        output_params=[],
+        examples=[],
         owner_id="owner-1",
     )
     db_session.add(tool_record)
@@ -265,7 +301,10 @@ async def test_resolve_tool_sources_api_inactive_raises(db_session):
         description="获取新闻",
         method="GET",
         url="https://api.example.com/news",
-        params_schema={"type": "object"},
+        request_content_type="application/json",
+        input_params=[],
+        output_params=[],
+        examples=[],
         owner_id="owner-1",
         is_active=False,
     )

@@ -39,3 +39,9 @@ async def update_workflow(session: AsyncSession, wf: Workflow, **kwargs) -> Work
 async def delete_workflow(session: AsyncSession, wf: Workflow) -> None:
     await session.delete(wf)
     await session.commit()
+
+
+async def exists_workflow_for_collector(session: AsyncSession, collector_id: str) -> bool:
+    stmt = select(Workflow.id).where(Workflow.collector_id == collector_id).limit(1)
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none() is not None

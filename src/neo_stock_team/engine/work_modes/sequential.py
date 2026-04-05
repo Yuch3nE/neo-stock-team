@@ -45,6 +45,7 @@ class SequentialMode(WorkMode):
         department: DepartmentConfig,
         agent_configs: dict[str, AgentConfig],
         upstream_results: dict[str, Any] | None,
+        excluded_tool_sources: list[dict[str, Any]] | None = None,
         session: AsyncSession | None = None,
         user_input: str | None = None,
         event_emitter: EventEmitter | DepartmentEventEmitter | None = None,
@@ -75,6 +76,7 @@ class SequentialMode(WorkMode):
                 agent.tool_sources or [],
                 session=session,
                 mcp_client=mcp_client,
+                excluded_tool_sources=excluded_tool_sources,
             )
 
             # 构建消息

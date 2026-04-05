@@ -16,6 +16,37 @@ def test_sidebar_contains_board_menu_entry() -> None:
     assert 'label: "实时看板"' in source
 
 
+def test_sidebar_contains_collectors_menu_entry() -> None:
+    sidebar = Path("frontend/src/components/layout/sidebar.tsx")
+    source = sidebar.read_text(encoding="utf-8")
+
+    assert 'href: "/collectors"' in source
+    assert 'label: "Collectors"' in source
+
+
+def test_collector_pages_exist() -> None:
+    list_page = Path("frontend/src/app/(dashboard)/collectors/page.tsx")
+    new_page = Path("frontend/src/app/(dashboard)/collectors/new/page.tsx")
+    edit_page = Path("frontend/src/app/(dashboard)/collectors/[id]/edit/page.tsx")
+    form = Path("frontend/src/components/collectors/collector-form.tsx")
+    listing = Path("frontend/src/components/collectors/collector-list.tsx")
+
+    assert list_page.exists()
+    assert new_page.exists()
+    assert edit_page.exists()
+    assert form.exists()
+    assert listing.exists()
+
+
+def test_workflow_form_supports_collector_selection() -> None:
+    workflow_form = Path("frontend/src/components/workflows/workflow-form.tsx")
+    source = workflow_form.read_text(encoding="utf-8")
+
+    assert "collectorId" in source
+    assert "选择 Collector" in source
+    assert "collectorAttached={Boolean(collectorId)}" in source
+
+
 def test_board_page_exists_and_uses_collaboration_workbench() -> None:
     board_page = Path("frontend/src/app/(dashboard)/board/page.tsx")
     graph_component = Path("frontend/src/components/board/workflow-collaboration-graph.tsx")

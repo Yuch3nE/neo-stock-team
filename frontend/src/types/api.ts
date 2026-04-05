@@ -336,6 +336,39 @@ export interface DepartmentResponse {
   updated_at: string;
 }
 
+// ---------------------- Collector ----------------------
+
+export interface CollectorCreate {
+  name: string;
+  description?: string;
+  guidance_prompt?: string;
+  model_config_json?: ModelConfig;
+  tool_sources_json?: ToolSource[];
+  exclusive_tool_sources_json?: ToolSource[];
+}
+
+export interface CollectorUpdate {
+  name?: string;
+  description?: string;
+  guidance_prompt?: string;
+  model_config_json?: ModelConfig;
+  tool_sources_json?: ToolSource[];
+  exclusive_tool_sources_json?: ToolSource[];
+}
+
+export interface CollectorResponse {
+  id: string;
+  name: string;
+  description: string | null;
+  guidance_prompt: string | null;
+  model_config_json: ModelConfig | null;
+  tool_sources_json: ToolSource[] | null;
+  exclusive_tool_sources_json: ToolSource[] | null;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
 // ---------------------- Workflow ----------------------
 
 export interface StepConfig {
@@ -349,6 +382,7 @@ export interface StepConfig {
 export interface WorkflowCreate {
   name: string;
   description?: string;
+  collector_id?: string;
   steps?: StepConfig[];
   topology?: Record<string, unknown>;
 }
@@ -356,6 +390,7 @@ export interface WorkflowCreate {
 export interface WorkflowUpdate {
   name?: string;
   description?: string;
+  collector_id?: string;
   steps?: StepConfig[];
   topology?: Record<string, unknown>;
 }
@@ -364,6 +399,7 @@ export interface WorkflowResponse {
   id: string;
   name: string;
   description: string | null;
+  collector_id: string | null;
   steps: StepConfig[];
   topology: Record<string, unknown> | null;
   owner_id: string;
@@ -404,6 +440,7 @@ export interface StepRunResponse {
   step_id: string;
   department_id: string;
   agent_id: string | null;
+  collector_id?: string | null;
   work_mode: string | null;
   status: string;
   current_phase: string | null;

@@ -1,20 +1,17 @@
 version: "1"
-# 股票深度分析 — 简化版（2-step 线性 DAG）
-# 用途：E2E 测试和快速体验，使用内置 mock 工具，无需真实 LLM key 以外的额外依赖
+# 股票深度分析 — 简化版（Collector + 1-step 线性 DAG）
+# 用途：E2E 测试和快速体验，Collector 先采集基础数据，再交给基本面分析部门
 #
-# DAG 结构：
-#   [数据研究 (data_research)] ──> [基本面分析 (analysis)]
+# 运行时结构：
+#   [隐藏 Collector] ──> [基本面分析 (analysis)]
 
-agents:
-  - id: data_collector
-    name: 数据搜集员
-    role_description: 负责通过工具搜集原始股票数据，整理为结构化格式，不做分析归纳
-    system_prompt: |
-      你是一名专业的金融数据搜集员。
-      接到研究任务后，依次调用以下工具获取目标股票的基础数据：
-      1. search_stock_info — 获取股票名称、行业、市值、PE 等基本信息
-      2. get_financial_data — 获取最近三年营收、净利润、毛利率等财务指标
-      搜集完成后，将数据整理为 Markdown 表格格式输出，不做任何主观分析。
+collectors:
+  - id: market_collector
+    name: 市场预采集器
+    description: 在正式分析前搜集股票基础信息与财务数据
+    guidance_prompt: |
+      优先完成股票基础信息和最近三年财务数据的采集。
+      输出应简洁说明已覆盖的数据范围，并尽量保留结构化附件。
     model:
       provider: openai
       model: gpt-4o
@@ -24,13 +21,19 @@ agents:
         name: search_stock_info
       - type: local
         name: get_financial_data
+    exclusive_tool_sources:
+      - type: local
+        name: search_stock_info
+      - type: local
+        name: get_financial_data
 
+agents:
   - id: fundamental_analyst
     name: 基本面分析师
-    role_description: 基于数据搜集员提供的原始数据进行基本面深度分析
+    role_description: 基于前置采集结果进行基本面深度分析
     system_prompt: |
       你是一名资深基本面分析师，专注于价值投资。
-      你将收到数据搜集员整理的原始股票数据，请从以下维度进行深度分析：
+      你将收到前置 Collector 提供的原始股票数据，请从以下维度进行深度分析：
       1. 财务健康度：营收增长趋势、利润质量、毛利率变化
       2. 估值分析：当前 PE 是否合理，与行业均值对比
       3. 竞争壁垒：行业地位、护城河宽度
@@ -57,13 +60,6 @@ agents:
       temperature: 0.2
 
 departments:
-  - id: data_research_dept
-    name: 数据研究部门
-    work_mode: sequential
-    members:
-      - data_collector
-    objective: 搜集并整理原始股票数据，输出结构化数据，不做分析归纳
-
   - id: analysis_dept
     name: 基本面分析部门
     work_mode: sequential
@@ -74,11 +70,8 @@ departments:
 
 workflow:
   name: 股票深度分析（简化版）
-  description: 数据搜集 → 基本面分析，适合快速研究单支股票的标准流程
+  description: Collector 预采集基础数据，再执行基本面分析
+  collector_id: market_collector
   steps:
-    - id: data_research
-      department: data_research_dept
     - id: analysis
       department: analysis_dept
-      depends_on:
-        - data_research

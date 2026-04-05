@@ -22,6 +22,7 @@ import { useAgents } from "@/hooks/use-agents";
 
 interface DagPreviewProps {
   steps: StepConfig[];
+  collectorAttached?: boolean;
   stepStatuses?: Record<string, string>;
   onNodeClick?: (stepId: string) => void;
   onEdgeCreate?: (source: string, target: string) => void;
@@ -47,6 +48,7 @@ function getStatusStyle(status?: string) {
 
 function buildGraph(
   steps: StepConfig[],
+  collectorAttached: boolean,
   stepStatuses: Record<string, string> | undefined,
   deptMap: Record<string, string>,
   agentMap: Record<string, string>,
@@ -149,7 +151,10 @@ function buildGraph(
   steps.forEach((step) => {
     // 补全缺失的首尾依赖用于视觉呈现
     const displayDepends = [...step.depends_on];
-    if (rootSteps.some((r) => r.id === step.id) && !displayDepends.includes("__start__")) displayDepends.push("__start__");
+    if (rootSteps.some((r) => r.id === step.id)) {
+      const rootDependency = collectorAttached ? "__collector__" : "__start__";
+      if (!displayDepends.includes(rootDependency)) displayDepends.push(rootDependency);
+    }
     if (leafSteps.some((l) => l.id === step.id) && !displayDepends.includes("__end__")) displayDepends.push("__end__");
 
     displayDepends.forEach((dep) => {
@@ -190,6 +195,7 @@ function buildGraph(
 
   // 添加 Start / End 节点
   const startNodeId = "__start__";
+  const collectorNodeId = "__collector__";
   const endNodeId = "__end__";
 
   const startNode: Node = {
@@ -239,6 +245,40 @@ function buildGraph(
     },
   };
   nodes.unshift(startNode);
+  if (collectorAttached) {
+    nodes.push({
+      id: collectorNodeId,
+      type: "default",
+      position: { x: 0, y: 0 },
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
+      data: {
+        label: (
+          <div className="flex h-full w-full flex-col justify-center rounded-[12px] border border-amber-300 bg-amber-50 px-4 text-left text-amber-950 shadow-sm dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+            <div className="text-sm font-semibold tracking-wide">Collector</div>
+            <div className="mt-1 text-xs opacity-80">系统前置节点</div>
+          </div>
+        ),
+      },
+      style: {
+        background: "transparent",
+        border: "none",
+        width: NODE_WIDTH,
+        height: 76,
+        boxShadow: "0 8px 20px rgba(245,158,11,0.12)",
+        padding: 0,
+        cursor: "default",
+      },
+    });
+    edges.push({
+      id: `${startNodeId}->${collectorNodeId}`,
+      source: startNodeId,
+      target: collectorNodeId,
+      type: "default",
+      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: "#f59e0b" },
+      style: { stroke: "#f59e0b", strokeWidth: 2 },
+    });
+  }
   nodes.push(endNode);
 
   // 注意：不再隐式自动连接 root 到 Start 或 leaf 到 End。
@@ -247,7 +287,7 @@ function buildGraph(
   // 布局计算（start/end 节点尺寸不同，单独设定）
   nodes.forEach((n) => {
     const w = n.id === "__start__" || n.id === "__end__" ? 72 : NODE_WIDTH;
-    const h = n.id === "__start__" || n.id === "__end__" ? 36 : NODE_HEIGHT;
+    const h = n.id === "__start__" || n.id === "__end__" ? 36 : n.id === "__collector__" ? 76 : NODE_HEIGHT;
     g.setNode(n.id, { width: w, height: h });
   });
   edges.forEach((e) => g.setEdge(e.source, e.target));
@@ -256,7 +296,7 @@ function buildGraph(
   const layoutedNodes = nodes.map((n) => {
     const nodeWithPosition = g.node(n.id);
     const w = n.id === "__start__" || n.id === "__end__" ? 72 : NODE_WIDTH;
-    const h = n.id === "__start__" || n.id === "__end__" ? 36 : NODE_HEIGHT;
+    const h = n.id === "__start__" || n.id === "__end__" ? 36 : n.id === "__collector__" ? 76 : NODE_HEIGHT;
     return {
       ...n,
       position: {
@@ -269,7 +309,15 @@ function buildGraph(
   return { nodes: layoutedNodes, edges };
 }
 
-export function DagPreview({ steps, stepStatuses, onNodeClick, onEdgeCreate, selectedStepId, height = "100%" }: DagPreviewProps) {
+export function DagPreview({
+  steps,
+  collectorAttached = false,
+  stepStatuses,
+  onNodeClick,
+  onEdgeCreate,
+  selectedStepId,
+  height = "100%",
+}: DagPreviewProps) {
   const { resolvedTheme } = useTheme();
   const { data: departments } = useDepartments();
   const { data: agents } = useAgents();
@@ -290,10 +338,10 @@ export function DagPreview({ steps, stepStatuses, onNodeClick, onEdgeCreate, sel
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
   const rebuild = useCallback(() => {
-    const { nodes: n, edges: e } = buildGraph(steps, stepStatuses, deptMap, agentMap, selectedStepId);
+    const { nodes: n, edges: e } = buildGraph(steps, collectorAttached, stepStatuses, deptMap, agentMap, selectedStepId);
     setNodes(n);
     setEdges(e);
-  }, [steps, stepStatuses, deptMap, agentMap, selectedStepId, setNodes, setEdges]);
+  }, [steps, collectorAttached, stepStatuses, deptMap, agentMap, selectedStepId, setNodes, setEdges]);
 
   useEffect(() => {
     rebuild();
@@ -301,6 +349,9 @@ export function DagPreview({ steps, stepStatuses, onNodeClick, onEdgeCreate, sel
 
   const handleNodeClick = useCallback(
     (evt: React.MouseEvent, node: Node) => {
+      if (node.id === "__start__" || node.id === "__end__" || node.id === "__collector__") {
+        return;
+      }
       if (onNodeClick) {
         onNodeClick(node.id);
       }

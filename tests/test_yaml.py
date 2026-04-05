@@ -26,6 +26,7 @@ async def test_yaml_import_dry_run(client: AsyncClient, auth_headers: dict[str, 
     data = resp.json()
     assert data["status"] == "valid"
     assert data["agents"] == 1
+    assert data["collectors"] == 0
 
 
 @pytest.mark.asyncio
@@ -113,9 +114,23 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
                 "members": ["yaml_agent_1"],
             }
         ],
+        "collectors": [
+            {
+                "id": "yaml_collector_1",
+                "name": "YAML采集器",
+                "guidance_prompt": "先准备基础数据",
+                "model": {"provider": "openai", "model": "gpt-4o"},
+                "tool_sources": [
+                    {"type": "local", "name": "search_stock_info"},
+                    {"type": "api", "api_tool_id": "yaml_quote_api"},
+                ],
+                "exclusive_tool_sources": [{"type": "local", "name": "search_stock_info"}],
+            }
+        ],
         "workflow": {
             "name": "YAML测试流程",
             "description": "导入测试",
+            "collector_id": "yaml_collector_1",
             "steps": [{"id": "step1", "department": "yaml_dept_1"}],
         },
     }
@@ -130,6 +145,7 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
     assert resp.status_code == 200
     result = resp.json()
     assert len(result["agents"]) == 1
+    assert len(result["collectors"]) == 1
     assert result["agents"][0]["action"] == "created"
     assert result["workflow"]["action"] == "created"
 
@@ -146,10 +162,13 @@ async def test_yaml_import_and_export(client: AsyncClient, auth_headers: dict[st
     exported = yaml.safe_load(resp.content)
     assert exported["version"] == "1"
     assert exported["workflow"]["name"] == "YAML测试流程"
+    assert exported["workflow"]["collector_id"] == "yaml_collector_1"
     assert exported["mcp_servers"][0]["id"] == "yaml_finance_mcp"
     assert "headers" not in exported["mcp_servers"][0]
     assert exported["agents"][0]["tool_sources"][1]["mcp_server_id"] == "yaml_finance_mcp"
     assert exported["agents"][0]["tool_sources"][2]["api_tool_id"] == "yaml_quote_api"
+    assert exported["collectors"][0]["id"] == "yaml_collector_1"
+    assert exported["collectors"][0]["exclusive_tool_sources"][0]["name"] == "search_stock_info"
     assert exported["api_tools"][0]["id"] == "yaml_quote_api"
     assert exported["api_tools"][0]["request_content_type"] == "application/json"
     assert exported["api_tools"][0]["input_params"][0]["location"] == "path"

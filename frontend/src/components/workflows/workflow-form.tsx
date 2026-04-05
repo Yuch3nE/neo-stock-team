@@ -9,7 +9,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useCollectors } from "@/hooks/use-collectors";
 import { useDepartments } from "@/hooks/use-departments";
 import { cn } from "@/lib/utils";
 import type { StepConfig, WorkflowCreate, WorkflowResponse } from "@/types/api";
@@ -32,9 +34,11 @@ function createNewStep(): StepConfig {
 }
 
 export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存" }: WorkflowFormProps) {
+  const { data: collectors } = useCollectors();
   const { data: departments } = useDepartments();
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [collectorId, setCollectorId] = useState(initial?.collector_id ?? "");
   const [steps, setSteps] = useState<StepConfig[]>(() => {
     if (!initial?.steps) return [];
     return initial.steps.map((step) => {
@@ -58,6 +62,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
     await onSubmit({
       name,
       description: description || undefined,
+      collector_id: collectorId || undefined,
       steps: cleanSteps,
     });
   }
@@ -153,6 +158,22 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
                   placeholder="可选，描述 Workflow 的用途…"
                 />
               </Field>
+              <Field>
+                <FieldLabel>选择 Collector</FieldLabel>
+                <Select value={collectorId || "__none__"} onValueChange={(value) => setCollectorId(value === "__none__" ? "" : value)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="选择 Collector" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— 不挂载 Collector —</SelectItem>
+                    {collectors?.map((collector) => (
+                      <SelectItem key={collector.id} value={collector.id}>
+                        {collector.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
             </FieldGroup>
           </CardContent>
         </Card>
@@ -193,6 +214,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
             <div className="h-[500px] overflow-hidden rounded-lg border bg-muted/30">
               <DagPreview
                 steps={steps}
+                collectorAttached={Boolean(collectorId)}
                 onNodeClick={(id) => setSelectedStepId(id === selectedStepId ? null : id)}
                 onEdgeCreate={handleEdgeCreate}
                 selectedStepId={selectedStepId}
