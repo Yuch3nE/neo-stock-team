@@ -216,7 +216,7 @@ export function MCPJsonImportDialog() {
         JSON 导入
       </DialogTrigger>
 
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>从 JSON 导入 MCP 服务器</DialogTitle>
         </DialogHeader>
@@ -283,13 +283,15 @@ export function MCPJsonImportDialog() {
                   {newCount > 0 && <span className="ml-1 text-green-600">新增 {newCount}</span>}
                   {dupCount > 0 && <span className="ml-1 text-muted-foreground">跳过 {dupCount}（已存在）</span>}
                 </p>
-                <ul className="space-y-1">
+                <ul className="space-y-1.5">
                   {preview.map((s) => (
-                    <li key={s.id} className={cn("flex items-center gap-2 text-xs", s.duplicate && "opacity-40")}>
-                      <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-primary">{s.transport_type}</span>
-                      <span className="font-medium">{s.name}</span>
-                      {s.uri && <span className="truncate text-muted-foreground">{s.uri}</span>}
-                      {s.duplicate && <span className="ml-auto shrink-0 text-muted-foreground">已存在</span>}
+                    <li key={s.id} className={cn("flex flex-col gap-0.5 rounded-md p-1.5", s.duplicate ? "opacity-50" : "bg-muted/30")}>
+                      <div className="flex items-center gap-2">
+                        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary">{s.transport_type}</span>
+                        <span className="flex-1 truncate text-xs font-semibold">{s.name}</span>
+                        {s.duplicate && <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">已存在</span>}
+                      </div>
+                      {s.uri && <span className="truncate pl-1 text-[11px] text-muted-foreground">{s.uri}</span>}
                     </li>
                   ))}
                 </ul>
@@ -303,13 +305,13 @@ export function MCPJsonImportDialog() {
             <p className="text-sm text-muted-foreground">导入完成，结果如下：</p>
             <ul className="space-y-1.5 rounded-md border bg-muted/20 p-3">
               {results.map((r) => (
-                <li key={r.name} className="flex items-center gap-2 text-sm">
+                <li key={r.name} className="flex items-center gap-2.5">
                   {r.status === "created" && <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />}
                   {r.status === "failed" && <XCircle className="h-4 w-4 shrink-0 text-destructive" />}
                   {r.status === "skipped" && <MinusCircle className="h-4 w-4 shrink-0 text-muted-foreground" />}
-                  <span className={cn("font-medium", r.status === "skipped" && "text-muted-foreground")}>{r.name}</span>
-                  {r.status === "skipped" && <span className="text-xs text-muted-foreground">已存在，已跳过</span>}
-                  {r.error && <span className="text-xs text-muted-foreground">{r.error}</span>}
+                  <span className={cn("flex-1 truncate text-sm font-medium", r.status === "skipped" && "text-muted-foreground")}>{r.name}</span>
+                  {r.status === "skipped" && <span className="shrink-0 text-xs text-muted-foreground">已跳过</span>}
+                  {r.error && <span className="shrink-0 max-w-[12rem] truncate text-xs text-destructive" title={r.error}>{r.error}</span>}
                 </li>
               ))}
             </ul>
