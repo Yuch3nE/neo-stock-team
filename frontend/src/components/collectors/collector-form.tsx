@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { DatabaseZap, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -54,20 +53,6 @@ function getToolSourceKey(source: ToolSource): string {
   return `skill:${source.skill_id}`;
 }
 
-function getToolSourceLabel(source: ToolSource, apiToolNames: Record<string, string>, mcpServerNames: Record<string, string>): string {
-  if (source.type === "local") {
-    return LOCAL_TOOLS.find((tool) => tool.name === source.name)?.label ?? source.name;
-  }
-  if (source.type === "api") {
-    return apiToolNames[source.api_tool_id] ?? source.api_tool_id;
-  }
-  if (source.type === "mcp") {
-    const serverName = mcpServerNames[source.mcp_server_id ?? ""] ?? source.mcp_server_id ?? source.uri ?? "MCP";
-    return source.tools?.length ? `${serverName} · ${source.tools.join(", ")}` : `${serverName} · 全部工具`;
-  }
-  return source.skill_id;
-}
-
 export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保存" }: CollectorFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -106,15 +91,6 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
     const apiSources: ToolSource[] = selectedApiTools.map((toolId) => ({ type: "api", api_tool_id: toolId }));
     return [...localSources, ...mcpSources, ...apiSources];
   }, [selectedApiTools, selectedLocalTools, selectedMcpServers]);
-
-  const apiToolNames = useMemo(
-    () => Object.fromEntries((apiTools ?? []).map((tool) => [tool.id, tool.name])),
-    [apiTools]
-  );
-  const mcpServerNames = useMemo(
-    () => Object.fromEntries((mcpServers ?? []).map((server) => [server.id, server.name])),
-    [mcpServers]
-  );
 
   function toggleLocalTool(toolName: string) {
     setSelectedLocalTools((prev) => (prev.includes(toolName) ? prev.filter((item) => item !== toolName) : [...prev, toolName]));
@@ -246,14 +222,23 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
             <div className="grid gap-3 md:grid-cols-2">
               {LOCAL_TOOLS.map((tool) => {
                 const checked = selectedLocalTools.includes(tool.name);
+                const exclusiveKey = `local:${tool.name}`;
                 return (
-                  <label key={tool.name} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
-                    <Checkbox checked={checked} onCheckedChange={() => toggleLocalTool(tool.name)} />
-                    <div className="space-y-1">
-                      <div className="font-medium">{tool.label}</div>
-                      <p className="text-sm text-muted-foreground">{tool.description}</p>
-                    </div>
-                  </label>
+                  <div key={tool.name} className="rounded-lg border p-3 space-y-2">
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <Checkbox checked={checked} onCheckedChange={() => toggleLocalTool(tool.name)} />
+                      <div className="space-y-1">
+                        <div className="font-medium">{tool.label}</div>
+                        <p className="text-sm text-muted-foreground">{tool.description}</p>
+                      </div>
+                    </label>
+                    {checked && (
+                      <label className="flex cursor-pointer items-center gap-2 border-t pt-2">
+                        <Checkbox checked={exclusiveKeys.includes(exclusiveKey)} onCheckedChange={() => toggleExclusiveSource(exclusiveKey)} />
+                        <span className="text-xs text-muted-foreground">Collector 独占（下游节点不可使用）</span>
+                      </label>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -265,6 +250,8 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
             <div className="space-y-3">
               {(mcpServers ?? []).map((server) => {
                 const selected = selectedMcpServers.find((item) => item.serverId === server.id);
+                const mcpSource = toolSources.find((s): s is MCPServerSource => s.type === "mcp" && (s as MCPServerSource).mcp_server_id === server.id);
+                const mcpExclusiveKey = mcpSource ? getToolSourceKey(mcpSource) : "";
                 return (
                   <div key={server.id} className="rounded-lg border p-3">
                     <label className="flex cursor-pointer items-start gap-3">
@@ -297,6 +284,13 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
                             })}
                           </div>
                         ) : null}
+                        <label className="flex cursor-pointer items-center gap-2 border-t pt-2">
+                          <Checkbox
+                            checked={!!mcpExclusiveKey && exclusiveKeys.includes(mcpExclusiveKey)}
+                            onCheckedChange={() => { if (mcpExclusiveKey) toggleExclusiveSource(mcpExclusiveKey); }}
+                          />
+                          <span className="text-xs text-muted-foreground">Collector 独占（下游节点不可使用）</span>
+                        </label>
                       </div>
                     ) : null}
                   </div>
@@ -310,53 +304,27 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
             <div className="space-y-2">
               {(apiTools ?? []).map((tool) => {
                 const checked = selectedApiTools.includes(tool.id);
+                const exclusiveKey = `api:${tool.id}`;
                 return (
-                  <label key={tool.id} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
-                    <Checkbox checked={checked} onCheckedChange={() => toggleApiTool(tool.id)} disabled={isApiToolsLoading} />
-                    <div className="space-y-1">
-                      <div className="font-medium">{tool.name}</div>
-                      <p className="text-sm text-muted-foreground">{tool.description}</p>
-                    </div>
-                  </label>
+                  <div key={tool.id} className="rounded-lg border p-3 space-y-2">
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <Checkbox checked={checked} onCheckedChange={() => toggleApiTool(tool.id)} disabled={isApiToolsLoading} />
+                      <div className="space-y-1">
+                        <div className="font-medium">{tool.name}</div>
+                        <p className="text-sm text-muted-foreground">{tool.description}</p>
+                      </div>
+                    </label>
+                    {checked && (
+                      <label className="flex cursor-pointer items-center gap-2 border-t pt-2">
+                        <Checkbox checked={exclusiveKeys.includes(exclusiveKey)} onCheckedChange={() => toggleExclusiveSource(exclusiveKey)} />
+                        <span className="text-xs text-muted-foreground">Collector 独占（下游节点不可使用）</span>
+                      </label>
+                    )}
+                  </div>
                 );
               })}
             </div>
           </FieldSet>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Collector 专属工具</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {toolSources.length ? (
-            <FieldSet>
-              <FieldLegend>这些工具会在后续节点中被剥离</FieldLegend>
-              <div className="space-y-2">
-                {toolSources.map((source) => {
-                  const sourceKey = getToolSourceKey(source);
-                  const checked = exclusiveKeys.includes(sourceKey);
-                  return (
-                    <label key={sourceKey} className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2">
-                      <Checkbox checked={checked} onCheckedChange={() => toggleExclusiveSource(sourceKey)} />
-                      <span className="text-sm">{getToolSourceLabel(source, apiToolNames, mcpServerNames)}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </FieldSet>
-          ) : (
-            <Empty className="border border-dashed border-border/70 bg-muted/20 py-8">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <DatabaseZap className="size-4" />
-                </EmptyMedia>
-                <EmptyTitle>还没有可剥离的工具</EmptyTitle>
-                <EmptyDescription>先在上面为 Collector 选择可用工具，这里才能配置专属工具。</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
         </CardContent>
       </Card>
 
