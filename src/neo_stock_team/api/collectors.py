@@ -23,15 +23,64 @@ def _validate_exclusive_subset(
     tool_sources: list[dict] | None,
     exclusive_tool_sources: list[dict] | None,
 ) -> None:
+    """验证 exclusive_tool_sources 是 tool_sources 的子集。
+
+    MCP 条目支持工具级粒度：exclusive 可以是整个 server，也可以是 server 下的指定工具，
+    只要 tool_sources 里包含对应 server（全部或包含这些指定工具）即可通过。
+    """
+    _MCP_ALL = "ALL"
     allowed = tool_sources or []
     exclusive = exclusive_tool_sources or []
-    allowed_set = {repr(item) for item in allowed}
+
+    # 分别构建非 MCP 精确匹配集合，以及 MCP server 的允许工具映射
+    non_mcp_allowed: set[str] = set()
+    mcp_allowed: dict[str, str | set[str]] = {}  # server_id -> "ALL" or set[str]
+
+    for item in allowed:
+        if item.get("type") != "mcp":
+            non_mcp_allowed.add(repr(item))
+        else:
+            server_id: str = item.get("mcp_server_id") or item.get("uri") or ""
+            tools = item.get("tools")
+            if not tools:
+                mcp_allowed[server_id] = _MCP_ALL
+            elif mcp_allowed.get(server_id) != _MCP_ALL:
+                existing = mcp_allowed.get(server_id, set())
+                mcp_allowed[server_id] = (existing | set(tools)) if isinstance(existing, set) else set(tools)
+
     for item in exclusive:
-        if repr(item) not in allowed_set:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="exclusive_tool_sources_json 必须是 tool_sources_json 的子集",
-            )
+        if item.get("type") != "mcp":
+            if repr(item) not in non_mcp_allowed:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="exclusive_tool_sources_json 必须是 tool_sources_json 的子集",
+                )
+        else:
+            server_id = item.get("mcp_server_id") or item.get("uri") or ""
+            excl_tools = item.get("tools")
+            allowed_val = mcp_allowed.get(server_id)
+
+            if allowed_val is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="exclusive_tool_sources_json 必须是 tool_sources_json 的子集",
+                )
+            if allowed_val == _MCP_ALL:
+                # tool_sources 包含整个 server，任何 exclusive 粒度均合法
+                continue
+            # tool_sources 只包含指定工具
+            if not excl_tools:
+                # exclusive 想独占整个 server，但 tool_sources 仅包含部分工具
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="exclusive_tool_sources_json 必须是 tool_sources_json 的子集",
+                )
+            missing = set(excl_tools) - allowed_val  # type: ignore[operator]
+            if missing:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="exclusive_tool_sources_json 必须是 tool_sources_json 的子集",
+                )
 
 
 @router.post("", response_model=CollectorResponse, status_code=status.HTTP_201_CREATED)
