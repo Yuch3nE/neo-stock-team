@@ -182,7 +182,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
             </div>
 
             <Field>
-              <FieldLabel htmlFor="extraParams">额外参数 / extra_body（JSON）</FieldLabel>
+              <FieldLabel htmlFor="extraParams">额外参数 extra_body（JSON）</FieldLabel>
               <FieldDescription>
                 透传给 LLM API 请求体，如 <code>{'{ "stream_options": { "include_usage": true } }'}</code>
               </FieldDescription>

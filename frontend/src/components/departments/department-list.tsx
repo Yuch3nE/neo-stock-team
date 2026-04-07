@@ -80,9 +80,9 @@ export function DepartmentList() {
           <TableHeader>
             <TableRow>
               <TableHead>名称</TableHead>
-              <TableHead>协作方式</TableHead>
+              <TableHead>工作模式</TableHead>
               <TableHead>成员数</TableHead>
-              <TableHead>分工目标</TableHead>
+              <TableHead>目标描述</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>

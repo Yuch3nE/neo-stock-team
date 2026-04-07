@@ -72,7 +72,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
         <CardContent>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="collector-name">Collector 名称 *</FieldLabel>
+              <FieldLabel htmlFor="collector-name">名称 *</FieldLabel>
               <Input id="collector-name" value={name} onChange={(event) => setName(event.target.value)} required placeholder="例如：市场预采集器" />
             </Field>
             <Field>
@@ -115,7 +115,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
                 value={guidancePrompt}
                 onChange={(event) => setGuidancePrompt(event.target.value)}
                 rows={4}
-                placeholder="补充 Collector 采集顺序、优先级和工具使用偏好"
+                placeholder="补充采集顺序、优先级和工具使用偏好"
               />
             </Field>
           </FieldGroup>

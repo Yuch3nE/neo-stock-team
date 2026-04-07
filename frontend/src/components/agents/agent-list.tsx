@@ -79,7 +79,7 @@ export function AgentList() {
               <TableHead>名称</TableHead>
               <TableHead>助手定位</TableHead>
               <TableHead>模型</TableHead>
-              <TableHead>能力数</TableHead>
+              <TableHead>工具数</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>

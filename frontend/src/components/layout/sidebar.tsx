@@ -33,7 +33,7 @@ const navSections: NavSection[] = [
     title: "配置中心",
     items: [
       { href: "/agents", label: "助手", icon: Bot },
-      { href: "/collectors", label: "Collectors", icon: DatabaseZap },
+      { href: "/collectors", label: "采集器", icon: DatabaseZap },
       { href: "/departments", label: "协作小组", icon: Building2 },
       { href: "/workflows", label: "流程", icon: GitFork },
       { href: "/models", label: "模型", icon: Cpu },

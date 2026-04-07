@@ -58,11 +58,11 @@ export function CollectorList() {
           <EmptyMedia variant="icon">
             <DatabaseZap className="size-4" />
           </EmptyMedia>
-          <EmptyTitle>暂无 Collector</EmptyTitle>
+          <EmptyTitle>暂无采集器</EmptyTitle>
           <EmptyDescription>
-            先新建一个前置数据采集器，再把它挂载到 Workflow。
+            先新建一个采集器，再将它挂载到流程中进行预采集。
             <Link href="/collectors/new" className="ml-1 text-primary underline underline-offset-4">
-              新建第一个 Collector
+              新建第一个采集器
             </Link>
           </EmptyDescription>
         </EmptyHeader>

@@ -640,7 +640,7 @@ export function ToolSourceTable({
                 <TableHead>描述</TableHead>
                 <TableHead>来源</TableHead>
                 {showExclusive && (
-                  <TableHead className="w-16 text-center" title="Collector 独占：开启后下游节点无法调用该工具">
+                  <TableHead className="w-16 text-center" title="采集器独占：开启后下游节点不可调用该工具">
                     独占
                   </TableHead>
                 )}
@@ -662,7 +662,7 @@ export function ToolSourceTable({
                       <Checkbox
                         checked={entry.exclusive}
                         onCheckedChange={() => toggleExclusive(entry.id)}
-                        title={entry.exclusive ? "已独占，下游节点不可使用" : "点击设为 Collector 独占"}
+                        title={entry.exclusive ? "已采集器独占，下游节点不可使用" : "点击设为采集器独占"}
                       />
                     </TableCell>
                   )}

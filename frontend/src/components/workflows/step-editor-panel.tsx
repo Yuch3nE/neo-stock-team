@@ -83,7 +83,7 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
         <Field>
           <FieldContent>
             <FieldLabel>分配目标</FieldLabel>
-            <FieldDescription>一个 Step 只能绑定单个 Agent 或单个 Department。</FieldDescription>
+            <FieldDescription>一个步骤只能绑定单个 Agent 或 Department，已分配给其他步骤的选项不显示。</FieldDescription>
           </FieldContent>
           <ToggleGroup variant="outline" value={[targetType]} onValueChange={handleTargetTypeChange}>
             <ToggleGroupItem value="agent">单个 Agent</ToggleGroupItem>
@@ -102,7 +102,7 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
                 <SelectValue placeholder="选择 Agent" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__none__">— 选择 Agent（已过滤被占用的）—</SelectItem>
+                <SelectItem value="__none__">— 未指定 —</SelectItem>
                 {availableAgents.map((agent) => (
                   <SelectItem key={agent.id} value={agent.id}>
                     {agent.name}
@@ -122,7 +122,7 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
                 <SelectValue placeholder="选择 Department" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__none__">— 选择 Department（已过滤被占用的）—</SelectItem>
+                <SelectItem value="__none__">— 未指定 —</SelectItem>
                 {availableDepartments.map((department) => (
                   <SelectItem key={department.id} value={department.id}>
                     {department.name}
