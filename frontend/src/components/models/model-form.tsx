@@ -87,7 +87,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex max-w-2xl flex-col gap-6">
+    <form onSubmit={handleSubmit} className="flex max-w-3xl flex-col gap-6">
       <Card>
         <CardHeader>
           <CardTitle>基本信息</CardTitle>

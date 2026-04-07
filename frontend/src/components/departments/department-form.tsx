@@ -53,7 +53,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex max-w-2xl flex-col gap-6">
+    <form onSubmit={handleSubmit} className="flex max-w-3xl flex-col gap-6">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">基本信息</CardTitle>

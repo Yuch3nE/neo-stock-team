@@ -102,7 +102,7 @@ export function AgentForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className={cn("flex max-w-2xl flex-col gap-6", className)}>
+    <form onSubmit={handleSubmit} className={cn("flex max-w-3xl flex-col gap-6", className)}>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">基本信息</CardTitle>

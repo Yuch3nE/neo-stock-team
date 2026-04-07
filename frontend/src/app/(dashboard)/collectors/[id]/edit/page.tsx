@@ -29,7 +29,7 @@ export default function EditCollectorPage({ params }: { params: Promise<{ id: st
     return (
       <div className="space-y-4 p-8">
         <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-96 w-full max-w-2xl" />
+        <Skeleton className="h-96 w-full max-w-3xl" />
       </div>
     );
   }
