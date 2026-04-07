@@ -40,6 +40,8 @@ interface MCPSelectionState {
   serverId: string;
   useAllTools: boolean;
   selectedTools: string[];
+  exclusiveWholeServer: boolean;
+  exclusiveTools: string[];
 }
 
 function getToolSourceKey(source: ToolSource): string {
@@ -64,17 +66,25 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
   const [selectedMcpServers, setSelectedMcpServers] = useState<MCPSelectionState[]>(
     initial?.tool_sources_json
       ?.filter((tool): tool is MCPServerSource => tool.type === "mcp" && !!tool.mcp_server_id)
-      .map((tool) => ({
-        serverId: tool.mcp_server_id!,
-        useAllTools: tool.tools == null,
-        selectedTools: tool.tools ?? [],
-      })) ?? []
+      .map((tool) => {
+        const exclSources = (initial?.exclusive_tool_sources_json ?? [])
+          .filter((ex): ex is MCPServerSource => ex.type === "mcp" && ex.mcp_server_id === tool.mcp_server_id);
+        return {
+          serverId: tool.mcp_server_id!,
+          useAllTools: tool.tools == null,
+          selectedTools: tool.tools ?? [],
+          exclusiveWholeServer: exclSources.some((ex) => !ex.tools),
+          exclusiveTools: exclSources.flatMap((ex) => ex.tools ?? []),
+        };
+      }) ?? []
   );
   const [selectedApiTools, setSelectedApiTools] = useState<string[]>(
     initial?.tool_sources_json?.filter((tool): tool is APIToolSource => tool.type === "api").map((tool) => tool.api_tool_id) ?? []
   );
   const [exclusiveKeys, setExclusiveKeys] = useState<string[]>(
-    initial?.exclusive_tool_sources_json?.map((tool) => getToolSourceKey(tool)) ?? []
+    initial?.exclusive_tool_sources_json
+      ?.filter((tool) => tool.type !== "mcp")
+      .map((tool) => getToolSourceKey(tool)) ?? []
   );
 
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
@@ -102,7 +112,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
       if (exists) {
         return prev.filter((item) => item.serverId !== serverId);
       }
-      return [...prev, { serverId, useAllTools: true, selectedTools: [] }];
+      return [...prev, { serverId, useAllTools: true, selectedTools: [], exclusiveWholeServer: false, exclusiveTools: [] }];
     });
   }
 
@@ -114,6 +124,8 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
               ...item,
               useAllTools,
               selectedTools: useAllTools ? [] : item.selectedTools,
+              exclusiveWholeServer: false,
+              exclusiveTools: [],
             }
           : item
       )
@@ -132,6 +144,26 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
     );
   }
 
+  function toggleMcpServerExclusive(serverId: string) {
+    setSelectedMcpServers((prev) =>
+      prev.map((item) =>
+        item.serverId === serverId ? { ...item, exclusiveWholeServer: !item.exclusiveWholeServer } : item
+      )
+    );
+  }
+
+  function toggleMcpToolExclusive(serverId: string, toolName: string) {
+    setSelectedMcpServers((prev) =>
+      prev.map((item) => {
+        if (item.serverId !== serverId) return item;
+        const next = item.exclusiveTools.includes(toolName)
+          ? item.exclusiveTools.filter((n) => n !== toolName)
+          : [...item.exclusiveTools, toolName];
+        return { ...item, exclusiveTools: next };
+      })
+    );
+  }
+
   function toggleApiTool(toolId: string) {
     setSelectedApiTools((prev) => (prev.includes(toolId) ? prev.filter((item) => item !== toolId) : [...prev, toolId]));
   }
@@ -142,7 +174,20 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const exclusiveToolSources = toolSources.filter((source) => exclusiveKeys.includes(getToolSourceKey(source)));
+    const exclusiveToolSources: ToolSource[] = [
+      ...selectedLocalTools.filter((n) => exclusiveKeys.includes(`local:${n}`)).map((n): ToolSource => ({ type: "local", name: n })),
+      ...selectedMcpServers.flatMap((item): ToolSource[] => {
+        if (item.useAllTools && item.exclusiveWholeServer) {
+          return [{ type: "mcp", mcp_server_id: item.serverId }];
+        }
+        if (!item.useAllTools) {
+          const excl = item.exclusiveTools.filter((t) => item.selectedTools.includes(t));
+          if (excl.length > 0) return [{ type: "mcp", mcp_server_id: item.serverId, tools: excl }];
+        }
+        return [];
+      }),
+      ...selectedApiTools.filter((id) => exclusiveKeys.includes(`api:${id}`)).map((id): ToolSource => ({ type: "api", api_tool_id: id })),
+    ];
     await onSubmit({
       name,
       description: description || undefined,
@@ -250,8 +295,6 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
             <div className="space-y-3">
               {(mcpServers ?? []).map((server) => {
                 const selected = selectedMcpServers.find((item) => item.serverId === server.id);
-                const mcpSource = toolSources.find((s): s is MCPServerSource => s.type === "mcp" && (s as MCPServerSource).mcp_server_id === server.id);
-                const mcpExclusiveKey = mcpSource ? getToolSourceKey(mcpSource) : "";
                 return (
                   <div key={server.id} className="rounded-lg border p-3">
                     <label className="flex cursor-pointer items-start gap-3">
@@ -276,21 +319,33 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
                             {(server.discovered_tools ?? []).map((tool) => {
                               const checked = selected.selectedTools.includes(tool.name);
                               return (
-                                <label key={tool.name} className="flex cursor-pointer items-center gap-2 rounded border px-3 py-2 text-sm">
-                                  <Checkbox checked={checked} onCheckedChange={() => toggleMcpTool(server.id, tool.name)} />
-                                  <span>{tool.name}</span>
-                                </label>
+                                <div key={tool.name} className="rounded border px-3 py-2 text-sm space-y-1">
+                                  <label className="flex cursor-pointer items-center gap-2">
+                                    <Checkbox checked={checked} onCheckedChange={() => toggleMcpTool(server.id, tool.name)} />
+                                    <span>{tool.name}</span>
+                                  </label>
+                                  {checked && (
+                                    <label className="flex cursor-pointer items-center gap-2 pl-6">
+                                      <Checkbox
+                                        checked={selected.exclusiveTools.includes(tool.name)}
+                                        onCheckedChange={() => toggleMcpToolExclusive(server.id, tool.name)}
+                                      />
+                                      <span className="text-xs text-muted-foreground">Collector 独占</span>
+                                    </label>
+                                  )}
+                                </div>
                               );
                             })}
                           </div>
-                        ) : null}
-                        <label className="flex cursor-pointer items-center gap-2 border-t pt-2">
-                          <Checkbox
-                            checked={!!mcpExclusiveKey && exclusiveKeys.includes(mcpExclusiveKey)}
-                            onCheckedChange={() => { if (mcpExclusiveKey) toggleExclusiveSource(mcpExclusiveKey); }}
-                          />
-                          <span className="text-xs text-muted-foreground">Collector 独占（下游节点不可使用）</span>
-                        </label>
+                        ) : (
+                          <label className="flex cursor-pointer items-center gap-2 border-t pt-2">
+                            <Checkbox
+                              checked={selected.exclusiveWholeServer}
+                              onCheckedChange={() => toggleMcpServerExclusive(server.id)}
+                            />
+                            <span className="text-xs text-muted-foreground">Collector 独占（下游节点不可使用）</span>
+                          </label>
+                        )}
                       </div>
                     ) : null}
                   </div>

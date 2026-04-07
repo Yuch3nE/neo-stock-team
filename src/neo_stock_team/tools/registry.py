@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _TOOL_REGISTRY: dict[str, BaseTool] = {}
+_SENTINEL = object()  # 用于 excluded_mcp_servers.get() 的缺省哨兵值
 
 
 def _tool_source_key(source: dict[str, Any]) -> str:
@@ -55,12 +56,35 @@ async def resolve_tool_sources(
     """
     tools: list[BaseTool] = []
 
-    excluded_keys = {_tool_source_key(source) for source in (excluded_tool_sources or [])}
+    # 非 MCP 工具：整条 source 条目级别排除（key 完全匹配）
+    excluded_non_mcp_keys: set[str] = set()
+    # MCP 工具：server_id → None（整台服务器全排除）或 set[str]（仅排除指定工具名）
+    excluded_mcp_servers: dict[str, set[str] | None] = {}
+
+    for excl_source in excluded_tool_sources or []:
+        if excl_source.get("type") == "mcp":
+            server_id = excl_source.get("mcp_server_id") or excl_source.get("uri") or ""
+            tool_names: list[str] | None = excl_source.get("tools")
+            if tool_names:
+                # 仅排除该服务器中特定工具
+                if excluded_mcp_servers.get(server_id) is None and server_id in excluded_mcp_servers:
+                    pass  # 已经是整台排除，不降级
+                else:
+                    if server_id not in excluded_mcp_servers:
+                        excluded_mcp_servers[server_id] = set()
+                    cast_set: set[str] = excluded_mcp_servers[server_id]  # type: ignore[assignment]
+                    cast_set.update(tool_names)
+            else:
+                # 整台服务器全排除
+                excluded_mcp_servers[server_id] = None
+        else:
+            excluded_non_mcp_keys.add(_tool_source_key(excl_source))
 
     for index, source in enumerate(tool_sources):
-        if _tool_source_key(source) in excluded_keys:
-            continue
         source_type = source.get("type")
+
+        if source_type != "mcp" and _tool_source_key(source) in excluded_non_mcp_keys:
+            continue
 
         if source_type == "local":
             name = source["name"]
@@ -78,6 +102,11 @@ async def resolve_tool_sources(
                 )
                 continue
             server_name = get_mcp_source_server_name(source, index=index)
+            mcp_server_id = source.get("mcp_server_id") or source.get("uri") or ""
+            server_exclusion = excluded_mcp_servers.get(mcp_server_id, _SENTINEL)
+            if server_exclusion is None:
+                # 整台服务器全排除
+                continue
             mcp_tools = mcp_client.get_tools(server_name=server_name)
             if inspect.isawaitable(mcp_tools):
                 mcp_tools = await mcp_tools
@@ -86,6 +115,11 @@ async def resolve_tool_sources(
                 allowed_set = set(allowed)
                 mcp_tools = [
                     t for t in mcp_tools if strip_mcp_tool_prefix(server_name, t.name) in allowed_set
+                ]
+            if isinstance(server_exclusion, set):
+                # Per-tool 排除
+                mcp_tools = [
+                    t for t in mcp_tools if strip_mcp_tool_prefix(server_name, t.name) not in server_exclusion
                 ]
             tools.extend(mcp_tools)
 
