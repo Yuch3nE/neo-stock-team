@@ -1,12 +1,12 @@
 "use client";
 
-import { CheckCircle2, FileJson, XCircle } from "lucide-react";
+import { CheckCircle2, FileJson, MinusCircle, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { useCreateMCPServer } from "@/hooks/use-mcp-servers";
+import { useCreateMCPServer, useMCPServers } from "@/hooks/use-mcp-servers";
 import { cn } from "@/lib/utils";
 
 // Claude/Cursor MCP JSON 格式
@@ -32,11 +32,12 @@ interface ParsedServer {
   args?: string[];
   headers?: Record<string, string>;
   env?: Record<string, string>;
+  duplicate?: boolean; // 与已有服务器同名
 }
 
 interface ImportResultItem {
   name: string;
-  status: "created" | "failed";
+  status: "created" | "failed" | "skipped";
   error?: string;
 }
 
@@ -64,7 +65,7 @@ function parseJson(text: string): MCPJsonConfig | null {
   }
 }
 
-function buildParsedServers(config: MCPJsonConfig): ParsedServer[] {
+function buildParsedServers(config: MCPJsonConfig, existingNames: Set<string>): ParsedServer[] {
   return Object.entries(config.mcpServers).map(([key, server]) => ({
     id: key,
     name: key,
@@ -74,6 +75,7 @@ function buildParsedServers(config: MCPJsonConfig): ParsedServer[] {
     args: server.args,
     headers: server.headers,
     env: server.env,
+    duplicate: existingNames.has(key),
   }));
 }
 
@@ -85,7 +87,10 @@ export function MCPJsonImportDialog() {
   const [preview, setPreview] = useState<ParsedServer[]>([]);
   const [results, setResults] = useState<ImportResultItem[]>([]);
 
+  const { data: existingServers } = useMCPServers();
   const createServer = useCreateMCPServer();
+
+  const existingNames = new Set((existingServers ?? []).map((s) => s.name));
 
   function reset() {
     setStep("idle");
@@ -114,7 +119,7 @@ export function MCPJsonImportDialog() {
       setPreview([]);
     } else {
       setParseError(null);
-      setPreview(buildParsedServers(parsed));
+      setPreview(buildParsedServers(parsed, existingNames));
     }
   }
 
@@ -123,6 +128,10 @@ export function MCPJsonImportDialog() {
     setStep("done");
     const resultList: ImportResultItem[] = [];
     for (const server of preview) {
+      if (server.duplicate) {
+        resultList.push({ name: server.name, status: "skipped" });
+        continue;
+      }
       try {
         await createServer.mutateAsync({
           name: server.name,
@@ -145,15 +154,22 @@ export function MCPJsonImportDialog() {
     setResults(resultList);
     const failCount = resultList.filter((r) => r.status === "failed").length;
     const okCount = resultList.filter((r) => r.status === "created").length;
+    const skipCount = resultList.filter((r) => r.status === "skipped").length;
+    const parts: string[] = [];
+    if (okCount) parts.push(`${okCount} 个成功`);
+    if (skipCount) parts.push(`${skipCount} 个跳过（已存在）`);
+    if (failCount) parts.push(`${failCount} 个失败`);
     if (failCount === 0) {
-      toast.success(`成功导入 ${okCount} 个 MCP 服务器`);
+      toast.success(parts.join("，"));
     } else {
-      toast.warning(`${okCount} 个成功，${failCount} 个失败`);
+      toast.warning(parts.join("，"));
     }
   }
 
   const isLoading = createServer.isPending;
   const canPreview = preview.length > 0 && !parseError;
+  const newCount = preview.filter((s) => !s.duplicate).length;
+  const dupCount = preview.filter((s) => s.duplicate).length;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -187,13 +203,18 @@ export function MCPJsonImportDialog() {
             )}
             {canPreview && (
               <div className="rounded-md border bg-muted/20 p-3">
-                <p className="mb-1.5 text-xs font-medium text-muted-foreground">将导入 {preview.length} 个服务器：</p>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+                  共 {preview.length} 个服务器：
+                  {newCount > 0 && <span className="ml-1 text-green-600">新增 {newCount}</span>}
+                  {dupCount > 0 && <span className="ml-1 text-muted-foreground">跳过 {dupCount}（已存在）</span>}
+                </p>
                 <ul className="space-y-1">
                   {preview.map((s) => (
-                    <li key={s.id} className="flex items-center gap-2 text-xs">
+                    <li key={s.id} className={cn("flex items-center gap-2 text-xs", s.duplicate && "opacity-40")}>
                       <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-primary">{s.transport_type}</span>
                       <span className="font-medium">{s.name}</span>
                       {s.uri && <span className="truncate text-muted-foreground">{s.uri}</span>}
+                      {s.duplicate && <span className="ml-auto shrink-0 text-muted-foreground">已存在</span>}
                     </li>
                   ))}
                 </ul>
@@ -208,12 +229,11 @@ export function MCPJsonImportDialog() {
             <ul className="space-y-1.5 rounded-md border bg-muted/20 p-3">
               {results.map((r) => (
                 <li key={r.name} className="flex items-center gap-2 text-sm">
-                  {r.status === "created" ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />
-                  ) : (
-                    <XCircle className="h-4 w-4 shrink-0 text-destructive" />
-                  )}
-                  <span className="font-medium">{r.name}</span>
+                  {r.status === "created" && <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />}
+                  {r.status === "failed" && <XCircle className="h-4 w-4 shrink-0 text-destructive" />}
+                  {r.status === "skipped" && <MinusCircle className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                  <span className={cn("font-medium", r.status === "skipped" && "text-muted-foreground")}>{r.name}</span>
+                  {r.status === "skipped" && <span className="text-xs text-muted-foreground">已存在，已跳过</span>}
                   {r.error && <span className="text-xs text-muted-foreground">{r.error}</span>}
                 </li>
               ))}
@@ -237,8 +257,8 @@ export function MCPJsonImportDialog() {
               <Button variant="outline" onClick={() => setStep("idle")} disabled={isLoading}>
                 返回
               </Button>
-              <Button onClick={handleImport} disabled={isLoading}>
-                {isLoading ? "导入中…" : `确认导入 ${preview.length} 个`}
+              <Button onClick={handleImport} disabled={isLoading || newCount === 0}>
+                {isLoading ? "导入中…" : newCount === 0 ? "全部已存在" : `确认导入 ${newCount} 个`}
               </Button>
             </>
           )}
