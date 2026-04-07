@@ -1,7 +1,7 @@
 "use client";
 
-import { CheckCircle2, FileJson, MinusCircle, XCircle } from "lucide-react";
-import { useState } from "react";
+import { CheckCircle2, FileJson, MinusCircle, Upload, XCircle } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -86,6 +86,8 @@ export function MCPJsonImportDialog() {
   const [parseError, setParseError] = useState<string | null>(null);
   const [preview, setPreview] = useState<ParsedServer[]>([]);
   const [results, setResults] = useState<ImportResultItem[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: existingServers } = useMCPServers();
   const createServer = useCreateMCPServer();
@@ -98,15 +100,10 @@ export function MCPJsonImportDialog() {
     setParseError(null);
     setPreview([]);
     setResults([]);
+    setIsDragging(false);
   }
 
-  function handleOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) reset();
-  }
-
-  function handleTextChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
-    const text = e.target.value;
+  function applyText(text: string) {
     setJsonText(text);
     if (!text.trim()) {
       setParseError(null);
@@ -121,6 +118,47 @@ export function MCPJsonImportDialog() {
       setParseError(null);
       setPreview(buildParsedServers(parsed, existingNames));
     }
+  }
+
+  function readFile(file: File) {
+    if (!file.name.endsWith(".json") && file.type !== "application/json") {
+      toast.error("请上传 .json 文件");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => applyText(e.target?.result as string ?? "");
+    reader.readAsText(file);
+  }
+
+  function handleFileInput(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) readFile(file);
+    e.target.value = "";
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) readFile(file);
+  }
+
+  function handleDragOver(e: React.DragEvent) {
+    e.preventDefault();
+    setIsDragging(true);
+  }
+
+  function handleDragLeave() {
+    setIsDragging(false);
+  }
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) reset();
+  }
+
+  function handleTextChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
+    applyText(e.target.value);
   }
 
   async function handleImport() {
@@ -186,21 +224,58 @@ export function MCPJsonImportDialog() {
         {step === "idle" && (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
-              粘贴 Claude/Cursor 格式的 MCP 配置 JSON（包含 <code className="rounded bg-muted px-1 text-xs">mcpServers</code> 键）。
+              粘贴 Claude/Cursor 格式的 MCP 配置 JSON，或拖拽 / 选择 <code className="rounded bg-muted px-1 text-xs">.json</code> 文件。
             </p>
-            <textarea
-              className={cn(
-                "h-52 w-full resize-none rounded-md border bg-muted/20 p-3 font-mono text-xs outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary",
-                parseError && jsonText.trim() ? "border-destructive" : "border-border/70"
-              )}
-              placeholder={'{\n  "mcpServers": {\n    "my-server": {\n      "type": "streamablehttp",\n      "url": "https://..."\n    }\n  }\n}'}
-              value={jsonText}
-              onChange={handleTextChange}
-              spellCheck={false}
+            {/* 隐藏 file input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={handleFileInput}
             />
-            {parseError && jsonText.trim() && (
-              <p className="text-xs text-destructive">{parseError}</p>
-            )}
+            {/* 拖拽 + textarea 区域 */}
+            <div
+              className={cn(
+                "relative rounded-md border transition-colors",
+                isDragging ? "border-primary bg-primary/5" : parseError && jsonText.trim() ? "border-destructive" : "border-border/70"
+              )}
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+            >
+              <textarea
+                className="h-52 w-full resize-none rounded-md bg-muted/20 p-3 font-mono text-xs outline-none"
+                placeholder={'{\n  "mcpServers": {\n    "my-server": {\n      "type": "streamablehttp",\n      "url": "https://..."\n    }\n  }\n}'}
+                value={jsonText}
+                onChange={handleTextChange}
+                spellCheck={false}
+              />
+              {/* 拖拽遮罩 */}
+              {isDragging && (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-md">
+                  <Upload className="h-8 w-8 text-primary" />
+                  <span className="text-sm font-medium text-primary">释放以导入 JSON</span>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-between">
+              {parseError && jsonText.trim() ? (
+                <p className="text-xs text-destructive">{parseError}</p>
+              ) : (
+                <span />
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="mr-1 h-3 w-3" />
+                选择文件
+              </Button>
+            </div>
             {canPreview && (
               <div className="rounded-md border bg-muted/20 p-3">
                 <p className="mb-1.5 text-xs font-medium text-muted-foreground">
