@@ -105,6 +105,44 @@ export const apiClient = {
     return parseResponse<T>(res);
   },
 
+  /** 文件上传（multipart/form-data），不设 Content-Type 让浏览器自动处理 boundary */
+  async postFormData<T>(url: string, formData: FormData): Promise<T> {
+    const token = useAuthStore.getState().accessToken;
+    const headers: Record<string, string> = {};
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+
+    let res = await fetch(`${BASE_URL}${url}`, { method: "POST", body: formData, headers, credentials: "include" });
+
+    if (res.status === 401) {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        useAuthStore.getState().setAccessToken(newToken);
+        headers["Authorization"] = `Bearer ${newToken}`;
+        res = await fetch(`${BASE_URL}${url}`, { method: "POST", body: formData, headers, credentials: "include" });
+      } else {
+        useAuthStore.getState().logout();
+      }
+    }
+    return parseResponse<T>(res);
+  },
+
+  /** 获取原始文本响应（供 YAML 导出下载使用） */
+  async getRaw(url: string): Promise<{ text: string; filename: string }> {
+    const token = useAuthStore.getState().accessToken;
+    const headers: Record<string, string> = {};
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+
+    const res = await fetch(`${BASE_URL}${url}`, { method: "GET", headers, credentials: "include" });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new ApiError(res.status, text);
+    }
+    const disposition = res.headers.get("Content-Disposition") ?? "";
+    const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+    const filename = match ? match[1].replace(/['"]/g, "") : "config.yaml";
+    return { text: await res.text(), filename };
+  },
+
   /** 获取原始 Response，供 SSE 使用 */
   getAccessToken(): string | null {
     return useAuthStore.getState().accessToken;

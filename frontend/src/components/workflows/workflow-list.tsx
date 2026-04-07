@@ -1,6 +1,6 @@
 "use client";
 
-import { GitFork, Pencil, Play, Trash2 } from "lucide-react";
+import { Download, GitFork, Pencil, Play, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,11 +21,22 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDeleteWorkflow, useWorkflows } from "@/hooks/use-workflows";
+import { useExportWorkflow } from "@/hooks/use-config-io";
 
 export function WorkflowList() {
   const { data: workflows, isLoading } = useWorkflows();
   const deleteWorkflow = useDeleteWorkflow();
+  const exportWorkflow = useExportWorkflow();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+
+  async function handleExport(id: string, name: string) {
+    try {
+      await exportWorkflow.mutateAsync(id);
+      toast.success(`「${name}」导出成功`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "导出失败");
+    }
+  }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -95,6 +106,15 @@ export function WorkflowList() {
                         <Play className="h-3.5 w-3.5" />
                       </Button>
                     </Link>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title="导出 YAML"
+                      onClick={() => handleExport(workflow.id, workflow.name)}
+                      disabled={exportWorkflow.isPending}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </Button>
                     <Link href={`/workflows/${workflow.id}/edit`}>
                       <Button size="icon-sm" variant="ghost" title="编辑">
                         <Pencil className="h-3.5 w-3.5" />
