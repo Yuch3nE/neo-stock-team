@@ -160,7 +160,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
               </Field>
               <Field>
                 <FieldLabel>选择 Collector</FieldLabel>
-                <Select value={collectorId || "__none__"} onValueChange={(value) => setCollectorId(value === "__none__" ? "" : value)}>
+                <Select value={collectorId || "__none__"} onValueChange={(value) => setCollectorId(!value || value === "__none__" ? "" : value)}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="选择 Collector" />
                   </SelectTrigger>

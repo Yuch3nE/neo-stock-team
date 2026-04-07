@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAPITools } from "@/hooks/use-api-tools";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
 import { useMCPServers } from "@/hooks/use-mcp-servers";
-import type { CollectorCreate, CollectorResponse, ToolSource } from "@/types/api";
+import type { APIToolSource, CollectorCreate, CollectorResponse, LocalToolSource, MCPServerSource, ToolSource } from "@/types/api";
 
 interface CollectorFormProps {
   initial?: Partial<CollectorResponse>;
@@ -74,11 +74,11 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
   const [guidancePrompt, setGuidancePrompt] = useState(initial?.guidance_prompt ?? "");
   const [llmConfigId, setLlmConfigId] = useState<string>(initial?.model_config_json?.llm_config_id ?? "");
   const [selectedLocalTools, setSelectedLocalTools] = useState<string[]>(
-    initial?.tool_sources_json?.filter((tool) => tool.type === "local").map((tool) => tool.name) ?? []
+    initial?.tool_sources_json?.filter((tool): tool is LocalToolSource => tool.type === "local").map((tool) => tool.name) ?? []
   );
   const [selectedMcpServers, setSelectedMcpServers] = useState<MCPSelectionState[]>(
     initial?.tool_sources_json
-      ?.filter((tool) => tool.type === "mcp" && !!tool.mcp_server_id)
+      ?.filter((tool): tool is MCPServerSource => tool.type === "mcp" && !!tool.mcp_server_id)
       .map((tool) => ({
         serverId: tool.mcp_server_id!,
         useAllTools: tool.tools == null,
@@ -86,7 +86,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
       })) ?? []
   );
   const [selectedApiTools, setSelectedApiTools] = useState<string[]>(
-    initial?.tool_sources_json?.filter((tool) => tool.type === "api").map((tool) => tool.api_tool_id) ?? []
+    initial?.tool_sources_json?.filter((tool): tool is APIToolSource => tool.type === "api").map((tool) => tool.api_tool_id) ?? []
   );
   const [exclusiveKeys, setExclusiveKeys] = useState<string[]>(
     initial?.exclusive_tool_sources_json?.map((tool) => getToolSourceKey(tool)) ?? []
@@ -202,7 +202,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
             <Field>
               <FieldLabel>执行模型</FieldLabel>
               <div className="flex items-center gap-2">
-                <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(value === "__none__" ? "" : value)}>
+                <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)}>
                   <SelectTrigger className="w-full">
                     <span>{isLlmConfigsLoading ? "加载模型..." : llmConfigs?.find((config) => config.id === llmConfigId)?.name ?? "全局默认模型"}</span>
                   </SelectTrigger>
@@ -286,7 +286,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
                         </div>
                         {!selected.useAllTools ? (
                           <div className="grid gap-2 md:grid-cols-2">
-                            {(server.discovered_tools_json ?? []).map((tool) => {
+                            {(server.discovered_tools ?? []).map((tool) => {
                               const checked = selected.selectedTools.includes(tool.name);
                               return (
                                 <label key={tool.name} className="flex cursor-pointer items-center gap-2 rounded border px-3 py-2 text-sm">
