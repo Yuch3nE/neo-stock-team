@@ -28,13 +28,17 @@ export function WorkflowList() {
   const deleteWorkflow = useDeleteWorkflow();
   const exportWorkflow = useExportWorkflow();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [exportingId, setExportingId] = useState<string | null>(null);
 
   async function handleExport(id: string, name: string) {
+    setExportingId(id);
     try {
       await exportWorkflow.mutateAsync(id);
       toast.success(`「${name}」导出成功`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "导出失败");
+    } finally {
+      setExportingId(null);
     }
   }
 
@@ -111,7 +115,7 @@ export function WorkflowList() {
                       variant="ghost"
                       title="导出 YAML"
                       onClick={() => handleExport(workflow.id, workflow.name)}
-                      disabled={exportWorkflow.isPending}
+                      disabled={exportingId === workflow.id}
                     >
                       <Download className="h-3.5 w-3.5" />
                     </Button>
