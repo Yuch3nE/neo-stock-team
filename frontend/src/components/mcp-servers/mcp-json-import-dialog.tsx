@@ -41,7 +41,7 @@ interface ImportResultItem {
   error?: string;
 }
 
-type Step = "idle" | "preview" | "done";
+type Step = "idle" | "done";
 
 // "streamablehttp" / "streamable_http" / "sse" / "stdio" 映射到系统使用的格式
 function normalizeTransport(type?: string): "streamable_http" | "sse" | "stdio" {
@@ -324,18 +324,8 @@ export function MCPJsonImportDialog() {
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 取消
               </Button>
-              <Button onClick={() => setStep("preview")} disabled={!canPreview}>
-                下一步
-              </Button>
-            </>
-          )}
-          {step === "preview" && (
-            <>
-              <Button variant="outline" onClick={() => setStep("idle")} disabled={isLoading}>
-                返回
-              </Button>
-              <Button onClick={handleImport} disabled={isLoading || newCount === 0}>
-                {isLoading ? "导入中…" : newCount === 0 ? "全部已存在" : `确认导入 ${newCount} 个`}
+              <Button onClick={handleImport} disabled={!canPreview || isLoading || newCount === 0}>
+                {isLoading ? "导入中…" : newCount === 0 && canPreview ? "全部已存在" : `导入 ${newCount} 个`}
               </Button>
             </>
           )}
