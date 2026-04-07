@@ -3,7 +3,7 @@ version: "1"
 # TradingAgents A股投研工作流（完整版）
 # ============================================================
 # 模仿 TradingAgents-AShare 的多Agent投研框架
-# 数据源：同花顺 iFind MCP API（需要有效的 Authorization token）
+# 数据源：同花顺 iFind MCP API（需在系统中预先创建 MCP 服务器）
 # 包含：数据采集 → 6路分析师并行 → 多空辩论 → 交易方案 → 风控审批
 #
 # 运行时 DAG 结构：
@@ -22,46 +22,11 @@ version: "1"
 #                         ↓
 #                   [风控审批 risk]
 #
-# 共 14 个 Agent、9 个 Department、1 个 Collector、4 个 MCP 服务器、1 个 Workflow
+# 共 14 个 Agent、9 个 Department、1 个 Collector、1 个 Workflow
 #
-# ⚠️  使用前请替换下方 mcp_servers[*].headers.Authorization 中的 token
+# ⚠️  前提：已在系统 MCP 服务器管理页面创建以下 4 个服务器（ID 必须与下方引用一致）：
+#     ifind_stock_mcp / ifind_fund_mcp / ifind_edb_mcp / ifind_news_mcp
 # ============================================================
-
-# ============================================================
-# MCP 服务器 — 同花顺 iFind 数据 API
-# ============================================================
-mcp_servers:
-  - id: ifind_stock_mcp
-    name: iFind 股票数据
-    description: 同花顺 iFind A股股票行情、财务、事件、ESG、风险指标等
-    transport_type: streamable_http
-    uri: https://api-mcp.51ifind.com:8643/ds-mcp-servers/hexin-ifind-ds-stock-mcp
-    headers:
-      Authorization: "REPLACE_WITH_YOUR_IFIND_TOKEN"
-
-  - id: ifind_fund_mcp
-    name: iFind 基金数据
-    description: 同花顺 iFind 基金行情、持仓、资管规模等
-    transport_type: streamable_http
-    uri: https://api-mcp.51ifind.com:8643/ds-mcp-servers/hexin-ifind-ds-fund-mcp
-    headers:
-      Authorization: "REPLACE_WITH_YOUR_IFIND_TOKEN"
-
-  - id: ifind_edb_mcp
-    name: iFind 宏观经济数据
-    description: 同花顺 iFind 宏观及行业经济指标（GDP、CPI、PMI、利率等）
-    transport_type: streamable_http
-    uri: https://api-mcp.51ifind.com:8643/ds-mcp-servers/hexin-ifind-ds-edb-mcp
-    headers:
-      Authorization: "REPLACE_WITH_YOUR_IFIND_TOKEN"
-
-  - id: ifind_news_mcp
-    name: iFind 资讯数据
-    description: 同花顺 iFind 财经新闻、公告、热点事件检索
-    transport_type: streamable_http
-    uri: https://api-mcp.51ifind.com:8643/ds-mcp-servers/hexin-ifind-ds-news-mcp
-    headers:
-      Authorization: "REPLACE_WITH_YOUR_IFIND_TOKEN"
 
 # ============================================================
 # Collector — 前置数据采集器
@@ -108,7 +73,25 @@ collectors:
       - 保留原始数据结构，供后续分析师直接引用
       - 不要替代后续分析师做投资判断
 
+    # tool_sources 中的 tools 字段可指定允许使用的工具子集（留空则使用服务器全部工具）
+    # 示例：tools: [get_stock_info, get_stock_performance]
     tool_sources:
+      - type: mcp
+        mcp_server_id: ifind_stock_mcp
+        # tools: [get_stock_info, get_stock_performance, get_stock_financials, get_stock_shareholders, get_risk_indicators, get_stock_events]
+      - type: mcp
+        mcp_server_id: ifind_fund_mcp
+        # tools: []  # 按实际可用工具名填写
+      - type: mcp
+        mcp_server_id: ifind_edb_mcp
+        # tools: [get_edb_data, search_edb]
+      - type: mcp
+        mcp_server_id: ifind_news_mcp
+        # tools: [search_news, search_notice, search_trending_news]
+
+    # exclusive_tool_sources：将 tool_sources 里的 MCP 工具锁定给 collector 独占
+    # 开启后下游 14 个 Agent 不再持有这些工具，避免重复调用 iFind API 消耗配额
+    exclusive_tool_sources:
       - type: mcp
         mcp_server_id: ifind_stock_mcp
       - type: mcp
@@ -117,9 +100,6 @@ collectors:
         mcp_server_id: ifind_edb_mcp
       - type: mcp
         mcp_server_id: ifind_news_mcp
-
-    # exclusive_tool_sources: 暂不设置独占锁，允许各分析师在需要时补充查询
-    # 如需防止分析师重复查询，可在此声明与 tool_sources 相同的条目
 
 # ============================================================
 # Agents — 14 个专业角色
