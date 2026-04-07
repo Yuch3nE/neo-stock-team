@@ -222,7 +222,7 @@ export function MCPJsonImportDialog() {
         </DialogHeader>
 
         {step === "idle" && (
-          <div className="flex flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-3">
             <p className="text-sm text-muted-foreground">
               粘贴 Claude/Cursor 格式的 MCP 配置 JSON，或拖拽 / 选择 <code className="rounded bg-muted px-1 text-xs">.json</code> 文件。
             </p>
@@ -237,7 +237,7 @@ export function MCPJsonImportDialog() {
             {/* 拖拽 + textarea 区域 */}
             <div
               className={cn(
-                "relative rounded-md border transition-colors",
+                "relative min-w-0 rounded-md border transition-colors",
                 isDragging ? "border-primary bg-primary/5" : parseError && jsonText.trim() ? "border-destructive" : "border-border/70"
               )}
               onDrop={handleDrop}
@@ -245,7 +245,7 @@ export function MCPJsonImportDialog() {
               onDragLeave={handleDragLeave}
             >
               <textarea
-                className="h-52 w-full resize-none rounded-md bg-muted/20 p-3 font-mono text-xs outline-none"
+                className="h-52 w-full min-w-0 resize-none rounded-md bg-muted/20 p-3 font-mono text-xs outline-none"
                 placeholder={'{\n  "mcpServers": {\n    "my-server": {\n      "type": "streamablehttp",\n      "url": "https://..."\n    }\n  }\n}'}
                 value={jsonText}
                 onChange={handleTextChange}
