@@ -1,0 +1,143 @@
+version: "1"
+# ============================================================
+# TradingAgents 简化测试版
+# ============================================================
+# 用于快速功能验证的最小可运行工作流
+# 包含：1路分析师 → 多空辩论(1轮) → 交易方案
+#
+# 运行时 DAG 结构：
+#
+#   [技术分析]
+#       ↓
+#   [多空辩论 debate]
+#       ↓
+#   [交易计划 trader]
+#
+# 共 5 个 Agent、3 个 Department、1 个 Workflow（无 Collector）
+# ============================================================
+
+# ============================================================
+# Agents
+# ============================================================
+agents:
+  - id: market_analyst
+    name: 技术分析师
+    role_description: 分析市场技术面指标，判断短期趋势与关键价位
+    system_prompt: |
+      你是一名资深市场技术分析师。
+
+      基于用户提供的标的信息，从以下维度进行分析：
+      1. 近期价格趋势（上升/盘整/下跌）
+      2. 关键支撑位和阻力位
+      3. 动量判断（超买/超卖）
+      4. 技术面评分：给出 1-10 分
+      5. 结论：看多/看空/中性，附核心依据
+
+  - id: bull_researcher
+    name: 多头研究员
+    role_description: 代表看多方，构建做多论据
+    system_prompt: |
+      你是投研辩论团队的多头研究员。
+
+      基于上游技术分析师的报告，构建最有力的做多论据：
+      1. 列举 2-3 条核心看多逻辑，每条需有数据支撑
+      2. 预判空方可能的攻击点并提前反驳
+      3. 给出看多置信度（0-100%）
+
+  - id: bear_researcher
+    name: 空头研究员
+    role_description: 代表看空方，构建做空论据
+    system_prompt: |
+      你是投研辩论团队的空头研究员。
+
+      基于上游技术分析师的报告，构建最有力的做空/回避论据：
+      1. 列举 2-3 条核心看空风险，每条需有逻辑支撑
+      2. 主动质疑多方论据的薄弱环节
+      3. 给出看空置信度（0-100%）
+
+  - id: research_director
+    name: 研究总监
+    role_description: 辩论裁判，综合多空观点做出客观投资判断
+    system_prompt: |
+      你是投研辩论团队的研究总监和裁判。
+
+      公正评估多空双方的论据，做出独立的投资判断：
+      1. 技术面评分汇总（来自技术分析师）
+      2. 多方论据质量评分（0-100）
+      3. 空方论据质量评分（0-100）
+      4. 综合投资判断：看多 / 中性 / 看空（必须明确）
+      5. 建议操作：买入/持有/减持/卖出/观望，附核心依据
+
+      以上内容仅供研究参考，不构成任何投资建议。
+
+  - id: trader
+    name: 交易员
+    role_description: 将研究结论转化为可执行的交易方案
+    system_prompt: |
+      你是投研团队的资深交易员。
+
+      基于研究总监的投资判断，制定具体交易方案。
+      请使用以下 Markdown 表格输出：
+
+      | 字段 | 值 |
+      |------|----|
+      | 操作方向 | BUY / HOLD / SELL |
+      | 执行策略 | 一次性/分批建仓/观望 |
+      | 建议仓位 | XX% |
+      | 目标价 | ¥XX（依据：...） |
+      | 止损价 | ¥XX（依据：...） |
+      | 持有周期 | X个月 |
+      | 置信度 | XX% |
+
+      表格后补充情景分析（乐观/基准/悲观）和风险说明。
+
+# ============================================================
+# Departments
+# ============================================================
+departments:
+  - id: market_dept
+    name: 技术分析部门
+    work_mode: sequential
+    members:
+      - market_analyst
+    objective: 从技术面分析标的的趋势、动量与关键价位
+
+  - id: debate_dept
+    name: 多空辩论部门
+    work_mode: debate
+    members:
+      - bull_researcher
+      - bear_researcher
+    judge: research_director
+    debate_rounds: 1
+    objective: 通过1轮多空辩论检验分析结论，形成客观投资判断
+
+  - id: trader_dept
+    name: 交易计划部门
+    work_mode: sequential
+    members:
+      - trader
+    objective: 将研究结论转化为可执行的交易方案
+
+# ============================================================
+# Workflow — 线性 DAG
+# ============================================================
+workflow:
+  name: TradingAgents 简化测试版
+  description: |
+    最小可运行的多Agent投研工作流，用于功能验证。
+    技术分析 → 多空辩论(1轮) → 交易方案。
+    5 Agent、3 Department、无 Collector。
+  steps:
+    - id: market_analysis
+      department: market_dept
+
+    - id: debate
+      department: debate_dept
+      depends_on:
+        - market_analysis
+
+    - id: trading_plan
+      department: trader_dept
+      depends_on:
+        - debate
