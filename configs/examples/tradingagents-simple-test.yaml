@@ -2,20 +2,58 @@ version: "1"
 # ============================================================
 # TradingAgents 简化测试版
 # ============================================================
-# 用于快速功能验证的最小可运行工作流（无 Collector）
-# 数据由用户在发起时通过 user_input 提供，agent 直接基于输入分析
-# 包含：1路分析师 → 多空辩论(1轮) → 交易方案
+# 用于快速功能验证的最小可运行工作流
+# Collector 引用已注册的 hexin-ifind-ds-stock-mcp 采集股票数据
+# 包含：Collector采集 → 1路分析师 → 多空辩论(1轮) → 交易方案
 #
 # 运行时 DAG 结构：
 #
+#   [Collector: 股票数据采集]
+#       ↓
 #   [技术分析]
 #       ↓
 #   [多空辩论 debate]
 #       ↓
 #   [交易计划 trader]
 #
-# 共 5 个 Agent、3 个 Department、1 个 Workflow（无 Collector）
+# 共 5 个 Agent、3 个 Department、1 个 Collector、1 个 Workflow
+#
+# ⚠️  前提：系统中已注册 hexin-ifind-ds-stock-mcp （UUID: c5588b10-0bf4-4edc-b9db-441d73548ec6）
 # ============================================================
+
+# ============================================================
+# Collector — 股票基础数据采集
+# ============================================================
+collectors:
+  - id: simple_stock_collector
+    name: 股票数据采集器（简化版）
+    description: 采集目标股票的行情、技术指标和基础信息，供后续分析师使用
+    guidance_prompt: |
+      你是投研团队的数据采集员。请使用可用工具采集以下数据：
+
+      1. **股票基础信息**
+         - 股票代码、名称、行业分类、总市值
+
+      2. **近期行情数据**
+         - 最近20个交易日的价格走势（收盘价、成交量）
+         - 技术指标：MA5/20、RSI、MACD（如工具支持）
+
+      3. **关键价位**
+         - 近期支撑位和阻力位（基于行情数据）
+
+      采集原则：
+      - 按顺序逐步调用工具
+      - 数据不可用时标注"数据不可用"，不推测
+      - 保留原始数据结构，供后续分析师直接引用
+      - 不做任何投资判断
+
+    tool_sources:
+      - type: mcp
+        mcp_server_id: c5588b10-0bf4-4edc-b9db-441d73548ec6
+
+    exclusive_tool_sources:
+      - type: mcp
+        mcp_server_id: c5588b10-0bf4-4edc-b9db-441d73548ec6
 
 # ============================================================
 # Agents
@@ -127,8 +165,9 @@ workflow:
   name: TradingAgents 简化测试版
   description: |
     最小可运行的多Agent投研工作流，用于功能验证。
-    技术分析 → 多空辩论(1轮) → 交易方案。
-    5 Agent、3 Department、无 Collector（数据由 user_input 提供）。
+    Collector采集 → 技术分析 → 多空辩论(1轮) → 交易方案。
+    5 Agent、3 Department、1 Collector（hexin-ifind-ds-stock-mcp）。
+  collector_id: simple_stock_collector
   steps:
     - id: market_analysis
       department: market_dept
