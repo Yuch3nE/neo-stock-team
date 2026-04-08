@@ -44,7 +44,13 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${BASE_URL}${input}`, { ...init, headers, credentials: "include" });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${input}`, { ...init, headers, credentials: "include" });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new ApiError(0, "网络异常，无法连接到服务器");
+  }
 
   if (res.status === 401) {
     // 尝试刷新 token

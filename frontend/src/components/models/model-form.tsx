@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -56,7 +57,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
       try {
         extraParams = JSON.parse(extraParamsStr);
       } catch {
-        alert("额外参数必须是合法的 JSON");
+        toast.error("额外参数必须是合法的 JSON");
         return;
       }
     }
@@ -83,7 +84,11 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
     if (extraParams) payload.extra_params = extraParams;
     if (reasoning) payload.reasoning = reasoning;
 
-    await onSubmit(payload);
+    try {
+      await onSubmit(payload);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "保存失败");
+    }
   };
 
   return (

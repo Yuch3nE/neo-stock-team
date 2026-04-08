@@ -114,6 +114,10 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
       options.onClose?.();
     },
     onerror(err) {
+      // 用户主动取消时不触发 onError 回调
+      if (controller.signal.aborted || options.signal?.aborted) {
+        throw err;
+      }
       options.onError?.(err);
       // 抛出异常阻止 fetchEventSource 自动重连（由调用方决定是否重连）
       throw err;

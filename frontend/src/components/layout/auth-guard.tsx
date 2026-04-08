@@ -16,12 +16,15 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (accessToken) return;
 
+    const abortController = new AbortController();
+
     // 无 token，尝试 refresh（利用 HttpOnly Cookie）
     (async () => {
       try {
         const res = await fetch("/api/auth/refresh", {
           method: "POST",
           credentials: "include",
+          signal: abortController.signal,
         });
         if (!res.ok) throw new Error("refresh failed");
         const data = await res.json();
@@ -29,11 +32,14 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         // 同时获取用户信息
         const me = await apiClient.get<UserResponse>("/api/auth/me");
         setUser(me);
-      } catch {
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
         logout();
         router.replace("/login");
       }
     })();
+
+    return () => abortController.abort();
   }, [accessToken, router, setAccessToken, setUser, logout]);
 
   // 已有 token 但没 user 信息时，加载 user

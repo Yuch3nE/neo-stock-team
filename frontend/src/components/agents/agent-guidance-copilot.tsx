@@ -144,7 +144,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
     if (!groups[key]) {
       groups[key] = [];
     }
-    groups[key]!.push(config);
+    groups[key].push(config);
     return groups;
   }, {});
   const draftDiffSegments = useMemo(() => {
@@ -179,7 +179,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
       return;
     }
 
-    setCopilotLlmConfigId(llmConfigs[0]!.id);
+    setCopilotLlmConfigId(llmConfigs[0].id);
   }, [llmConfigs, copilotLlmConfigId]);
 
   useEffect(() => {
