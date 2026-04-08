@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { WorkflowForm } from "@/components/workflows/workflow-form";
+import { showErrorToast } from "@/lib/utils";
 import { useCreateWorkflow } from "@/hooks/use-workflows";
 import { toast } from "sonner";
 import type { WorkflowCreate } from "@/types/api";
@@ -16,7 +17,7 @@ export default function NewWorkflowPage() {
       toast.success("流程创建成功");
       router.push("/workflows");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "创建失败");
+      showErrorToast(err, "创建失败");
     }
   }
 

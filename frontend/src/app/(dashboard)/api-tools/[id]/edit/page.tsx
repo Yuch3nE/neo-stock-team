@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { APIToolForm } from "@/components/api-tools/api-tool-form";
 import { Button } from "@/components/ui/button";
 import { useAPITool, useUpdateAPITool } from "@/hooks/use-api-tools";
+import { showErrorToast } from "@/lib/utils";
 import type { APIToolCreate, APIToolUpdate } from "@/types/api";
 
 interface PageProps {
@@ -23,7 +24,7 @@ export default function EditAPIToolPage({ params }: PageProps) {
 
   useEffect(() => {
     if (error) {
-      toast.error(error.message || "加载 API 工具失败");
+      showErrorToast(error, "加载 API 工具失败");
       router.replace("/api-tools");
     }
   }, [error, router]);
@@ -34,7 +35,7 @@ export default function EditAPIToolPage({ params }: PageProps) {
       toast.success("更新 API 工具成功");
       router.push("/api-tools");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "更新失败");
+      showErrorToast(error, "更新失败");
     }
   }
 
@@ -48,7 +49,7 @@ export default function EditAPIToolPage({ params }: PageProps) {
     <div className="p-8">
       <div className="mb-6 flex items-center gap-4">
         <Link href="/api-tools">
-          <Button variant="outline" size="icon">
+          <Button variant="outline" size="icon" title="返回">
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </Link>

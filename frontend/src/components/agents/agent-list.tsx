@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAgents, useDeleteAgent } from "@/hooks/use-agents";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
+import { showErrorToast } from "@/lib/utils";
 
 export function AgentList() {
   const { data: agents, isLoading } = useAgents();
@@ -35,7 +36,7 @@ export function AgentList() {
       await deleteAgent.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "删除失败");
+      showErrorToast(error, "删除失败");
     } finally {
       setDeleteTarget(null);
     }

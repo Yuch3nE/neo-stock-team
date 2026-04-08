@@ -4,6 +4,7 @@ import { use } from "react";
 import { useRouter } from "next/navigation";
 import { WorkflowForm } from "@/components/workflows/workflow-form";
 import { useWorkflow, useUpdateWorkflow } from "@/hooks/use-workflows";
+import { showErrorToast } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import type { WorkflowCreate } from "@/types/api";
@@ -20,7 +21,7 @@ export default function EditWorkflowPage({ params }: { params: Promise<{ id: str
       toast.success("流程更新成功");
       router.push("/workflows");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "更新失败");
+      showErrorToast(err, "更新失败");
     }
   }
 

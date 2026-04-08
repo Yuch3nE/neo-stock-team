@@ -3,6 +3,7 @@
 import { Cpu, Edit2, Play, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { showErrorToast } from "@/lib/utils";
 import { toast } from "sonner";
 
 import {
@@ -38,7 +39,7 @@ export function ModelList() {
       await deleteModel.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "删除失败");
+      showErrorToast(error, "删除失败");
     } finally {
       setDeleteTarget(null);
     }
@@ -49,7 +50,7 @@ export function ModelList() {
       await setDefault.mutateAsync(id);
       toast.success(`已将「${name}」设为默认模型`);
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "设置失败");
+      showErrorToast(error, "设置失败");
     }
   }
 

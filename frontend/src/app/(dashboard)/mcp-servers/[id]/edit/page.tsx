@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { MCPServerForm } from "@/components/mcp-servers/mcp-server-form";
 import { Button } from "@/components/ui/button";
 import { useMCPServer, useUpdateMCPServer } from "@/hooks/use-mcp-servers";
+import { showErrorToast } from "@/lib/utils";
 import type { MCPServerCreate, MCPServerUpdate } from "@/types/api";
 
 interface PageProps {
@@ -23,7 +24,7 @@ export default function EditMCPServerPage({ params }: PageProps) {
 
   useEffect(() => {
     if (error) {
-      toast.error(error.message || "加载工具服务失败");
+      showErrorToast(error, "加载工具服务失败");
       router.replace("/mcp-servers");
     }
   }, [error, router]);
@@ -34,7 +35,7 @@ export default function EditMCPServerPage({ params }: PageProps) {
       toast.success("工具服务更新成功");
       router.push("/mcp-servers");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "更新失败");
+      showErrorToast(error, "更新失败");
     }
   }
 
@@ -48,7 +49,7 @@ export default function EditMCPServerPage({ params }: PageProps) {
     <div className="p-8">
       <div className="mb-6 flex items-center gap-4">
         <Link href="/mcp-servers">
-          <Button variant="outline" size="icon">
+          <Button variant="outline" size="icon" title="返回">
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </Link>

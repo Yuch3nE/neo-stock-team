@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { CollectorForm } from "@/components/collectors/collector-form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCollector, useUpdateCollector } from "@/hooks/use-collectors";
+import { showErrorToast } from "@/lib/utils";
 import type { CollectorCreate } from "@/types/api";
 
 export default function EditCollectorPage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,7 +22,7 @@ export default function EditCollectorPage({ params }: { params: Promise<{ id: st
       toast.success("采集器更新成功");
       router.push("/collectors");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "更新失败");
+      showErrorToast(err, "更新失败");
     }
   }
 

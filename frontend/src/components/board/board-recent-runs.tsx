@@ -77,7 +77,7 @@ export function BoardRecentRuns({ runs, workflowNameMap, activeRunId }: BoardRec
                     <div className="flex items-center gap-2">
                       <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status)}</Badge>
                       <Link href={`/runs/${run.id}`}>
-                        <Button variant="ghost" size="icon-sm">
+                        <Button variant="ghost" size="icon-sm" title="查看运行">
                           <ArrowUpRight className="h-4 w-4" />
                         </Button>
                       </Link>

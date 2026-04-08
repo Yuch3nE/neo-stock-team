@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { AgentEditorWorkspace } from "@/components/agents/agent-editor-workspace";
+import { showErrorToast } from "@/lib/utils";
 import { useCreateAgent } from "@/hooks/use-agents";
 import { toast } from "sonner";
 import type { AgentCreate } from "@/types/api";
@@ -16,7 +17,7 @@ export default function NewAgentPage() {
       toast.success("助手创建成功");
       router.push("/agents");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "创建失败");
+      showErrorToast(err, "创建失败");
     }
   }
 

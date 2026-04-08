@@ -35,7 +35,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAgentGuidanceCopilot } from "@/hooks/use-agents";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
-import { cn } from "@/lib/utils";
+import { cn, showErrorToast } from "@/lib/utils";
 import type { GuidanceCopilotAgentContext, GuidanceCopilotMessage, GuidanceCopilotStreamEvent } from "@/types/api";
 
 interface AgentGuidanceCopilotProps {
@@ -264,7 +264,7 @@ export function AgentGuidanceCopilot({ agentContext, onApplyDraft }: AgentGuidan
       if (promptText) {
         setInput(promptText);
       }
-      toast.error(error instanceof Error ? error.message : "Guidance Copilot 调用失败");
+      showErrorToast(error, "Guidance Copilot 调用失败");
     }
   }
 

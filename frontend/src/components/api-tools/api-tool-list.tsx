@@ -22,6 +22,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAPITools, useDeleteAPITool } from "@/hooks/use-api-tools";
+import { showErrorToast } from "@/lib/utils";
 import type { APIToolResponse } from "@/types/api";
 
 import { APIToolTestDialog } from "./api-tool-test-dialog";
@@ -43,7 +44,7 @@ export function APIToolList() {
       await deleteTool.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "删除失败");
+      showErrorToast(error, "删除失败");
     } finally {
       setDeleteTarget(null);
     }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { DepartmentForm } from "@/components/departments/department-form";
+import { showErrorToast } from "@/lib/utils";
 import { useCreateDepartment } from "@/hooks/use-departments";
 import { toast } from "sonner";
 import type { DepartmentCreate } from "@/types/api";
@@ -16,7 +17,7 @@ export default function NewDepartmentPage() {
       toast.success("协作小组创建成功");
       router.push("/departments");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "创建失败");
+      showErrorToast(err, "创建失败");
     }
   }
 

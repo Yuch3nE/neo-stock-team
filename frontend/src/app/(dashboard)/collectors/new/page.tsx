@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { CollectorForm } from "@/components/collectors/collector-form";
+import { showErrorToast } from "@/lib/utils";
 import { useCreateCollector } from "@/hooks/use-collectors";
 import type { CollectorCreate } from "@/types/api";
 
@@ -17,7 +18,7 @@ export default function NewCollectorPage() {
       toast.success("采集器创建成功");
       router.push("/collectors");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "创建失败");
+      showErrorToast(err, "创建失败");
     }
   }
 

@@ -28,7 +28,7 @@ export default function NewAPIToolPage() {
     <div className="p-8">
       <div className="mb-6 flex items-center gap-4">
         <Link href="/api-tools">
-          <Button variant="outline" size="icon">
+          <Button variant="outline" size="icon" title="返回">
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </Link>

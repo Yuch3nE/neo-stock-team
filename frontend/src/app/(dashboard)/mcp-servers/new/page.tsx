@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { MCPServerForm } from "@/components/mcp-servers/mcp-server-form";
+import { showErrorToast } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useCreateMCPServer } from "@/hooks/use-mcp-servers";
 import type { MCPServerCreate, MCPServerUpdate } from "@/types/api";
@@ -20,7 +21,7 @@ export default function NewMCPServerPage() {
       toast.success("工具服务创建成功");
       router.push("/mcp-servers");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "创建失败");
+      showErrorToast(error, "创建失败");
     }
   }
 
@@ -28,7 +29,7 @@ export default function NewMCPServerPage() {
     <div className="p-8">
       <div className="mb-6 flex items-center gap-4">
         <Link href="/mcp-servers">
-          <Button variant="outline" size="icon">
+          <Button variant="outline" size="icon" title="返回">
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </Link>

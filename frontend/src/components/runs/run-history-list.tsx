@@ -61,7 +61,7 @@ export function RunHistoryList() {
               </TableCell>
               <TableCell className="text-right">
                 <Link href={`/runs/${run.id}`}>
-                  <Button size="icon" variant="ghost" className="h-8 w-8">
+                  <Button size="icon" variant="ghost" className="h-8 w-8" title="查看详情">
                     <Eye className="h-3.5 w-3.5" />
                   </Button>
                 </Link>

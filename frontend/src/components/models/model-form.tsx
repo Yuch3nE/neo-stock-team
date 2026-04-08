@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { LLMConfigCreate, LLMConfigResponse, ReasoningConfig } from "@/types/api";
+import { showErrorToast } from "@/lib/utils";
 
 import { getProviderMeta } from "./provider-badge";
 
@@ -87,7 +88,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
     try {
       await onSubmit(payload);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "保存失败");
+      showErrorToast(err, "保存失败");
     }
   };
 

@@ -5,6 +5,7 @@ import type { LLMConfigCreate } from "@/types/api";
 import { useRouter } from "next/navigation";
 import { ModelForm } from "@/components/models/model-form";
 import { useLLMConfig, useUpdateLLMConfig } from "@/hooks/use-llm-configs";
+import { showErrorToast } from "@/lib/utils";
 import { toast } from "sonner";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -23,7 +24,7 @@ export default function EditModelPage({ params }: PageProps) {
 
   useEffect(() => {
     if (error) {
-      toast.error(error.message || "加载模型配置失败");
+      showErrorToast(error, "加载模型配置失败");
       router.replace("/models");
     }
   }, [error, router]);
@@ -34,7 +35,7 @@ export default function EditModelPage({ params }: PageProps) {
       toast.success("更新模型配置成功");
       router.push("/models");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "更新失败");
+      showErrorToast(err, "更新失败");
     }
   }
 

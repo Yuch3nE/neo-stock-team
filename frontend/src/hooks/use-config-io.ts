@@ -51,7 +51,8 @@ export function useImportConfig() {
 export function useExportWorkflow() {
   return useMutation({
     mutationFn: async (workflowId: string) => {
-      const { text, filename } = await apiClient.getRaw(`/api/config/export?scope=workflow&id=${workflowId}`);
+      const params = new URLSearchParams({ scope: "workflow", id: workflowId });
+      const { text, filename } = await apiClient.getRaw(`/api/config/export?${params}`);
       const blob = new Blob([text], { type: "text/yaml" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

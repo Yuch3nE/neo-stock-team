@@ -106,8 +106,9 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
           event_type: msg.event,
           data,
         });
-      } catch {
-        // 忽略解析失败的事件
+      } catch (e) {
+        // 解析失败时记录日志，方便排查
+        console.warn("[SSE] 事件解析失败:", msg.event, msg.data, e);
       }
     },
     onclose() {

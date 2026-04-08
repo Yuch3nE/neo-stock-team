@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { LLMConfigCreate } from "@/types/api";
+import { showErrorToast } from "@/lib/utils";
 import { ModelForm } from "@/components/models/model-form";
 import { useCreateLLMConfig } from "@/hooks/use-llm-configs";
 import { toast } from "sonner";
@@ -19,7 +20,7 @@ export default function NewModelPage() {
       toast.success("创建模型配置成功");
       router.push("/models");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "创建失败");
+      showErrorToast(err, "创建失败");
     }
   }
 
@@ -27,7 +28,7 @@ export default function NewModelPage() {
     <div className="p-8">
       <div className="mb-6 flex items-center gap-4">
         <Link href="/models">
-          <Button variant="outline" size="icon">
+          <Button variant="outline" size="icon" title="返回">
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </Link>

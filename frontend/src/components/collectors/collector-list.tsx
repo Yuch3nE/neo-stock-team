@@ -6,7 +6,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import {
-  AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
@@ -22,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCollectors, useDeleteCollector } from "@/hooks/use-collectors";
 import { useLLMConfigs } from "@/hooks/use-llm-configs";
+import { showErrorToast } from "@/lib/utils";
 
 export function CollectorList() {
   const { data: collectors, isLoading } = useCollectors();
@@ -35,7 +35,7 @@ export function CollectorList() {
       await deleteCollector.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "删除失败");
+      showErrorToast(error, "删除失败");
     } finally {
       setDeleteTarget(null);
     }

@@ -21,6 +21,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDeleteWorkflow, useWorkflows } from "@/hooks/use-workflows";
+import { showErrorToast } from "@/lib/utils";
 import { useExportWorkflow } from "@/hooks/use-config-io";
 
 export function WorkflowList() {
@@ -36,7 +37,7 @@ export function WorkflowList() {
       await exportWorkflow.mutateAsync(id);
       toast.success(`「${name}」导出成功`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "导出失败");
+      showErrorToast(err, "导出失败");
     } finally {
       setExportingId(null);
     }
@@ -48,7 +49,7 @@ export function WorkflowList() {
       await deleteWorkflow.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "删除失败");
+      showErrorToast(error, "删除失败");
     } finally {
       setDeleteTarget(null);
     }

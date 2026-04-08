@@ -21,6 +21,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDeleteMCPServer, useMCPServers } from "@/hooks/use-mcp-servers";
+import { showErrorToast } from "@/lib/utils";
 
 import { MCPServerTestDialog } from "./mcp-server-test-dialog";
 
@@ -36,7 +37,7 @@ export function MCPServerList() {
       await deleteServer.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "删除失败");
+      showErrorToast(error, "删除失败");
     } finally {
       setDeleteTarget(null);
     }

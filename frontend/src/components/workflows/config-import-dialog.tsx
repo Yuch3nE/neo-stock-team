@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useDryRunImport, useImportConfig } from "@/hooks/use-config-io";
 import type { DryRunResult, ImportResult } from "@/hooks/use-config-io";
-import { cn } from "@/lib/utils";
+import { cn, showErrorToast } from "@/lib/utils";
 
 type Step = "idle" | "preview" | "done";
 
@@ -46,7 +46,7 @@ export function ConfigImportDialog() {
       setPreview(result);
       setStep("preview");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "配置校验失败");
+      showErrorToast(err, "配置校验失败");
     }
   }
 
@@ -86,7 +86,7 @@ export function ConfigImportDialog() {
       setImportResult(result);
       setStep("done");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "导入失败");
+      showErrorToast(err, "导入失败");
     }
   }
 

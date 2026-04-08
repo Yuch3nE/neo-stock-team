@@ -21,6 +21,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDeleteDepartment, useDepartments } from "@/hooks/use-departments";
+import { showErrorToast } from "@/lib/utils";
 
 const WORK_MODE_LABELS: Record<string, string> = {
   sequential: "顺序",
@@ -38,7 +39,7 @@ export function DepartmentList() {
       await deleteDepartment.mutateAsync(deleteTarget.id);
       toast.success("删除成功");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "删除失败");
+      showErrorToast(error, "删除失败");
     } finally {
       setDeleteTarget(null);
     }

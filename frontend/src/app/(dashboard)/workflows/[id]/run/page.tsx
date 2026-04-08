@@ -18,6 +18,7 @@ import { useCancelRun, useStartRun } from "@/hooks/use-runs";
 import { useSSE } from "@/hooks/use-sse";
 import { useWorkflow } from "@/hooks/use-workflows";
 import { runStatusLabel, runStatusVariant } from "@/lib/status";
+import { showErrorToast } from "@/lib/utils";
 import { useRunStore } from "@/stores/run-store";
 import { toast } from "sonner";
 
@@ -58,7 +59,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
       setSseEnabled(true);
       toast.success("运行已启动");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "启动失败");
+      showErrorToast(err, "启动失败");
     }
   }
 
@@ -69,7 +70,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
       setSseEnabled(false);
       toast.success("已取消运行");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "取消失败");
+      showErrorToast(err, "取消失败");
     }
   }
 

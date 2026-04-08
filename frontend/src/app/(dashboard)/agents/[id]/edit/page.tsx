@@ -4,6 +4,7 @@ import { use } from "react";
 import { useRouter } from "next/navigation";
 import { AgentEditorWorkspace } from "@/components/agents/agent-editor-workspace";
 import { useAgent, useUpdateAgent } from "@/hooks/use-agents";
+import { showErrorToast } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import type { AgentCreate } from "@/types/api";
@@ -20,7 +21,7 @@ export default function EditAgentPage({ params }: { params: Promise<{ id: string
       toast.success("助手更新成功");
       router.push("/agents");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "更新失败");
+      showErrorToast(err, "更新失败");
     }
   }
 

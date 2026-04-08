@@ -4,6 +4,7 @@ import { use } from "react";
 import { useRouter } from "next/navigation";
 import { DepartmentForm } from "@/components/departments/department-form";
 import { useDepartment, useUpdateDepartment } from "@/hooks/use-departments";
+import { showErrorToast } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import type { DepartmentCreate } from "@/types/api";
@@ -20,7 +21,7 @@ export default function EditDepartmentPage({ params }: { params: Promise<{ id: s
       toast.success("协作小组更新成功");
       router.push("/departments");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "更新失败");
+      showErrorToast(err, "更新失败");
     }
   }
 
