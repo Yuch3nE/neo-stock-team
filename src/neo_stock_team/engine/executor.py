@@ -497,14 +497,18 @@ async def execute_workflow(
             logger.exception("execute_workflow: error marking run cancelled")
         raise  # 让 asyncio.Task 正常标记为已取消
 
-    except Exception:
+    except Exception as exc:
         logger.exception("execute_workflow %s: unexpected error", workflow_run_id)
         try:
             async with async_session_factory() as session:
                 run_rec = await get_workflow_run(session, workflow_run_id)
                 if run_rec is not None and run_rec.status not in ("completed", "cancelled"):
                     await update_run_status(
-                        session, run_rec, status="failed", ended_at=datetime.now(UTC)
+                        session,
+                        run_rec,
+                        status="failed",
+                        ended_at=datetime.now(UTC),
+                        failure_reason=f"未捕获异常: {type(exc).__name__}: {exc}",
                     )
             await _publish_workflow_event(
                 workflow_run_id,

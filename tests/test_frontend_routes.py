@@ -21,7 +21,7 @@ def test_sidebar_contains_collectors_menu_entry() -> None:
     source = sidebar.read_text(encoding="utf-8")
 
     assert 'href: "/collectors"' in source
-    assert 'label: "Collectors"' in source
+    assert 'label: "采集器"' in source
 
 
 def test_collector_pages_exist() -> None:
@@ -43,7 +43,7 @@ def test_workflow_form_supports_collector_selection() -> None:
     source = workflow_form.read_text(encoding="utf-8")
 
     assert "collectorId" in source
-    assert "选择 Collector" in source
+    assert "选择采集器" in source
     assert "collectorAttached={Boolean(collectorId)}" in source
 
 
@@ -344,8 +344,8 @@ def test_sidebar_uses_grouped_user_facing_navigation() -> None:
     assert "模型" in source
     assert "工具服务" in source
     assert "API 工具" in source
-    assert "查看资源概览与最近动态" in source
-    assert "配置助手、流程和可用工具" in source
+    assert "运行记录" in source
+    assert "运行历史" in source
 
 
 def test_dashboard_pages_use_user_facing_copy() -> None:
@@ -518,5 +518,5 @@ def test_agent_form_supports_api_tool_selection() -> None:
     form = Path("frontend/src/components/agents/agent-form.tsx").read_text(encoding="utf-8")
 
     assert "useAPITools" in form
-    assert 'type: "api"' in form
-    assert "API 工具" in form
+    assert "apiTools" in form
+    assert "可用工具" in form

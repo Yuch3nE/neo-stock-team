@@ -262,6 +262,9 @@ class DynamicAPITool(BaseTool):
     description: str
     args_schema: type[BaseModel]
     api_tool: Any
+    is_data_source: bool = False
+    data_type: str = "json"
+    data_title: str = ""
 
     def _run(self, *args: Any, **kwargs: Any) -> Any:
         raise NotImplementedError("DynamicAPITool 仅支持异步调用")
@@ -276,13 +279,12 @@ class DynamicAPITool(BaseTool):
 
 def build_dynamic_api_tool(tool: APITool) -> DynamicAPITool:
     args_schema = build_args_schema(tool.name, tool.input_params or [])
-    dynamic_tool = DynamicAPITool(
+    return DynamicAPITool(
         name=tool.name,
         description=tool.description,
         args_schema=args_schema,
         api_tool=tool,
+        is_data_source=tool.is_data_source,
+        data_type=tool.data_type or "json",
+        data_title=tool.name,
     )
-    object.__setattr__(dynamic_tool, "is_data_source", tool.is_data_source)
-    object.__setattr__(dynamic_tool, "data_type", tool.data_type or "json")
-    object.__setattr__(dynamic_tool, "data_title", tool.name)
-    return dynamic_tool

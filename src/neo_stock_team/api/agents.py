@@ -111,11 +111,12 @@ async def guidance_copilot_stream(
         settings = get_settings()
         try:
             api_key = decrypt_api_key(config.api_key_encrypted, settings.auth.secret_key)
-        except Exception as exc:
+        except Exception:
+            logger.warning("Copilot 模型 API Key 解密失败 (config_id=%s)", body.copilot_llm_config_id)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Copilot 模型 API Key 解密失败",
-            ) from exc
+            )
 
     async def _event_generator():
         try:

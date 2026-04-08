@@ -37,7 +37,13 @@ def _deserialize_secret_payload(payload: str | None, secret_key: str) -> dict[st
     if not payload:
         return None
     plain = decrypt_api_key(payload, secret_key)
-    return json.loads(plain)
+    try:
+        result = json.loads(plain)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise ValueError("MCP 服务加密字段解密后 JSON 解析失败") from exc
+    if not isinstance(result, dict):
+        raise ValueError("MCP 服务加密字段解密后数据格式不正确，期望 dict")
+    return result
 
 
 def encrypt_mcp_payload(payload: dict[str, str] | None, secret_key: str) -> str | None:

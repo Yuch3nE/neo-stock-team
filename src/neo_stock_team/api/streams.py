@@ -49,9 +49,9 @@ async def stream_run(
     每条 SSE 携带 id: <seq>，客户端重连时传入 last_seq 或 Last-Event-ID 实现无丢失续传。
     高频流式事件（seq 为负数）断线重连后不重放（设计预期）。
 
-    NOTE: session 通过 Depends(get_session) 注入，其生命周期伴随整个 StreamingResponse，
-    一个长时间运行的 Workflow 会持有一个 DB 连接。M14 引入 Redis Pub/Sub 后可改为每次
-    DB 操作独立 session（届时 get_session 依赖可移除）。
+    NOTE: 所有 DB 读操作在进入 generator 前完成，generator 不再持有 session，
+    避免长时间运行的 SSE 流占用数据库连接。Depends(get_session) 的 session 会被
+    FastAPI 在响应结束后清理，但因 generator 内无 DB 调用，不影响连接池。
     """
     run = await get_workflow_run(session, workflow_run_id)
     if run is None:
@@ -65,22 +65,19 @@ async def stream_run(
     if last_event_id and last_event_id.isdigit():
         resume_seq = max(resume_seq, int(last_event_id))
 
+    # 步骤 2：预取历史事件和运行状态（在 generator 外完成，避免 generator 持有 DB 连接）
+    history = await list_events_after_seq(session, workflow_run_id, resume_seq)
+    is_terminal = run.status in ("completed", "failed", "cancelled", "interrupted")
+
     async def _event_generator():
         try:
-            # 步骤 2：回放历史（seq > last_seq 的持久化事件）
-            history = await list_events_after_seq(session, workflow_run_id, resume_seq)
+            # 回放预取的历史事件
             for evt in history:
                 payload = evt.payload_json or {}
                 yield _format_sse(evt.id, evt.event_type, payload)
 
             # 若运行已处于终态，无需等待实时事件，直接结束流
-            refreshed_run = await get_workflow_run(session, workflow_run_id)
-            if refreshed_run and refreshed_run.status in (
-                "completed",
-                "failed",
-                "cancelled",
-                "interrupted",
-            ):
+            if is_terminal:
                 return
 
             # 步骤 3：drain 实时队列 + 继续消费
