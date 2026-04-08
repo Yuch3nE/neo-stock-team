@@ -17,7 +17,7 @@ export default function EditDepartmentPage({ params }: { params: Promise<{ id: s
   async function handleSubmit(data: DepartmentCreate) {
     try {
       await updateDept.mutateAsync(data);
-      toast.success("Department 更新成功");
+      toast.success("协作小组更新成功");
       router.push("/departments");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "更新失败");
@@ -35,7 +35,7 @@ export default function EditDepartmentPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-2xl font-bold">编辑 Department</h1>
+      <h1 className="mb-6 text-2xl font-bold">编辑协作小组</h1>
       <DepartmentForm initial={dept} onSubmit={handleSubmit} loading={updateDept.isPending} submitLabel="更新" />
     </div>
   );

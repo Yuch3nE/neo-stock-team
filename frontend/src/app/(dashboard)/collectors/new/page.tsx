@@ -14,7 +14,7 @@ export default function NewCollectorPage() {
   async function handleSubmit(data: CollectorCreate) {
     try {
       await createCollector.mutateAsync(data);
-      toast.success("Collector 创建成功");
+      toast.success("采集器创建成功");
       router.push("/collectors");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "创建失败");
@@ -23,7 +23,7 @@ export default function NewCollectorPage() {
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-2xl font-bold">创建 Collector</h1>
+      <h1 className="mb-6 text-2xl font-bold">新建采集器</h1>
       <CollectorForm onSubmit={handleSubmit} loading={createCollector.isPending} submitLabel="创建" />
     </div>
   );

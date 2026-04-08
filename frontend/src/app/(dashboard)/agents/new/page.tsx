@@ -13,12 +13,12 @@ export default function NewAgentPage() {
   async function handleSubmit(data: AgentCreate) {
     try {
       await createAgent.mutateAsync(data);
-      toast.success("Agent 创建成功");
+      toast.success("助手创建成功");
       router.push("/agents");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "创建失败");
     }
   }
 
-  return <AgentEditorWorkspace title="创建 Agent" onSubmit={handleSubmit} loading={createAgent.isPending} submitLabel="创建" />;
+  return <AgentEditorWorkspace title="新建助手" onSubmit={handleSubmit} loading={createAgent.isPending} submitLabel="创建" />;
 }

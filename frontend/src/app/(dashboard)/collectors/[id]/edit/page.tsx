@@ -18,7 +18,7 @@ export default function EditCollectorPage({ params }: { params: Promise<{ id: st
   async function handleSubmit(data: CollectorCreate) {
     try {
       await updateCollector.mutateAsync(data);
-      toast.success("Collector 更新成功");
+      toast.success("采集器更新成功");
       router.push("/collectors");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "更新失败");
@@ -36,7 +36,7 @@ export default function EditCollectorPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-2xl font-bold">编辑 Collector</h1>
+      <h1 className="mb-6 text-2xl font-bold">编辑采集器</h1>
       <CollectorForm initial={collector} onSubmit={handleSubmit} loading={updateCollector.isPending} submitLabel="更新" />
     </div>
   );

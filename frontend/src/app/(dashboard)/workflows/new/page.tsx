@@ -13,7 +13,7 @@ export default function NewWorkflowPage() {
   async function handleSubmit(data: WorkflowCreate) {
     try {
       await createWorkflow.mutateAsync(data);
-      toast.success("Workflow 创建成功");
+      toast.success("流程创建成功");
       router.push("/workflows");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "创建失败");
@@ -22,7 +22,7 @@ export default function NewWorkflowPage() {
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-2xl font-bold">创建 Workflow</h1>
+      <h1 className="mb-6 text-2xl font-bold">新建流程</h1>
       <WorkflowForm onSubmit={handleSubmit} loading={createWorkflow.isPending} submitLabel="创建" />
     </div>
   );

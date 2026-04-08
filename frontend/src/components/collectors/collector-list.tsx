@@ -130,7 +130,7 @@ export function CollectorList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              即将删除 Collector「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
+              即将删除采集器「<span className="font-medium text-foreground">{deleteTarget?.name}</span>」，此操作不可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

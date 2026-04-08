@@ -31,7 +31,7 @@ export default function NewModelPage() {
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <h1 className="text-2xl font-bold">新建 Model 配置</h1>
+        <h1 className="text-2xl font-bold">新建模型配置</h1>
       </div>
       <ModelForm onSubmit={handleSubmit} loading={createModel.isPending} submitLabel="创建" />
     </div>

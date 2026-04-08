@@ -155,17 +155,17 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                   rows={2}
-                  placeholder="可选，描述 Workflow 的用途…"
+                  placeholder="可选，描述流程的用途…"
                 />
               </Field>
               <Field>
-                <FieldLabel>选择 Collector</FieldLabel>
+                <FieldLabel>挂载采集器</FieldLabel>
                 <Select value={collectorId || "__none__"} onValueChange={(value) => setCollectorId(!value || value === "__none__" ? "" : value)}>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="选择 Collector" />
+                    <SelectValue placeholder="选择采集器" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">— 不挂载 Collector —</SelectItem>
+                    <SelectItem value="__none__">— 不挂载采集器 —</SelectItem>
                     {collectors?.map((collector) => (
                       <SelectItem key={collector.id} value={collector.id}>
                         {collector.name}
@@ -200,7 +200,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
                       </DropdownMenuItem>
                     ))
                   ) : (
-                    <DropdownMenuItem disabled>加载中或无部门…</DropdownMenuItem>
+                    <DropdownMenuItem disabled>加载中或无协作小组…</DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -236,7 +236,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
       <div className="sticky top-6 w-full shrink-0 lg:w-[380px]">
         <Card className="h-[calc(100vh-100px)] overflow-y-auto">
           <CardHeader className="sticky top-0 z-10 border-b bg-card">
-            <CardTitle className="text-base">Node 配置</CardTitle>
+            <CardTitle className="text-base">节点配置</CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">在左侧图表中点击节点进行配置</p>
           </CardHeader>
           <CardContent className="pt-4">
@@ -246,7 +246,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
                   <EmptyMedia variant="icon">
                     <Settings2 className="size-4" />
                   </EmptyMedia>
-                  <EmptyTitle>尚未选择 Step</EmptyTitle>
+                  <EmptyTitle>尚未选择节点</EmptyTitle>
                   <EmptyDescription>点击左侧任意节点后，这里会展示对应的配置项。</EmptyDescription>
                 </EmptyHeader>
               </Empty>

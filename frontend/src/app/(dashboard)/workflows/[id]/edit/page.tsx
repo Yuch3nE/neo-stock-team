@@ -17,7 +17,7 @@ export default function EditWorkflowPage({ params }: { params: Promise<{ id: str
   async function handleSubmit(data: WorkflowCreate) {
     try {
       await updateWorkflow.mutateAsync(data);
-      toast.success("Workflow 更新成功");
+      toast.success("流程更新成功");
       router.push("/workflows");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "更新失败");
@@ -35,7 +35,7 @@ export default function EditWorkflowPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-2xl font-bold">编辑 Workflow</h1>
+      <h1 className="mb-6 text-2xl font-bold">编辑流程</h1>
       <WorkflowForm initial={workflow} onSubmit={handleSubmit} loading={updateWorkflow.isPending} submitLabel="更新" />
     </div>
   );

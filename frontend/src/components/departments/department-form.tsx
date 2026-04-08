@@ -23,6 +23,10 @@ interface DepartmentFormProps {
 }
 
 const WORK_MODES = ["sequential", "debate"] as const;
+const WORK_MODE_LABELS: Record<string, string> = {
+  sequential: "顺序",
+  debate: "辩论",
+};
 
 export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保存" }: DepartmentFormProps) {
   const { data: allAgents } = useAgents();
@@ -76,8 +80,8 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
                 onValueChange={(values) => setWorkMode((values[0] as (typeof WORK_MODES)[number]) ?? "sequential")}
               >
                 {WORK_MODES.map((mode) => (
-                  <ToggleGroupItem key={mode} value={mode} aria-label={mode}>
-                    <span className="capitalize">{mode}</span>
+                  <ToggleGroupItem key={mode} value={mode} aria-label={WORK_MODE_LABELS[mode]}>
+                    <span>{WORK_MODE_LABELS[mode]}</span>
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
@@ -105,7 +109,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
                 value={objective}
                 onChange={(event) => setObjective(event.target.value)}
                 rows={3}
-                placeholder="描述该部门的工作目标…"
+                placeholder="描述协作小组的工作目标…"
               />
             </Field>
           </FieldGroup>
@@ -114,7 +118,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">成员 Agent</CardTitle>
+          <CardTitle className="text-base">成员助手</CardTitle>
         </CardHeader>
         <CardContent>
           {!allAgents?.length ? (
@@ -123,8 +127,8 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
                 <EmptyMedia variant="icon">
                   <Users className="size-4" />
                 </EmptyMedia>
-                <EmptyTitle>暂无可用 Agent</EmptyTitle>
-                <EmptyDescription>先创建 Agent，再把它们编入 Department。</EmptyDescription>
+                <EmptyTitle>暂无可用助手</EmptyTitle>
+                <EmptyDescription>先创建助手，再把它们编入协作小组。</EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
@@ -150,7 +154,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
         <CardContent>
           <div className="grid gap-4 md:grid-cols-2">
             <Field>
-              <FieldLabel>Manager Agent</FieldLabel>
+              <FieldLabel>管理者助手</FieldLabel>
               <Select value={managerId || "__none__"} onValueChange={(value) => setManagerId(!value || value === "__none__" ? "" : value)}>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="不指定" />
@@ -168,7 +172,7 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
 
             {workMode === "debate" ? (
               <Field>
-                <FieldLabel>Judge Agent</FieldLabel>
+                <FieldLabel>裁判助手</FieldLabel>
                 <Select value={judgeId || "__none__"} onValueChange={(value) => setJudgeId(!value || value === "__none__" ? "" : value)}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="不指定" />

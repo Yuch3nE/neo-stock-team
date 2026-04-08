@@ -17,7 +17,7 @@ export default function EditAgentPage({ params }: { params: Promise<{ id: string
   async function handleSubmit(data: AgentCreate) {
     try {
       await updateAgent.mutateAsync(data);
-      toast.success("Agent 更新成功");
+      toast.success("助手更新成功");
       router.push("/agents");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "更新失败");
@@ -33,5 +33,5 @@ export default function EditAgentPage({ params }: { params: Promise<{ id: string
     );
   }
 
-  return <AgentEditorWorkspace title="编辑 Agent" initial={agent} onSubmit={handleSubmit} loading={updateAgent.isPending} submitLabel="更新" />;
+  return <AgentEditorWorkspace title="编辑助手" initial={agent} onSubmit={handleSubmit} loading={updateAgent.isPending} submitLabel="更新" />;
 }

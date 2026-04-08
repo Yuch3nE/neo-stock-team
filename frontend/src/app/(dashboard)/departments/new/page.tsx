@@ -13,7 +13,7 @@ export default function NewDepartmentPage() {
   async function handleSubmit(data: DepartmentCreate) {
     try {
       await createDept.mutateAsync(data);
-      toast.success("Department 创建成功");
+      toast.success("协作小组创建成功");
       router.push("/departments");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "创建失败");
@@ -22,7 +22,7 @@ export default function NewDepartmentPage() {
 
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-2xl font-bold">创建 Department</h1>
+      <h1 className="mb-6 text-2xl font-bold">新建协作小组</h1>
       <DepartmentForm onSubmit={handleSubmit} loading={createDept.isPending} submitLabel="创建" />
     </div>
   );

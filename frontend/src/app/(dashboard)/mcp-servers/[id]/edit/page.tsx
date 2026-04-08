@@ -23,7 +23,7 @@ export default function EditMCPServerPage({ params }: PageProps) {
 
   useEffect(() => {
     if (error) {
-      toast.error(error.message || "加载 MCP 服务失败");
+      toast.error(error.message || "加载工具服务失败");
       router.replace("/mcp-servers");
     }
   }, [error, router]);
@@ -31,7 +31,7 @@ export default function EditMCPServerPage({ params }: PageProps) {
   async function handleSubmit(data: MCPServerCreate | MCPServerUpdate) {
     try {
       await updateServer.mutateAsync(data as MCPServerUpdate);
-      toast.success("更新 MCP 服务成功");
+      toast.success("工具服务更新成功");
       router.push("/mcp-servers");
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "更新失败");
@@ -52,7 +52,7 @@ export default function EditMCPServerPage({ params }: PageProps) {
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <h1 className="text-2xl font-bold">编辑 MCP 服务</h1>
+        <h1 className="text-2xl font-bold">编辑工具服务</h1>
       </div>
       <MCPServerForm initial={initialData} onSubmit={handleSubmit} loading={updateServer.isPending} submitLabel="保存更新" />
     </div>

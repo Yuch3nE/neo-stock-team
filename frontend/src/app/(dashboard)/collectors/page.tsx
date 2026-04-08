@@ -9,13 +9,13 @@ export default function CollectorsPage() {
     <div className="p-8">
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Collectors</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理 Workflow 前置数据采集器及其工具范围。</p>
+          <h1 className="text-2xl font-bold">采集器</h1>
+          <p className="mt-1 text-sm text-muted-foreground">管理流程前置数据采集器及其工具范围。</p>
         </div>
         <Link href="/collectors/new">
           <Button>
             <Plus className="mr-2 h-4 w-4" />
-            新建 Collector
+            新建采集器
           </Button>
         </Link>
       </div>

@@ -83,7 +83,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 rows={2}
-                placeholder="说明它负责在 Workflow 前收集哪类数据"
+                placeholder="说明它负责在流程运行前收集哪些数据"
               />
             </Field>
             <Field>
@@ -110,7 +110,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
               </div>
             </Field>
             <Field>
-              <FieldLabel htmlFor="collector-guidance">Guidance Prompt</FieldLabel>
+              <FieldLabel htmlFor="collector-guidance">任务补充说明</FieldLabel>
               <Textarea
                 id="collector-guidance"
                 value={guidancePrompt}

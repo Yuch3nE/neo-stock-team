@@ -138,15 +138,15 @@ export function ConfigImportDialog() {
               文件 <span className="font-medium text-foreground">{file?.name}</span> 校验通过，以下资源将被导入：
             </p>
             <ul className="space-y-1.5 rounded-lg border bg-muted/20 p-3 text-sm">
-              <PreviewRow label="Agent" count={preview.agents} />
-              <PreviewRow label="Department" count={preview.departments} />
-              <PreviewRow label="Collector" count={preview.collectors} />
-              <PreviewRow label="MCP 服务器" count={preview.mcp_servers} />
+              <PreviewRow label="助手" count={preview.agents} />
+              <PreviewRow label="协作小组" count={preview.departments} />
+              <PreviewRow label="采集器" count={preview.collectors} />
+              <PreviewRow label="工具服务" count={preview.mcp_servers} />
               <PreviewRow label="API 工具" count={preview.api_tools} />
-              {preview.workflow && <li className="text-foreground">✓ Workflow（将新建）</li>}
+              {preview.workflow && <li className="text-foreground">✓ 流程（将新建）</li>}
             </ul>
             <p className="text-xs text-muted-foreground">
-              已存在的资源（按 id 匹配）将被更新；Workflow 始终新建。
+              已存在的资源（按 id 匹配）将被更新；流程始终新建。
             </p>
           </div>
         )}
@@ -158,14 +158,14 @@ export function ConfigImportDialog() {
             </div>
             <p className="font-medium">导入成功</p>
             <ul className="w-full space-y-1 rounded-lg border bg-muted/20 p-3 text-sm">
-              <DoneRow label="Agent" items={importResult.agents} />
-              <DoneRow label="Department" items={importResult.departments} />
-              <DoneRow label="Collector" items={importResult.collectors} />
-              <DoneRow label="MCP 服务器" items={importResult.mcp_servers} />
+              <DoneRow label="助手" items={importResult.agents} />
+              <DoneRow label="协作小组" items={importResult.departments} />
+              <DoneRow label="采集器" items={importResult.collectors} />
+              <DoneRow label="工具服务" items={importResult.mcp_servers} />
               <DoneRow label="API 工具" items={importResult.api_tools} />
               {importResult.workflow && (
                 <li className="text-foreground">
-                  Workflow：<ActionBadge action={importResult.workflow.action} />
+                  流程：<ActionBadge action={importResult.workflow.action} />
                 </li>
               )}
             </ul>

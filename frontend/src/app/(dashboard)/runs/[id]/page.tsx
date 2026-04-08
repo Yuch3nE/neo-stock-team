@@ -142,7 +142,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           ) : null}
 
           {steps && steps.length > 0 ? (
-            <WorkspacePanel title="Step 执行状态">
+            <WorkspacePanel title="节点执行状态">
               <div className="flex flex-col gap-2">
                 {steps.map((step) => (
                   <div key={step.id} className="flex items-center justify-between border-b border-border/50 py-1.5 text-sm last:border-0">

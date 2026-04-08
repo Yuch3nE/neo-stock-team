@@ -105,7 +105,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
             <div className="grid gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel>
-                  Provider <span className="text-destructive">*</span>
+                  提供方 <span className="text-destructive">*</span>
                 </FieldLabel>
                 <Select value={provider} onValueChange={(value) => setProvider(value ?? "openai")} required>
                   <SelectTrigger className="w-full">
@@ -123,7 +123,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
 
               <Field>
                 <FieldLabel htmlFor="model">
-                  Model ID <span className="text-destructive">*</span>
+                  模型标识 <span className="text-destructive">*</span>
                 </FieldLabel>
                 <Input id="model" value={model} onChange={(event) => setModel(event.target.value)} required placeholder="例如：gpt-4o" />
               </Field>
@@ -140,7 +140,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
         <CardContent>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="baseUrl">Base URL</FieldLabel>
+              <FieldLabel htmlFor="baseUrl">服务地址（Base URL）</FieldLabel>
               <Input
                 id="baseUrl"
                 value={baseUrl}
@@ -150,7 +150,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="apiKey">API Key（加密存储）</FieldLabel>
+              <FieldLabel htmlFor="apiKey">密钥（加密存储）</FieldLabel>
               <Input
                 id="apiKey"
                 type="password"
@@ -172,17 +172,17 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
           <FieldGroup>
             <div className="grid gap-4 md:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="temperature">Temperature</FieldLabel>
+                <FieldLabel htmlFor="temperature">温度（Temperature）</FieldLabel>
                 <Input id="temperature" type="number" step="0.1" value={temperature} onChange={(event) => setTemperature(event.target.value)} />
               </Field>
               <Field>
-                <FieldLabel htmlFor="maxTokens">Max Tokens</FieldLabel>
+                <FieldLabel htmlFor="maxTokens">最大 Token 数</FieldLabel>
                 <Input id="maxTokens" type="number" value={maxTokens} onChange={(event) => setMaxTokens(event.target.value)} />
               </Field>
             </div>
 
             <Field>
-              <FieldLabel htmlFor="extraParams">额外参数 extra_body（JSON）</FieldLabel>
+              <FieldLabel htmlFor="extraParams">额外参数（JSON 透传）</FieldLabel>
               <FieldDescription>
                 透传给 LLM API 请求体，如 <code>{'{ "stream_options": { "include_usage": true } }'}</code>
               </FieldDescription>
@@ -208,7 +208,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
 
       <Card>
         <CardHeader>
-          <CardTitle>Reasoning 配置</CardTitle>
+          <CardTitle>深度思考配置</CardTitle>
           <CardDescription>为支持推理的模型（如 o1/o3、claude-3.7、gemini-2.5）启用思考链。</CardDescription>
         </CardHeader>
         <CardContent>
@@ -216,15 +216,15 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
             <Field orientation="horizontal">
               <Checkbox id="reasoningEnabled" checked={reasoningEnabled} onCheckedChange={(checked) => setReasoningEnabled(checked === true)} />
               <FieldContent>
-                <FieldLabel htmlFor="reasoningEnabled">启用 Reasoning</FieldLabel>
-                <FieldDescription>为支持的模型附加 effort 或 budget 配置。</FieldDescription>
+                <FieldLabel htmlFor="reasoningEnabled">启用深度思考</FieldLabel>
+                <FieldDescription>为支持的模型附加推理强度或思考预算配置。</FieldDescription>
               </FieldContent>
             </Field>
 
             {reasoningEnabled ? (
               <div className="grid gap-4 md:grid-cols-2">
                 <Field>
-                  <FieldLabel>Effort（OpenAI / LiteLLM）</FieldLabel>
+                  <FieldLabel>推理强度（OpenAI / LiteLLM）</FieldLabel>
                   <Select
                     value={reasoningEffort}
                     onValueChange={(value) => setReasoningEffort((value as "low" | "medium" | "high" | null) ?? "medium")}
@@ -242,7 +242,7 @@ export function ModelForm({ initial, onSubmit, loading, submitLabel = "保存" }
                   </Select>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="reasoningBudget">Budget Tokens（Anthropic / Gemini）</FieldLabel>
+                  <FieldLabel htmlFor="reasoningBudget">思考预算（Anthropic / Gemini）</FieldLabel>
                   <Input
                     id="reasoningBudget"
                     type="number"

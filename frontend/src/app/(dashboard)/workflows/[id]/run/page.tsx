@@ -87,13 +87,13 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
 
   return (
     <WorkspaceShell
-      title={workflow?.name ?? "Workflow 运行"}
+      title={workflow?.name ?? "流程运行"}
       description={workflow?.description ?? "从这里发起运行，并在分栏视图和时间线视图中观察执行过程。"}
       actions={
         <Link href="/workflows">
           <Button variant="outline" size="sm">
             <ArrowLeft data-icon="inline-start" />
-            返回 Workflow
+            返回流程
           </Button>
         </Link>
       }
@@ -101,7 +101,7 @@ export default function RunWorkflowPage({ params }: { params: Promise<{ id: stri
     >
       <WorkspacePanel
         title="运行输入"
-        description="输入任务描述、问题或背景信息，然后启动本次 Workflow 运行。"
+        description="输入任务描述、问题或背景信息，然后启动本次流程运行。"
         contentClassName="flex flex-col gap-3 pt-4"
       >
         <Input

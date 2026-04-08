@@ -52,7 +52,7 @@ export default function EditModelPage({ params }: PageProps) {
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <h1 className="text-2xl font-bold">编辑 Model 配置</h1>
+        <h1 className="text-2xl font-bold">编辑模型配置</h1>
       </div>
       <ModelForm initial={initialData} onSubmit={handleSubmit} loading={updateModel.isPending} submitLabel="保存更新" />
     </div>
