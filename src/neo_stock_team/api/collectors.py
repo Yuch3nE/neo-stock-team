@@ -25,8 +25,23 @@ def _validate_exclusive_subset(
 ) -> None:
     """验证 exclusive_tool_sources 是 tool_sources 的子集。
 
-    MCP 条目支持工具级粒度：exclusive 可以是整个 server，也可以是 server 下的指定工具，
-    只要 tool_sources 里包含对应 server（全部或包含这些指定工具）即可通过。
+    规则概述：
+    - 非 MCP 类型（local / api / skill）：使用 repr 精确匹配，
+      exclusive 中的每一条都必须在 tool_sources 中完全相同地出现。
+    - MCP 类型支持工具级粒度，匹配逻辑如下：
+
+      tool_sources 侧：
+        - 若某 server 的条目不带 tools（即 tools=None/[]），视为该 server **全部工具**均可用（ALL）。
+        - 若某 server 的条目带 tools，则将多条同 server 条目的工具集取并集。
+
+      exclusive_tool_sources 侧：
+        - server 不在 tool_sources 中 → 报错。
+        - tool_sources 包含该 server 的全部工具（ALL）→ exclusive 可以是整个 server 或其任意子集，均合法。
+        - tool_sources 只包含该 server 的部分工具 → exclusive 必须提供 tools 且全部包含在该子集中；
+          若 exclusive 想独占整个 server（tools=None/[]）则报错。
+
+    抛出：
+        HTTPException(422)：当 exclusive_tool_sources 不满足上述子集约束时。
     """
     _MCP_ALL = "ALL"
     allowed = tool_sources or []
