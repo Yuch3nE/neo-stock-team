@@ -132,7 +132,7 @@ async def import_config(
                 "role_description": ag.role_description,
                 "system_prompt": ag.system_prompt,
                 "guidance_prompt": ag.guidance_prompt,
-                "model_config_json": ag.model.model_dump() if ag.model else None,
+                "llm_config_id": ag.llm_config_id,
                 "tool_sources_json": [ts.model_dump() for ts in ag.tool_sources] if ag.tool_sources else None,
             }
             if existing:
@@ -180,7 +180,7 @@ async def import_config(
                 "name": item.name,
                 "description": item.description,
                 "guidance_prompt": item.guidance_prompt,
-                "model_config_json": item.model.model_dump() if item.model else None,
+                "llm_config_id": item.llm_config_id,
                 "tool_sources_json": [tool.model_dump() for tool in item.tool_sources] if item.tool_sources else None,
                 "exclusive_tool_sources_json": (
                     [tool.model_dump() for tool in item.exclusive_tool_sources] if item.exclusive_tool_sources else None
@@ -267,8 +267,8 @@ async def export_config(
                         entry["system_prompt"] = ag.system_prompt
                     if ag.guidance_prompt:
                         entry["guidance_prompt"] = ag.guidance_prompt
-                    if ag.model_config_json:
-                        entry["model"] = ag.model_config_json
+                    if ag.llm_config_id:
+                        entry["llm_config_id"] = ag.llm_config_id
                     if ag.tool_sources_json:
                         entry["tool_sources"] = ag.tool_sources_json
                         for source in ag.tool_sources_json:
@@ -290,8 +290,8 @@ async def export_config(
                     entry["description"] = collector.description
                 if collector.guidance_prompt:
                     entry["guidance_prompt"] = collector.guidance_prompt
-                if collector.model_config_json:
-                    entry["model"] = collector.model_config_json
+                if collector.llm_config_id:
+                    entry["llm_config_id"] = collector.llm_config_id
                 if collector.tool_sources_json:
                     entry["tool_sources"] = collector.tool_sources_json
                     for source in collector.tool_sources_json:
@@ -403,8 +403,8 @@ async def export_config(
             entry["agents"][0]["role_description"] = ag.role_description
         if ag.system_prompt:
             entry["agents"][0]["system_prompt"] = ag.system_prompt
-        if ag.model_config_json:
-            entry["agents"][0]["model"] = ag.model_config_json
+        if ag.llm_config_id:
+            entry["agents"][0]["llm_config_id"] = ag.llm_config_id
         if ag.tool_sources_json:
             entry["agents"][0]["tool_sources"] = ag.tool_sources_json
             mcp_server_ids = [

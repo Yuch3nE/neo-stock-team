@@ -77,12 +77,6 @@ async def set_as_default_llm_config(session: AsyncSession, config_id: str, owner
 
 async def find_agents_referencing_llm_config(session: AsyncSession, config_id: str) -> list[Agent]:
     """查找引用了指定 LLM 配置的 Agent 列表（用于删除前校验）。"""
-    stmt = select(Agent)
+    stmt = select(Agent).where(Agent.llm_config_id == config_id)
     result = await session.execute(stmt)
-    agents = result.scalars().all()
-    referencing = []
-    for agent in agents:
-        mc = agent.model_config_json
-        if isinstance(mc, dict) and mc.get("llm_config_id") == config_id:
-            referencing.append(agent)
-    return referencing
+    return list(result.scalars().all())

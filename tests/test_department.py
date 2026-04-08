@@ -56,8 +56,8 @@ def _make_agent_config(agent_id: str, name: str = "测试Agent") -> AgentConfig:
 
 
 def _make_model_resolver(factory):
-    async def _resolve(model_config_dict, session=None):
-        return factory(model_config_dict)
+    async def _resolve(llm_config_id, session=None):
+        return factory(llm_config_id)
 
     return _resolve
 
@@ -164,7 +164,7 @@ async def test_simplified_path_resolves_llm_config_id(monkeypatch):
         id="agent1",
         name="分析师A",
         system_prompt="你是分析师A",
-        model_config_dict={"provider": "", "model": "", "llm_config_id": "cfg_1"},
+        llm_config_id="cfg_1",
     )
     session = MagicMock()
 
@@ -175,7 +175,7 @@ async def test_simplified_path_resolves_llm_config_id(monkeypatch):
         session=session,
     )
 
-    resolve_model.assert_awaited_once_with(agent.model_config_dict, session)
+    resolve_model.assert_awaited_once_with(agent.llm_config_id, session)
     assert result["final_result"] == "配置模型输出"
 
 
@@ -278,13 +278,13 @@ async def test_standard_path_resolves_llm_config_id_for_member_and_manager(monke
             id="agentA",
             name="分析师A",
             system_prompt="你是分析师A",
-            model_config_dict={"provider": "", "model": "", "llm_config_id": "cfg_member"},
+            llm_config_id="cfg_member",
         ),
         "manager1": AgentConfig(
             id="manager1",
             name="研究经理",
             system_prompt="你是研究经理",
-            model_config_dict={"provider": "", "model": "", "llm_config_id": "cfg_manager"},
+            llm_config_id="cfg_manager",
         ),
     }
     session = MagicMock()
@@ -296,8 +296,8 @@ async def test_standard_path_resolves_llm_config_id_for_member_and_manager(monke
         session=session,
     )
 
-    resolve_member_model.assert_awaited_once_with(agent_configs["agentA"].model_config_dict, session)
-    resolve_manager_model.assert_awaited_once_with(agent_configs["manager1"].model_config_dict, session)
+    resolve_member_model.assert_awaited_once_with(agent_configs["agentA"].llm_config_id, session)
+    resolve_manager_model.assert_awaited_once_with(agent_configs["manager1"].llm_config_id, session)
     assert result["final_result"] == "经理综合结论"
 
 

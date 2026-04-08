@@ -7,7 +7,7 @@ from neo_stock_team.schemas.api_tool import (
     APIToolInputParam,
     APIToolOutputParam,
 )
-from neo_stock_team.schemas.common import ModelConfig, ToolSource
+from neo_stock_team.schemas.common import ToolSource
 from neo_stock_team.schemas.workflow import StepConfig
 
 
@@ -48,7 +48,7 @@ class YAMLAgentConfig(BaseModel):
     role_description: str | None = None
     system_prompt: str = ""
     guidance_prompt: str | None = None
-    model: ModelConfig | None = None
+    llm_config_id: str | None = None
     tool_sources: list[ToolSource] | None = None
 
 
@@ -68,7 +68,7 @@ class YAMLCollectorConfig(BaseModel):
     name: str
     description: str | None = None
     guidance_prompt: str | None = None
-    model: ModelConfig | None = None
+    llm_config_id: str | None = None
     tool_sources: list[ToolSource] | None = None
     exclusive_tool_sources: list[ToolSource] | None = None
 

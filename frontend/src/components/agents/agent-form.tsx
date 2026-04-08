@@ -49,7 +49,7 @@ export function AgentForm({
   const [roleDescription, setRoleDescription] = useState(initial?.role_description ?? "");
   const [systemPrompt, setSystemPrompt] = useState(initial?.system_prompt ?? "");
   const [guidancePrompt, setGuidancePrompt] = useState(initial?.guidance_prompt ?? "");
-  const [llmConfigId, setLlmConfigId] = useState<string>(initial?.model_config_json?.llm_config_id ?? "");
+  const [llmConfigId, setLlmConfigId] = useState<string>(initial?.llm_config_id ?? "");
   const [toolSources, setToolSources] = useState<ToolSource[]>(initial?.tool_sources_json ?? []);
 
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
@@ -97,7 +97,7 @@ export function AgentForm({
       role_description: roleDescription || undefined,
       system_prompt: systemPrompt,
       guidance_prompt: currentGuidancePrompt || undefined,
-      model_config_json: llmConfigId ? { llm_config_id: llmConfigId } : undefined,
+      llm_config_id: llmConfigId || undefined,
       tool_sources_json: toolSources.length ? toolSources : undefined,
     });
   }

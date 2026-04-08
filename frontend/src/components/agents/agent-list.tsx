@@ -89,11 +89,9 @@ export function AgentList() {
                 <TableCell className="font-medium">{agent.name}</TableCell>
                 <TableCell className="max-w-xs truncate text-muted-foreground">{agent.role_description ?? "—"}</TableCell>
                 <TableCell>
-                  {agent.model_config_json ? (
+                  {agent.llm_config_id ? (
                     <Badge variant="secondary">
-                      {agent.model_config_json.llm_config_id
-                        ? llmConfigs?.find((config) => config.id === agent.model_config_json?.llm_config_id)?.name || "关联配置"
-                        : agent.model_config_json.model || "默认模型"}
+                      {llmConfigs?.find((config) => config.id === agent.llm_config_id)?.name || "关联配置"}
                     </Badge>
                   ) : (
                     "—"

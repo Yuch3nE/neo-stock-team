@@ -323,7 +323,7 @@ class DebateMode(WorkMode):
         excluded_tool_sources: list[dict[str, Any]] | None = None,
     ) -> tuple[BaseChatModel, list[BaseTool]]:
         """初始化 Agent 的 LLM model 和 tools，供多轮复用。"""
-        model = await resolve_model_config(agent.model_config_dict, session)
+        model = await resolve_model_config(agent.llm_config_id, session)
         tools = await resolve_tool_sources(
             agent.tool_sources or [],
             session=session,

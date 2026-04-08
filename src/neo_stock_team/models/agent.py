@@ -16,7 +16,7 @@ class Agent(Base):
     role_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     system_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     guidance_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
-    model_config_json: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
+    llm_config_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("llm_configs.id"), nullable=True)
     tool_sources_json: Mapped[list | None] = mapped_column(JSONType, nullable=True)
     owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())

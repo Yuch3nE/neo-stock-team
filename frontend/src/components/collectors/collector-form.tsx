@@ -32,7 +32,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "‰øùÂ≠
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [guidancePrompt, setGuidancePrompt] = useState(initial?.guidance_prompt ?? "");
-  const [llmConfigId, setLlmConfigId] = useState<string>(initial?.model_config_json?.llm_config_id ?? "");
+  const [llmConfigId, setLlmConfigId] = useState<string>(initial?.llm_config_id ?? "");
   const [toolSources, setToolSources] = useState<ToolSource[]>(initial?.tool_sources_json ?? []);
   const [exclusiveSources, setExclusiveSources] = useState<ToolSource[]>(initial?.exclusive_tool_sources_json ?? []);
 
@@ -58,7 +58,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "‰øùÂ≠
       name,
       description: description || undefined,
       guidance_prompt: guidancePrompt || undefined,
-      model_config_json: llmConfigId ? { llm_config_id: llmConfigId } : undefined,
+      llm_config_id: llmConfigId || undefined,
       tool_sources_json: toolSources.length ? toolSources : undefined,
       exclusive_tool_sources_json: exclusiveSources.length ? exclusiveSources : undefined,
     });

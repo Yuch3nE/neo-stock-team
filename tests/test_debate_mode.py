@@ -49,8 +49,8 @@ def _make_mock_model(responses: list[AIMessageChunk]) -> MagicMock:
 
 
 def _make_model_resolver(factory):
-    async def _resolve(model_config_dict, session=None):
-        return factory(model_config_dict)
+    async def _resolve(llm_config_id, session=None):
+        return factory(llm_config_id)
 
     return _resolve
 
@@ -144,13 +144,13 @@ async def test_debate_run_collaboration_basic(monkeypatch):
             )
         ),
     )
-    # 使用 model_config_dict 来区分 agent
+    # 使用 llm_config_id 来区分 agent
     bull_cfg = AgentConfig(id="bull1", name="多头分析师", system_prompt="看多",
-                           model_config_dict={"provider": "openai", "model": "bull"})
+                           llm_config_id="bull1")
     bear_cfg = AgentConfig(id="bear1", name="空头分析师", system_prompt="看空",
-                           model_config_dict={"provider": "openai", "model": "bear"})
+                           llm_config_id="bear1")
     judge_cfg = AgentConfig(id="judge1", name="裁判", system_prompt="中立评判",
-                            model_config_dict={"provider": "openai", "model": "judge"})
+                            llm_config_id="judge1")
 
     dept = _make_debate_dept(debate_rounds=1)
     agent_configs = {

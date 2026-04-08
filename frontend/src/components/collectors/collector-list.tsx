@@ -90,11 +90,9 @@ export function CollectorList() {
                 <TableCell className="font-medium">{collector.name}</TableCell>
                 <TableCell className="max-w-xs truncate text-muted-foreground">{collector.description ?? "—"}</TableCell>
                 <TableCell>
-                  {collector.model_config_json ? (
+                  {collector.llm_config_id ? (
                     <Badge variant="secondary">
-                      {collector.model_config_json.llm_config_id
-                        ? llmConfigs?.find((config) => config.id === collector.model_config_json?.llm_config_id)?.name || "关联配置"
-                        : collector.model_config_json.model || "默认模型"}
+                      {llmConfigs?.find((config) => config.id === collector.llm_config_id)?.name || "关联配置"}
                     </Badge>
                   ) : (
                     "—"

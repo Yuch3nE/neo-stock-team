@@ -15,7 +15,7 @@ class Collector(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     guidance_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
-    model_config_json: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
+    llm_config_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("llm_configs.id"), nullable=True)
     tool_sources_json: Mapped[list | None] = mapped_column(JSONType, nullable=True)
     exclusive_tool_sources_json: Mapped[list | None] = mapped_column(JSONType, nullable=True)
     owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)

@@ -36,7 +36,7 @@ class AgentConfig:
     system_prompt: str
     role_description: str | None = None
     guidance_prompt: str | None = None
-    model_config_dict: dict[str, Any] | None = None
+    llm_config_id: str | None = None
     tool_sources: list[dict[str, Any]] | None = None
 
 

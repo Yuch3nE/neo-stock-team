@@ -35,7 +35,7 @@ class CollectorConfig:
     name: str
     description: str | None = None
     guidance_prompt: str | None = None
-    model_config_dict: dict[str, Any] | None = None
+    llm_config_id: str | None = None
     tool_sources: list[dict[str, Any]] | None = None
     exclusive_tool_sources: list[dict[str, Any]] | None = None
 
@@ -46,7 +46,7 @@ def collector_config_from_model(collector: Any) -> CollectorConfig:
         name=collector.name,
         description=collector.description,
         guidance_prompt=collector.guidance_prompt,
-        model_config_dict=collector.model_config_json,
+        llm_config_id=collector.llm_config_id,
         tool_sources=collector.tool_sources_json,
         exclusive_tool_sources=collector.exclusive_tool_sources_json,
     )
@@ -157,7 +157,7 @@ async def run_collector(
     event_emitter: EventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
 ) -> DepartmentResultPackage:
-    model = await resolve_model_config(collector.model_config_dict, session)
+    model = await resolve_model_config(collector.llm_config_id, session)
     tools = await resolve_tool_sources(
         collector.tool_sources or [],
         session=session,

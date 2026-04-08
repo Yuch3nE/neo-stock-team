@@ -90,8 +90,6 @@ async def create(
     current_user: User = Depends(get_current_user),
 ):
     data = body.model_dump()
-    if body.model_config_json is not None:
-        data["model_config_json"] = body.model_config_json.model_dump()
     data["tool_sources_json"] = _serialize_tool_sources(body.tool_sources_json)
     data["exclusive_tool_sources_json"] = _serialize_tool_sources(body.exclusive_tool_sources_json)
     _validate_exclusive_subset(
@@ -136,8 +134,6 @@ async def update(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collector 不存在")
 
     data = body.model_dump(exclude_unset=True)
-    if "model_config_json" in data and body.model_config_json is not None:
-        data["model_config_json"] = body.model_config_json.model_dump()
     if "tool_sources_json" in data:
         data["tool_sources_json"] = _serialize_tool_sources(body.tool_sources_json)
     if "exclusive_tool_sources_json" in data:

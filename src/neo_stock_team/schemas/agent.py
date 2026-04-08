@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from neo_stock_team.schemas.base import TimezoneResponseModel
-from neo_stock_team.schemas.common import ModelConfig, ToolSource
+from neo_stock_team.schemas.common import ToolSource
 
 
 class AgentCreate(BaseModel):
@@ -12,7 +12,7 @@ class AgentCreate(BaseModel):
     role_description: str | None = None
     system_prompt: str = ""
     guidance_prompt: str | None = None
-    model_config_json: ModelConfig | None = None
+    llm_config_id: str | None = None
     tool_sources_json: list[ToolSource] | None = None
 
 
@@ -21,7 +21,7 @@ class AgentUpdate(BaseModel):
     role_description: str | None = None
     system_prompt: str | None = None
     guidance_prompt: str | None = None
-    model_config_json: ModelConfig | None = None
+    llm_config_id: str | None = None
     tool_sources_json: list[ToolSource] | None = None
 
 
@@ -31,7 +31,7 @@ class AgentResponse(TimezoneResponseModel):
     role_description: str | None = None
     system_prompt: str
     guidance_prompt: str | None = None
-    model_config_json: ModelConfig | None = None
+    llm_config_id: str | None = None
     tool_sources_json: list[ToolSource] | None = None
     owner_id: str
     created_at: datetime

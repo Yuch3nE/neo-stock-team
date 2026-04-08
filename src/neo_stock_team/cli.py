@@ -114,7 +114,7 @@ def _handle_import(file_path: str) -> None:
                         role_description=ag.role_description,
                         system_prompt=ag.system_prompt,
                         guidance_prompt=ag.guidance_prompt,
-                        model_config_json=ag.model.model_dump() if ag.model else None,
+                        llm_config_id=ag.llm_config_id,
                         tool_sources_json=[ts.model_dump() for ts in ag.tool_sources] if ag.tool_sources else None,
                         owner_id=owner.id,
                     )
@@ -196,8 +196,8 @@ def _handle_export(workflow_id: str, output: str | None) -> None:
                             entry["role_description"] = ag.role_description
                         if ag.system_prompt:
                             entry["system_prompt"] = ag.system_prompt
-                        if ag.model_config_json:
-                            entry["model"] = ag.model_config_json
+                        if ag.llm_config_id:
+                            entry["llm_config_id"] = ag.llm_config_id
                         if ag.tool_sources_json:
                             entry["tool_sources"] = ag.tool_sources_json
                             for source in ag.tool_sources_json:

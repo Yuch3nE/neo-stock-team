@@ -248,7 +248,7 @@ export interface AgentCreate {
   role_description?: string;
   system_prompt?: string;
   guidance_prompt?: string;
-  model_config_json?: ModelConfig;
+  llm_config_id?: string | null;
   tool_sources_json?: ToolSource[];
 }
 
@@ -257,7 +257,7 @@ export interface AgentUpdate {
   role_description?: string;
   system_prompt?: string;
   guidance_prompt?: string;
-  model_config_json?: ModelConfig;
+  llm_config_id?: string | null;
   tool_sources_json?: ToolSource[];
 }
 
@@ -267,7 +267,7 @@ export interface AgentResponse {
   role_description: string | null;
   system_prompt: string;
   guidance_prompt: string | null;
-  model_config_json: ModelConfig | null;
+  llm_config_id: string | null;
   tool_sources_json: ToolSource[] | null;
   owner_id: string;
   created_at: string;
@@ -342,7 +342,7 @@ export interface CollectorCreate {
   name: string;
   description?: string;
   guidance_prompt?: string;
-  model_config_json?: ModelConfig;
+  llm_config_id?: string | null;
   tool_sources_json?: ToolSource[];
   exclusive_tool_sources_json?: ToolSource[];
 }
@@ -351,7 +351,7 @@ export interface CollectorUpdate {
   name?: string;
   description?: string;
   guidance_prompt?: string;
-  model_config_json?: ModelConfig;
+  llm_config_id?: string | null;
   tool_sources_json?: ToolSource[];
   exclusive_tool_sources_json?: ToolSource[];
 }
@@ -361,7 +361,7 @@ export interface CollectorResponse {
   name: string;
   description: string | null;
   guidance_prompt: string | null;
-  model_config_json: ModelConfig | null;
+  llm_config_id: string | null;
   tool_sources_json: ToolSource[] | null;
   exclusive_tool_sources_json: ToolSource[] | null;
   owner_id: string;

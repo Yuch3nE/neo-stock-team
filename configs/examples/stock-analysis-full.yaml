@@ -12,10 +12,6 @@ collectors:
     guidance_prompt: |
       先保证基础面与财务数据完整，再补充必要的市场面和事件线索。
       避免重复调用相同工具，不要替代后续节点完成深度结论推理。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.1
     tool_sources:
       - type: local
         name: search_stock_info
@@ -39,11 +35,6 @@ agents:
       3. 竞争壁垒：行业地位、护城河宽度
       4. 基本面评分：1-10 分，7分以上为优质标的
       输出结构化分析报告。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.3
-
   - id: market_analyst
     name: 市场分析师
     role_description: 分析市场情绪、资金流向与技术面
@@ -55,11 +46,6 @@ agents:
       3. 市场情绪（机构持仓、北向资金动向）
       4. 技术面评分：1-10 分
       输出技术分析报告。
-    model:
-      provider: anthropic
-      model: claude-sonnet-4-5
-      temperature: 0.2
-
   - id: event_analyst
     name: 事件分析师
     role_description: 追踪重大事件（政策、公告、行业动态）对股价的潜在影响
@@ -70,11 +56,6 @@ agents:
       2. 行业政策动态
       3. 宏观经济因素
       评估事件影响方向（正面/负面/中性）和预期持续时间。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.3
-
   - id: bull_analyst
     name: 多方分析师
     role_description: 代表看多方，提出有力的买入理由
@@ -84,11 +65,6 @@ agents:
       1. 列举 3-5 条核心看多逻辑
       2. 回应可能的做空质疑
       保持客观，但坚持你的多方立场。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.5
-
   - id: bear_analyst
     name: 空方分析师
     role_description: 代表看空方，提出有力的卖出或回避理由
@@ -98,11 +74,6 @@ agents:
       1. 列举 3-5 条核心看空风险
       2. 质疑做多逻辑的合理性
       保持客观，但坚持你的空方立场。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.5
-
   - id: debate_judge
     name: 辩论裁判
     role_description: 综合多空双方观点，给出客观投资结论
@@ -114,11 +85,6 @@ agents:
       3. 综合投资判断：推荐/中性/回避（附理由）
       4. 关键决策依据：最重要的 2-3 个因素
       保持独立客观，不偏向任何一方。
-    model:
-      provider: anthropic
-      model: claude-sonnet-4-5
-      temperature: 0.1
-
   - id: risk_manager
     name: 风险管理经理
     role_description: 综合上游所有分析，评估风险并给出最终投资决策建议
@@ -132,11 +98,6 @@ agents:
       4. 止损参考价位
       5. 持有目标时间区间
       语言简洁，结论清晰，可直接用于投资决策。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.1
-
   - id: research_manager
     name: 研究经理
     role_description: 汇总各分析部门成果，形成简洁的综合研究结论
@@ -147,11 +108,6 @@ agents:
       - 主要风险因素（2-3 条）
       - 最终投资评级
       语言简洁，适合快速决策参考。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.2
-
 departments:
   - id: analysis_dept
     name: 综合分析部门

@@ -36,10 +36,6 @@ async def create(
     current_user: User = Depends(get_current_user),
 ):
     data = body.model_dump()
-    # 序列化嵌套 Pydantic 模型为 dict/list 以存入 JSONType 列
-    model_config = body.model_config_json
-    if model_config is not None:
-        data["model_config_json"] = model_config.model_dump()
     tool_sources = body.tool_sources_json
     if tool_sources is not None:
         data["tool_sources_json"] = [ts.model_dump() for ts in tool_sources]
@@ -80,9 +76,6 @@ async def update(
     if agent is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent 不存在")
     data = body.model_dump(exclude_unset=True)
-    model_config = body.model_config_json
-    if "model_config_json" in data and model_config is not None:
-        data["model_config_json"] = model_config.model_dump()
     tool_sources = body.tool_sources_json
     if "tool_sources_json" in data and tool_sources is not None:
         data["tool_sources_json"] = [ts.model_dump() for ts in tool_sources]

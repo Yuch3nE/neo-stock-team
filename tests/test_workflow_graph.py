@@ -590,7 +590,7 @@ class TestSnapshotConfig:
                 self.id = "agent-1"
                 self.name = "Agent"
                 self.updated_at = now
-                self.model_config_json = {"provider": "openai_compatible"}
+                self.llm_config_id = None
 
         config, _ = snapshot_workflow_config(FakeWorkflow(), [FakeAgent()], [])
 

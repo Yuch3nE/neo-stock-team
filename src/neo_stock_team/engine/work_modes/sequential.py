@@ -69,7 +69,7 @@ class SequentialMode(WorkMode):
                 )
 
             # 构建 LLM
-            model = await resolve_model_config(agent.model_config_dict, session)
+            model = await resolve_model_config(agent.llm_config_id, session)
 
             # 解析工具
             tools = await resolve_tool_sources(

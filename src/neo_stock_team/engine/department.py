@@ -50,7 +50,7 @@ def _agent_config_from_model(agent) -> AgentConfig:
         system_prompt=agent.system_prompt,
         role_description=agent.role_description,
         guidance_prompt=agent.guidance_prompt,
-        model_config_dict=agent.model_config_json,
+        llm_config_id=agent.llm_config_id,
         tool_sources=agent.tool_sources_json,
     )
 
@@ -234,7 +234,7 @@ async def _execute_simplified(
     agent_id = department.member_agent_ids[0]
     agent = agent_configs[agent_id]
 
-    model = await resolve_model_config(agent.model_config_dict, session)
+    model = await resolve_model_config(agent.llm_config_id, session)
 
     tools = await resolve_tool_sources(
         agent.tool_sources or [],
@@ -320,7 +320,7 @@ async def _execute_standard(
             },
         )
 
-    manager_model = await resolve_model_config(manager.model_config_dict, session)
+    manager_model = await resolve_model_config(manager.llm_config_id, session)
 
     manager_tools = await resolve_tool_sources(
         manager.tool_sources or [],

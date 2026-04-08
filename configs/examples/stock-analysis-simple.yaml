@@ -12,10 +12,6 @@ collectors:
     guidance_prompt: |
       优先完成股票基础信息和最近三年财务数据的采集。
       输出应简洁说明已覆盖的数据范围，并尽量保留结构化附件。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.1
     tool_sources:
       - type: local
         name: search_stock_info
@@ -39,11 +35,6 @@ agents:
       3. 竞争壁垒：行业地位、护城河宽度
       4. 投资结论：给出买入/持有/卖出建议，并说明理由
       输出格式：结构化分析报告，包含结论摘要和详细分析。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.3
-
   - id: research_manager
     name: 研究经理
     role_description: 汇总分析师的研究成果，形成最终研究结论
@@ -54,11 +45,6 @@ agents:
       - 主要风险因素（2-3 条）
       - 最终投资评级（强烈推荐/推荐/中性/回避）
       保持客观，语言简洁。
-    model:
-      provider: openai
-      model: gpt-4o
-      temperature: 0.2
-
 departments:
   - id: analysis_dept
     name: 基本面分析部门

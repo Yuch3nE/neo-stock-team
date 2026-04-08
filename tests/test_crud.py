@@ -11,7 +11,6 @@ async def test_agent_crud(client: AsyncClient, auth_headers: dict[str, str]):
             "name": "测试分析师",
             "role_description": "测试角色",
             "system_prompt": "你是一个测试分析师",
-            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
             "tool_sources_json": [{"type": "local", "name": "search"}],
         },
         headers=auth_headers,
@@ -20,7 +19,7 @@ async def test_agent_crud(client: AsyncClient, auth_headers: dict[str, str]):
     agent = resp.json()
     agent_id = agent["id"]
     assert agent["name"] == "测试分析师"
-    assert agent["model_config_json"]["provider"] == "openai"
+    assert agent["llm_config_id"] is None
     assert len(agent["tool_sources_json"]) == 1
 
     # List
@@ -101,7 +100,6 @@ async def test_collector_crud(client: AsyncClient, auth_headers: dict[str, str])
             "name": "市场预采集器",
             "description": "在分析前搜集基础行情与财务数据",
             "guidance_prompt": "先抓基础行情，再抓财务数据。",
-            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
             "tool_sources_json": [
                 {"type": "local", "name": "search_stock_info"},
                 {"type": "local", "name": "get_financial_data"},
@@ -114,7 +112,7 @@ async def test_collector_crud(client: AsyncClient, auth_headers: dict[str, str])
     collector = resp.json()
     collector_id = collector["id"]
     assert collector["name"] == "市场预采集器"
-    assert collector["model_config_json"]["provider"] == "openai"
+    assert collector["llm_config_id"] is None
     assert collector["exclusive_tool_sources_json"] == [{"type": "local", "name": "search_stock_info"}]
 
     resp = await client.get("/api/collectors", headers=auth_headers)
@@ -148,7 +146,6 @@ async def test_workflow_crud(client: AsyncClient, auth_headers: dict[str, str]):
         json={
             "name": "流程前置采集器",
             "guidance_prompt": "根据下游节点角色准备基础数据。",
-            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
             "tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
             "exclusive_tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
         },
@@ -219,7 +216,6 @@ async def test_collector_rejects_exclusive_tool_outside_allowlist(client: AsyncC
         json={
             "name": "非法采集器",
             "guidance_prompt": "测试非法工具配置",
-            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
             "tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
             "exclusive_tool_sources_json": [{"type": "local", "name": "get_financial_data"}],
         },
@@ -235,7 +231,6 @@ async def test_delete_collector_rejects_referenced_workflow(client: AsyncClient,
         json={
             "name": "被引用采集器",
             "guidance_prompt": "供流程引用",
-            "model_config_json": {"provider": "openai", "model": "gpt-4o"},
             "tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
             "exclusive_tool_sources_json": [{"type": "local", "name": "search_stock_info"}],
         },
