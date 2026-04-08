@@ -54,3 +54,11 @@ export function useTestLLMConfig() {
     mutationFn: ({ id, body }: { id: string; body?: LLMTestRequest }) => apiClient.post<LLMTestResult>(`/api/llm-configs/${id}/test`, body),
   });
 }
+
+export function useSetDefaultLLMConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiClient.post<LLMConfigResponse>(`/api/llm-configs/${id}/set-default`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: LLM_CONFIGS_KEY }),
+  });
+}

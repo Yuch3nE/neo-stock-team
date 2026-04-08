@@ -398,9 +398,9 @@ async def resolve_model_config(
 
     支持两种模式：
     - llm_config_id 存在时，从数据库查询 LLMConfig 创建
-    - 否则使用内联字段（向后兼容）
+    - 否则：优先使用内联字段；若无内联配置，尝试查询用户全局默认模型；最后兜底 gpt-4o
     """
-    resolved_config = model_config_dict or {"provider": "openai", "model": "gpt-4o"}
+    resolved_config = model_config_dict or {}
     llm_config_id = resolved_config.get("llm_config_id")
     if llm_config_id:
         if session is None:
@@ -436,8 +436,36 @@ async def resolve_model_config(
             reasoning=config.reasoning,
         )
 
-    # 内联模式（向后兼容）
-    mc = ModelConfig(**{k: v for k, v in resolved_config.items() if k != "llm_config_id"})
+    # 无 llm_config_id：若也无内联 provider/model，尝试查询全局默认模型
+    if not resolved_config.get("provider") and not resolved_config.get("model") and session is not None:
+        from neo_stock_team.engine.context_vars import WORKFLOW_OWNER_ID
+        from neo_stock_team.repositories.llm_config import get_default_llm_config
+        from neo_stock_team.config import get_settings
+        from neo_stock_team.utils.crypto import decrypt_api_key
+
+        owner_id = WORKFLOW_OWNER_ID.get()
+        if owner_id:
+            default_config = await get_default_llm_config(session, owner_id)
+            if default_config is not None:
+                api_key = None
+                if default_config.api_key_encrypted:
+                    settings = get_settings()
+                    api_key = decrypt_api_key(default_config.api_key_encrypted, settings.auth.secret_key)
+                return create_chat_model_from_llm_config(
+                    provider=default_config.provider,
+                    model=default_config.model,
+                    base_url=default_config.base_url,
+                    api_key=api_key,
+                    api_key_env=default_config.api_key_env,
+                    temperature=default_config.temperature,
+                    max_tokens=default_config.max_tokens,
+                    extra_params=default_config.extra_params,
+                    reasoning=default_config.reasoning,
+                )
+
+    # 内联模式（向后兼容）或最终兜底 gpt-4o
+    fallback = resolved_config or {"provider": "openai", "model": "gpt-4o"}
+    mc = ModelConfig(**{k: v for k, v in fallback.items() if k != "llm_config_id"})
     return create_chat_model(mc)
 
 

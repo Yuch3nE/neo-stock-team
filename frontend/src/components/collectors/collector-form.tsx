@@ -39,6 +39,7 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
   const { data: llmConfigs, isLoading: isLlmConfigsLoading } = useLLMConfigs();
   const { data: mcpServers } = useMCPServers();
   const { data: apiTools } = useAPITools();
+  const defaultLlmConfig = llmConfigs?.find((config) => config.is_default) ?? null;
 
   const toolEntries = useMemo(
     () => toolSourcesToEntries(toolSources, exclusiveSources, LOCAL_TOOLS, mcpServers ?? [], apiTools ?? []),
@@ -90,10 +91,10 @@ export function CollectorForm({ initial, onSubmit, loading, submitLabel = "保�
               <div className="flex items-center gap-2">
                 <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)}>
                   <SelectTrigger className="w-full">
-                    <span>{isLlmConfigsLoading ? "加载模型..." : llmConfigs?.find((config) => config.id === llmConfigId)?.name ?? "全局默认模型"}</span>
+                  <span>{isLlmConfigsLoading ? "加载模型..." : llmConfigs?.find((config) => config.id === llmConfigId)?.name ?? (defaultLlmConfig ? `全局默认（${defaultLlmConfig.name}）` : "全局默认模型")}</span>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">全局默认模型</SelectItem>
+                    <SelectItem value="__none__">{defaultLlmConfig ? `全局默认（${defaultLlmConfig.name}）` : "全局默认模型"}</SelectItem>
                     {llmConfigs?.map((config) => (
                       <SelectItem key={config.id} value={config.id}>
                         {config.name}

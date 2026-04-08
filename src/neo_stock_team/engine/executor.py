@@ -35,6 +35,7 @@ from neo_stock_team.engine.events import (
     event_bus,
 )
 from neo_stock_team.engine.graph import build_workflow_graph, run_workflow_graph, snapshot_workflow_config
+from neo_stock_team.engine.context_vars import WORKFLOW_OWNER_ID
 from neo_stock_team.engine.state import RunInfo
 from neo_stock_team.repositories.api_tool import get_api_tool
 from neo_stock_team.repositories.agent import list_agents
@@ -327,6 +328,9 @@ async def execute_workflow(
     current = asyncio.current_task()
     if current is not None:
         _active_runs[workflow_run_id] = current  # type: ignore[assignment]
+
+    # 设置执行上下文：owner_id 供 resolve_model_config 查询全局默认模型使用
+    WORKFLOW_OWNER_ID.set(user_id)
 
     try:
         async with async_session_factory() as session:

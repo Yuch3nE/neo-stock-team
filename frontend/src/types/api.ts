@@ -537,6 +537,7 @@ export interface LLMConfigResponse {
   extra_params: Record<string, unknown> | null;
   reasoning: ReasoningConfig | null;
   is_active: boolean;
+  is_default: boolean;
   owner_id: string;
   created_at: string;
   updated_at: string;

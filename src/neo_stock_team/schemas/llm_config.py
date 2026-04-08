@@ -49,6 +49,7 @@ class LLMConfigResponse(TimezoneResponseModel):
     extra_params: dict[str, Any] | None = None
     reasoning: dict[str, Any] | None = None
     is_active: bool
+    is_default: bool
     owner_id: str
     created_at: datetime
     updated_at: datetime

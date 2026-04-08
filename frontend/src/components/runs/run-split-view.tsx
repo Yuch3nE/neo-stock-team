@@ -13,10 +13,11 @@ import type { StepConfig } from "@/types/api";
 interface RunSplitViewProps {
   steps: StepConfig[];
   departments: Array<{ id: string; name: string }>;
+  collectorAttached?: boolean;
   heightClassName?: string;
 }
 
-export function RunSplitView({ steps, departments, heightClassName = "h-[calc(100vh-220px)] min-h-[600px]" }: RunSplitViewProps) {
+export function RunSplitView({ steps, departments, collectorAttached, heightClassName = "h-[calc(100vh-220px)] min-h-[600px]" }: RunSplitViewProps) {
   const stepStatuses = useRunStore((s) => s.stepStatuses);
   const discoveredDepartments = useRunStore((s) => s.discoveredDepartments);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
@@ -31,6 +32,8 @@ export function RunSplitView({ steps, departments, heightClassName = "h-[calc(10
 
   const displayDepartments = selectedStepId
     ? mergedDepartments.filter((dept) => {
+        // collector department 直接按 dept.id 匹配
+        if (dept.id === "__collector__") return selectedStepId === "__collector__";
         const step = steps.find((s) => s.department === dept.id);
         return step?.id === selectedStepId;
       })
@@ -46,7 +49,7 @@ export function RunSplitView({ steps, departments, heightClassName = "h-[calc(10
       >
         <div className="relative w-full flex-1 overflow-hidden rounded-lg bg-muted/30" style={{ minHeight: 0 }}>
           <div className="absolute inset-0">
-            <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} height="100%" />
+            <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} collectorAttached={collectorAttached} height="100%" />
           </div>
         </div>
       </WorkspacePanel>

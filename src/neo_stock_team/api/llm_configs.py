@@ -42,6 +42,7 @@ def _to_response(config) -> LLMConfigResponse:
         extra_params=config.extra_params,
         reasoning=config.reasoning,
         is_active=config.is_active,
+        is_default=config.is_default,
         owner_id=config.owner_id,
         created_at=config.created_at,
         updated_at=config.updated_at,
@@ -124,6 +125,18 @@ async def delete(
             detail=f"该 LLM 配置被 {len(referencing)} 个 Agent 引用（{', '.join(names)}），无法删除",
         )
     await llm_repo.delete_llm_config(session, config)
+
+
+@router.post("/{config_id}/set-default", response_model=LLMConfigResponse)
+async def set_default(
+    config_id: str,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    config = await llm_repo.set_as_default_llm_config(session, config_id, current_user.id)
+    if config is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="LLM 配置不存在")
+    return _to_response(config)
 
 
 @router.post("/{config_id}/test", response_model=LLMTestResult)

@@ -58,6 +58,7 @@ export function AgentForm({
 
   const currentGuidancePrompt = guidancePromptValue ?? guidancePrompt;
   const selectedLlmConfig = llmConfigs?.find((config) => config.id === llmConfigId) ?? null;
+  const defaultLlmConfig = llmConfigs?.find((config) => config.is_default) ?? null;
 
   const toolEntries = useMemo(
     () => toolSourcesToEntries(toolSources, null, LOCAL_TOOLS, mcpServers ?? [], apiTools ?? []),
@@ -120,11 +121,11 @@ export function AgentForm({
                   <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)} disabled={isLlmConfigsLoading}>
                     <SelectTrigger className="w-full">
                       <span className={cn("truncate", !selectedLlmConfig && "text-muted-foreground")}>
-                        {isLlmConfigsLoading ? "加载模型..." : selectedLlmConfig?.name ?? "全局默认模型"}
+                        {isLlmConfigsLoading ? "加载模型..." : selectedLlmConfig?.name ?? (defaultLlmConfig ? `全局默认（${defaultLlmConfig.name}）` : "全局默认模型")}
                       </span>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none__">全局默认模型</SelectItem>
+                      <SelectItem value="__none__">{defaultLlmConfig ? `全局默认（${defaultLlmConfig.name}）` : "全局默认模型"}</SelectItem>
                       {llmConfigs?.map((config) => (
                         <SelectItem key={config.id} value={config.id}>
                           {config.name}

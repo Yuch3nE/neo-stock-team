@@ -85,6 +85,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
 
   const usedDeptIds = workflow?.steps.filter((step) => step.department).map((step) => step.department!) ?? [];
   const usedDepts = departments?.filter((department) => usedDeptIds.includes(department.id)) ?? [];
+  const collectorAttached = !!(workflow?.collector_id);
 
   const finalDoc = docs?.find((doc) => doc.doc_type === "markdown" || doc.source_type === "workflow");
   const attachments = docs?.filter((doc) => doc !== finalDoc) ?? [];
@@ -135,7 +136,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           {workflow ? (
             <WorkspacePanel title={`执行 DAG · ${workflow.name}`}>
               <div className="h-[420px] rounded-md border border-border/60 bg-muted/30">
-                <DagPreview steps={workflow.steps} stepStatuses={mergedStepStatuses} />
+                <DagPreview steps={workflow.steps} stepStatuses={mergedStepStatuses} collectorAttached={collectorAttached} />
               </div>
             </WorkspacePanel>
           ) : null}
@@ -175,7 +176,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
         </TabsContent>
 
         <TabsContent value="stream">
-          <RunSplitView steps={workflow?.steps ?? []} departments={usedDepts} />
+          <RunSplitView steps={workflow?.steps ?? []} departments={usedDepts} collectorAttached={collectorAttached} />
         </TabsContent>
 
         <TabsContent value="timeline">
