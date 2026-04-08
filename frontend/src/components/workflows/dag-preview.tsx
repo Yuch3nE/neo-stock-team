@@ -16,7 +16,7 @@ import {
   type Edge,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { StepConfig } from "@/types/api";
+import type { DepartmentResponse, StepConfig } from "@/types/api";
 import { useDepartments } from "@/hooks/use-departments";
 import { useAgents } from "@/hooks/use-agents";
 
@@ -52,6 +52,7 @@ function buildGraph(
   stepStatuses: Record<string, string> | undefined,
   deptMap: Record<string, string>,
   agentMap: Record<string, string>,
+  deptFullMap: Record<string, DepartmentResponse>,
   selectedStepId?: string | null
 ) {
   const g = new dagre.graphlib.Graph();
@@ -65,7 +66,9 @@ function buildGraph(
     const isSelected = step.id === selectedStepId;
 
     const deptName = step.department ? deptMap[step.department] || step.department : "未分配部门";
-    const agentName = step.agent ? agentMap[step.agent] || step.agent : "未分配 Agent";
+    const dept = step.department ? deptFullMap[step.department] : undefined;
+    const memberNames = dept?.member_agent_ids?.map((id) => agentMap[id] || id) ?? [];
+    const agentName = memberNames.length > 0 ? memberNames.join(" · ") : step.agent ? agentMap[step.agent] || step.agent : "未分配 Agent";
 
     return {
       id: step.id,
@@ -152,8 +155,14 @@ function buildGraph(
     // 补全缺失的首尾依赖用于视觉呈现
     const displayDepends = [...step.depends_on];
     if (rootSteps.some((r) => r.id === step.id)) {
-      const rootDependency = collectorAttached ? "__collector__" : "__start__";
-      if (!displayDepends.includes(rootDependency)) displayDepends.push(rootDependency);
+      if (collectorAttached) {
+        // 替换掉 __start__，改为连接到 __collector__
+        const startIdx = displayDepends.indexOf("__start__");
+        if (startIdx !== -1) displayDepends.splice(startIdx, 1);
+        if (!displayDepends.includes("__collector__")) displayDepends.push("__collector__");
+      } else {
+        if (!displayDepends.includes("__start__")) displayDepends.push("__start__");
+      }
     }
     if (leafSteps.some((l) => l.id === step.id) && !displayDepends.includes("__end__")) displayDepends.push("__end__");
 
@@ -328,6 +337,12 @@ export function DagPreview({
     return map;
   }, [departments]);
 
+  const deptFullMap = useMemo(() => {
+    const map: Record<string, DepartmentResponse> = {};
+    if (departments) departments.forEach((d) => (map[d.id] = d));
+    return map;
+  }, [departments]);
+
   const agentMap = useMemo(() => {
     const map: Record<string, string> = {};
     if (agents) agents.forEach((a) => (map[a.id] = a.name));
@@ -338,10 +353,10 @@ export function DagPreview({
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
   const rebuild = useCallback(() => {
-    const { nodes: n, edges: e } = buildGraph(steps, collectorAttached, stepStatuses, deptMap, agentMap, selectedStepId);
+    const { nodes: n, edges: e } = buildGraph(steps, collectorAttached, stepStatuses, deptMap, agentMap, deptFullMap, selectedStepId);
     setNodes(n);
     setEdges(e);
-  }, [steps, collectorAttached, stepStatuses, deptMap, agentMap, selectedStepId, setNodes, setEdges]);
+  }, [steps, collectorAttached, stepStatuses, deptMap, agentMap, deptFullMap, selectedStepId, setNodes, setEdges]);
 
   useEffect(() => {
     rebuild();
