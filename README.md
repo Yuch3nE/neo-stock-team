@@ -39,6 +39,10 @@ Neo Stock Team 是一个面向股票研究场景的多 Agent 协作平台。你�
 | M8 | 已完成 | 五层错误处理策略、on_failure 配置、失败占位包 |
 | M9 | 已完成 | Next.js 前端核心页面、Agent/Department/Workflow/Run 管理界面 |
 | M10 | 已完成 | E2E 集成测试（Happy Path / 错误场景 / 并行 DAG）、示例 YAML 配置 |
+| M17 | 已完成 | LLM 配置管理（CRUD + API Key 脱敏 + 连通性测试 + 设为默认） |
+| M18 | 已完成 | MCP Server 管理（CRUD + 连通性测试 + 工具列表 + 工具调用） |
+| M19 | 已完成 | API 工具管理（CRUD + 草稿测试 + 配置测试） |
+| M21 | 已完成 | Workflow Collector（CRUD + 工具剥离 + 注入首节点执行 + exclusive 子集校验） |
 
 ## 适用场景
 
@@ -288,6 +292,55 @@ workflow:
 - `PUT /api/workflows/{workflow_id}`
 - `DELETE /api/workflows/{workflow_id}`
 
+### Workflow 运行
+
+- `POST /api/workflows/{workflow_id}/run`：启动 Workflow 运行
+- `GET /api/workflows/runs`：列出所有运行记录
+- `GET /api/workflows/runs/{run_id}`：运行详情（含 step_runs）
+- `GET /api/workflows/runs/{run_id}/steps`：所有 Step 运行记录
+- `GET /api/workflows/runs/{run_id}/docs`：结果文档列表
+- `POST /api/workflows/runs/{run_id}/cancel`：取消运行
+- `GET /api/workflows/runs/{run_id}/stream`：SSE 实时事件流
+
+### LLM 配置（M17）
+
+- `POST /api/llm-configs`
+- `GET /api/llm-configs`
+- `GET /api/llm-configs/{config_id}`
+- `PUT /api/llm-configs/{config_id}`
+- `DELETE /api/llm-configs/{config_id}`
+- `POST /api/llm-configs/{config_id}/set-default`：设为系统默认
+- `POST /api/llm-configs/{config_id}/test`：连通性测试
+
+### MCP Server（M18）
+
+- `POST /api/mcp-servers`
+- `GET /api/mcp-servers`
+- `GET /api/mcp-servers/{server_id}`
+- `PUT /api/mcp-servers/{server_id}`
+- `DELETE /api/mcp-servers/{server_id}`
+- `POST /api/mcp-servers/{server_id}/test`：连通性测试
+- `GET /api/mcp-servers/{server_id}/tools`：列出可用工具
+- `POST /api/mcp-servers/{server_id}/tools/{tool_name}/invoke`：调用工具
+
+### API 工具（M19）
+
+- `POST /api/api-tools`
+- `GET /api/api-tools`
+- `GET /api/api-tools/{tool_id}`
+- `PUT /api/api-tools/{tool_id}`
+- `DELETE /api/api-tools/{tool_id}`
+- `POST /api/api-tools/{tool_id}/test`：使用已保存配置测试
+- `POST /api/api-tools/test-draft`：使用临时草稿配置测试
+
+### Collector（M21）
+
+- `POST /api/collectors`
+- `GET /api/collectors`
+- `GET /api/collectors/{collector_id}`
+- `PUT /api/collectors/{collector_id}`
+- `DELETE /api/collectors/{collector_id}`
+
 ### 配置管理
 
 - `POST /api/config/import`
@@ -351,16 +404,19 @@ src/neo_stock_team/
 
 ## 当前限制
 
-- 前端页面覆盖核心管理场景，Agent 执行详情视图（工具调用时间线）在二期 M16 中补充。
+- 前端页面覆盖 M9 核心管理场景，MCP Server / LLM Config / API Tools / Collector 管理页尚未接入（M16 前端二期）。
+- Agent 执行详情视图（工具调用时间线）计划在 M16 中补充。
 - Guidance Copilot 当前仅提供编辑页第一版：会话不持久化、创建页暂未接入、响应仍采用普通 `POST -> JSON` 而非流式。
 - 生产环境建议切换 PostgreSQL，并在 M14 中接入 Redis 支持多实例 SSE 广播。
-- 当前不支持 Workflow 中途断点恢复，计划在 M11 中通过 LangGraph 子图迁移实现。
+- Workflow 运行中途不支持断点恢复，计划在 M11 通过 LangGraph 子图迁移实现。
 
 ## 路线图
 
 **一期（已完成）**：M0 项目骨架 → M1 核心模型 → M2 单 Agent → M3 顺序协作 → M4 辩论模式 → M5 DAG 引擎 → M6 运行 API + SSE → M7 可观测性 → M8 错误处理 → M9 前端 → M10 E2E 集成测试
 
-**二期（进行中）**：M11 子图迁移、M12 扩展工作模式、M13 Semantic Memory、M14 Redis 集成、M15 Agent 级可观测性、M16 前端二期、M17 Model 管理、M18 MCP 管理、M19 API 工具管理、M20 Agent Guidance Copilot
+**一期增强（已完成）**：M17 LLM 配置管理 · M18 MCP Server 管理 · M19 API 工具管理 · M21 Workflow Collector
+
+**二期（进行中）**：M11 子图迁移、M12 扩展工作模式、M13 Semantic Memory、M14 Redis 集成、M15 Agent 级可观测性、M16 前端二期、M20 Agent Guidance Copilot
 
 ## 相关文档
 

@@ -92,22 +92,22 @@
 
 | 里程碑 | 名称 | 状态 | 前置依赖 | 核心交付 |
 |--------|------|------|---------|---------|
-| **M21** | Workflow Collector（一期增强） | 📝 规划中 | M10 | Collector 资源 CRUD、Workflow 可选挂载、隐藏首节点执行、Collector 专属工具剥离 |
+| **M21** | Workflow Collector（一期增强） | ✅ 已完成 | M10 | Collector 资源 CRUD、Workflow 可选挂载、隐藏首节点执行、exclusive\_tool\_sources 子集校验 |
 
 ### 二期
 
-| 里程碑 | 名称 | 前置依赖 |
-|--------|------|---------|
-| **M11** | Department LangGraph 子图迁移 | M10 |
-| **M12** | 扩展工作模式 | M11 |
-| **M13** | Semantic Memory | M10 |
-| **M14** | Redis 集成 | M10 |
-| **M15** | Agent 级可观测性 | M14 |
-| **M16** | 前端二期 | M15 |
-| **M17** | Model 管理 | M10 |
-| **M18** | MCP 管理 | M10 |
-| **M19** | Tools（API 工具）管理 | M10 |
-| **M20** | Agent Guidance Copilot | M16, M17 |
+| 里程碑 | 名称 | 状态 | 前置依赖 |
+|--------|------|------|---------|
+| **M11** | Department LangGraph 子图迁移 | ⏳ 计划中 | M10 |
+| **M12** | 扩展工作模式 | ⏳ 计划中 | M11 |
+| **M13** | Semantic Memory | ⏳ 计划中 | M10 |
+| **M14** | Redis 集成 | ⏳ 计划中 | M10 |
+| **M15** | Agent 级可观测性 | ⏳ 计划中 | M14 |
+| **M16** | 前端二期 | ⏳ 计划中 | M15 |
+| **M17** | Model 管理 | ✅ 已完成 | M10 |
+| **M18** | MCP 管理 | ✅ 已完成 | M10 |
+| **M19** | Tools（API 工具）管理 | ✅ 已完成 | M10 |
+| **M20** | Agent Guidance Copilot | ⏳ 计划中 | M16, M17 |
 
 ---
 
