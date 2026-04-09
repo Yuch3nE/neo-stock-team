@@ -123,6 +123,9 @@ export function connectSSE(workflowRunId: string, options: SSEOptions): AbortCon
       // 抛出异常阻止 fetchEventSource 自动重连（由调用方决定是否重连）
       throw err;
     },
+  }).catch(() => {
+    // 吸收 fetchEventSource 因 onerror 抛出导致的 Promise rejection，
+    // 防止变成 unhandled rejection。错误已在 onerror 中通过 options.onError 通知调用方。
   });
 
   return controller;
