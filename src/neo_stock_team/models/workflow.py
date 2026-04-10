@@ -17,6 +17,7 @@ class Workflow(Base):
     collector_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     steps: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
     topology: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
+    report_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

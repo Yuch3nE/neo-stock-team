@@ -483,6 +483,7 @@ async def execute_workflow(
                         session=session,
                         event_emitter=event_emitter,
                         workflow_run_id=workflow_run_id,
+                        custom_system_prompt=workflow.report_prompt or None,
                     )
                     if report:
                         await create_result_doc(

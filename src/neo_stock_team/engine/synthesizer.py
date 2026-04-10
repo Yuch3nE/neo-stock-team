@@ -47,6 +47,7 @@ SYNTHESIZER_SYSTEM_PROMPT = """\
 def _build_synthesis_prompt(
     results: list[DepartmentResultPackage],
     step_runtime: dict[str, Any] | None = None,
+    custom_system_prompt: str | None = None,
 ) -> list[SystemMessage | HumanMessage]:
     """构造归纳 LLM 的消息列表。"""
     parts: list[str] = []
@@ -72,7 +73,7 @@ def _build_synthesis_prompt(
     )
 
     return [
-        SystemMessage(content=SYNTHESIZER_SYSTEM_PROMPT),
+        SystemMessage(content=custom_system_prompt if custom_system_prompt else SYNTHESIZER_SYSTEM_PROMPT),
         HumanMessage(content=user_content),
     ]
 
@@ -83,6 +84,7 @@ async def synthesize_workflow_report(
     session: AsyncSession,
     event_emitter: EventEmitter | None = None,
     workflow_run_id: str,
+    custom_system_prompt: str | None = None,
 ) -> str | None:
     """从 DAG 终端节点结果中归纳生成最终报告。
 
@@ -107,6 +109,7 @@ async def synthesize_workflow_report(
     messages = _build_synthesis_prompt(
         terminal_results,
         step_runtime=final_state.get("step_runtime"),
+        custom_system_prompt=custom_system_prompt,
     )
 
     # 获取 LLM（使用系统默认模型）

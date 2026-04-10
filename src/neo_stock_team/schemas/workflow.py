@@ -31,6 +31,7 @@ class WorkflowCreate(BaseModel):
     collector_id: str | None = None
     steps: list[StepConfig] = Field(default_factory=list)
     topology: dict | None = None
+    report_prompt: str | None = None
 
 
 class WorkflowUpdate(BaseModel):
@@ -39,6 +40,7 @@ class WorkflowUpdate(BaseModel):
     collector_id: str | None = None
     steps: list[StepConfig] | None = None
     topology: dict | None = None
+    report_prompt: str | None = None
 
 
 class WorkflowResponse(TimezoneResponseModel):
@@ -48,6 +50,7 @@ class WorkflowResponse(TimezoneResponseModel):
     collector_id: str | None = None
     steps: list[StepConfig]
     topology: dict | None = None
+    report_prompt: str | None = None
     owner_id: str
     created_at: datetime
     updated_at: datetime
