@@ -1,8 +1,8 @@
 "use client";
 
-import { CheckCircle2, Cpu, Edit2, Loader2, Play, Star, Trash2, XCircle } from "lucide-react";
+import { CheckCircle2, Cpu, Edit2, Loader2, Play, PlayCircle, Star, Trash2, XCircle } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { showErrorToast } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -25,7 +25,6 @@ import { useDeleteLLMConfig, useLLMConfigs, useSetDefaultLLMConfig, useTestLLMCo
 import type { LLMConfigResponse, LLMTestResult } from "@/types/api";
 
 import { ProviderBadge } from "./provider-badge";
-import { ModelTestDialog } from "./model-test-dialog";
 
 type ConnStatus = { state: "idle" } | { state: "testing" } | { state: "done"; result: LLMTestResult };
 
@@ -55,7 +54,6 @@ export function ModelList() {
   const setDefault = useSetDefaultLLMConfig();
   const testModel = useTestLLMConfig();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
-  const [testTarget, setTestTarget] = useState<string | null>(null);
   const [connMap, setConnMap] = useState<Record<string, ConnStatus>>({});
 
   const testConnectivity = useCallback(
@@ -75,16 +73,16 @@ export function ModelList() {
     [testModel],
   );
 
-  // 模型列表加载后自动测试启用的模型
-  useEffect(() => {
+  function handleTestAll() {
     if (!models?.length) return;
     for (const model of models) {
       if (model.is_active) {
         testConnectivity(model);
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [models]);
+  }
+
+  const isTesting = Object.values(connMap).some((s) => s.state === "testing");
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -138,6 +136,12 @@ export function ModelList() {
 
   return (
     <>
+      <div className="mb-3 flex justify-end">
+        <Button variant="outline" size="sm" onClick={handleTestAll} disabled={isTesting}>
+          {isTesting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
+          统一测试
+        </Button>
+      </div>
       <div className="rounded-md border bg-card text-card-foreground shadow-sm">
         <Table>
           <TableHeader>
@@ -196,8 +200,14 @@ export function ModelList() {
                     >
                       <Star className="h-3.5 w-3.5" />
                     </Button>
-                    <Button size="icon-sm" variant="outline" onClick={() => setTestTarget(model.id)} title="测试连接">
-                      <Play className="h-3.5 w-3.5" />
+                    <Button
+                      size="icon-sm"
+                      variant="outline"
+                      onClick={() => testConnectivity(model)}
+                      disabled={!model.is_active || connMap[model.id]?.state === "testing"}
+                      title="测试连接"
+                    >
+                      {connMap[model.id]?.state === "testing" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
                     </Button>
                     <Link href={`/models/${model.id}/edit`}>
                       <Button size="icon-sm" variant="ghost" title="编辑">
@@ -238,8 +248,6 @@ export function ModelList() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <ModelTestDialog configId={testTarget} onClose={() => setTestTarget(null)} />
     </>
   );
 }
