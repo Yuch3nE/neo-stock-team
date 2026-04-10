@@ -249,21 +249,32 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
     };
   });
 
-  // Layouted special nodes
+  // Layouted special nodes — align Y to the centroid of connected step nodes
   const startPos = graph.node(START_ID);
   const endPos = graph.node(END_ID);
+
+  // Compute centroid Y of connected nodes for vertical alignment
+  const rootCentroidY =
+    rootStepIds.length > 0
+      ? rootStepIds.reduce((sum, id) => sum + graph.node(id).y, 0) / rootStepIds.length
+      : startPos.y;
+  const leafCentroidY =
+    leafStepIds.length > 0
+      ? leafStepIds.reduce((sum, id) => sum + graph.node(id).y, 0) / leafStepIds.length
+      : endPos.y;
+
   const specialNodes: SpecialFlowNode[] = [
     {
       id: START_ID,
       type: "special",
-      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: startPos.y - SPECIAL_NODE_HEIGHT / 2 },
+      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: rootCentroidY - SPECIAL_NODE_HEIGHT / 2 },
       data: { label: "开始", variant: "start" },
       draggable: false,
     },
     {
       id: END_ID,
       type: "special",
-      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: endPos.y - SPECIAL_NODE_HEIGHT / 2 },
+      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: leafCentroidY - SPECIAL_NODE_HEIGHT / 2 },
       data: { label: "结束", variant: "end" },
       draggable: false,
     },
@@ -362,8 +373,8 @@ export function WorkflowCollaborationGraph({ model, selectedStepId, onSelectStep
         elementsSelectable
         panOnDrag
         panOnScroll={false}
-        zoomOnScroll={false}
-        zoomOnPinch={false}
+        zoomOnScroll
+        zoomOnPinch
         zoomOnDoubleClick={false}
         proOptions={{ hideAttribution: true }}
       >
