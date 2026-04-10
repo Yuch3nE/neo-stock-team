@@ -30,16 +30,17 @@ logger = logging.getLogger(__name__)
 SYNTHESIZER_DEPARTMENT_ID = "__synthesizer__"
 
 SYNTHESIZER_SYSTEM_PROMPT = """\
-你是 Workflow 最终报告的归纳专家。你将收到来自多个分析部门的独立研究结论。
+你是 Workflow 最终报告的归纳专家。你将收到来自多个分析部门的独立研究结论及其数据附件。
 你的职责是将所有部门的分析成果归纳整合为一份高质量、结构化的综合报告。
 
 要求：
 1. 使用 Markdown 格式输出
 2. 提炼各部门的关键结论，消除重复内容
 3. 按主题（而非按部门）组织报告结构
-4. 如部门间存在分歧或矛盾，应明确指出并给出综合判断
-5. 报告末尾附上"综合结论与建议"小节
-6. 保持专业、客观的语气
+4. 适当引用数据附件中的关键数据（表格、指标等）来支撑结论
+5. 如部门间存在分歧或矛盾，应明确指出并给出综合判断
+6. 报告末尾附上"综合结论与建议"小节
+7. 保持专业、客观的语气
 """
 
 
@@ -53,7 +54,17 @@ def _build_synthesis_prompt(
         dept_id = pkg["department_id"]
         step_id = pkg["step_id"]
         label = f"部门 {dept_id}（step: {step_id}）"
-        parts.append(f"### {label}\n\n{pkg['final_result']}")
+        section = f"### {label}\n\n{pkg['final_result']}"
+
+        # 附加数据附件内容
+        attachments = pkg.get("data_attachments")
+        if attachments:
+            att_lines: list[str] = []
+            for att in attachments:
+                att_lines.append(f"**{att['title']}**（{att['type']}）\n\n{att['content']}")
+            section += "\n\n#### 数据附件\n\n" + "\n\n".join(att_lines)
+
+        parts.append(section)
 
     user_content = (
         "以下是各分析部门提交的独立结论，请归纳整合为一份结构化最终报告：\n\n"
