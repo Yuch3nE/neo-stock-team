@@ -38,6 +38,13 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
   const [managerId, setManagerId] = useState<string>(initial?.manager_agent_id ?? "");
   const [judgeId, setJudgeId] = useState<string>(initial?.judge_agent_id ?? "");
   const [debateRounds, setDebateRounds] = useState<string>(initial?.debate_rounds?.toString() ?? "3");
+  const [memberSearch, setMemberSearch] = useState("");
+
+  const filteredAgents = allAgents?.filter((agent) => {
+    if (!memberSearch) return true;
+    const q = memberSearch.toLowerCase();
+    return agent.name.toLowerCase().includes(q) || (agent.role_description ?? "").toLowerCase().includes(q);
+  });
 
   function toggleMember(id: string) {
     setMemberIds((prev) => (prev.includes(id) ? prev.filter((memberId) => memberId !== id) : [...prev, id]));
@@ -132,16 +139,26 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="flex max-h-48 flex-col gap-2 overflow-y-auto">
-              {allAgents.map((agent) => (
-                <Field key={agent.id} orientation="horizontal" className="rounded-lg border border-border/60 px-3 py-2">
-                  <Checkbox checked={memberIds.includes(agent.id)} onCheckedChange={() => toggleMember(agent.id)} />
-                  <FieldContent>
-                    <FieldLabel>{agent.name}</FieldLabel>
-                    {agent.role_description ? <FieldDescription>{agent.role_description}</FieldDescription> : null}
-                  </FieldContent>
-                </Field>
-              ))}
+            <div className="flex flex-col gap-2">
+              <Input
+                placeholder="搜索助手名称或描述…"
+                value={memberSearch}
+                onChange={(event) => setMemberSearch(event.target.value)}
+              />
+              <div className="flex max-h-48 flex-col gap-2 overflow-y-auto">
+                {filteredAgents?.map((agent) => (
+                  <Field key={agent.id} orientation="horizontal" className="rounded-lg border border-border/60 px-3 py-2">
+                    <Checkbox checked={memberIds.includes(agent.id)} onCheckedChange={() => toggleMember(agent.id)} />
+                    <FieldContent>
+                      <FieldLabel>{agent.name}</FieldLabel>
+                      {agent.role_description ? <FieldDescription>{agent.role_description}</FieldDescription> : null}
+                    </FieldContent>
+                  </Field>
+                ))}
+                {filteredAgents?.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-muted-foreground">无匹配结果</p>
+                ) : null}
+              </div>
             </div>
           )}
         </CardContent>
