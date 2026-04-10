@@ -44,14 +44,14 @@ export function RunHistoryList() {
 
   return (
     <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
-      <Table>
+      <Table className="table-fixed">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="w-[80px]">运行 ID</TableHead>
-            <TableHead>工作流</TableHead>
-            <TableHead className="w-[80px]">状态</TableHead>
-            <TableHead className="w-[80px]">耗时</TableHead>
-            <TableHead className="w-[120px]">创建时间</TableHead>
+            <TableHead className="w-[10%] pl-6">运行 ID</TableHead>
+            <TableHead className="w-[40%]">工作流</TableHead>
+            <TableHead className="w-[12%]">状态</TableHead>
+            <TableHead className="w-[14%]">耗时</TableHead>
+            <TableHead className="w-[24%] pr-6">创建时间</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -60,7 +60,7 @@ export function RunHistoryList() {
             const duration = formatDuration(run.started_at, run.ended_at);
             return (
               <TableRow key={run.id} className="group cursor-pointer">
-                <TableCell>
+                <TableCell className="pl-6">
                   <Link href={`/runs/${run.id}`}>
                     <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground group-hover:text-foreground transition-colors">
                       {run.id.slice(0, 8)}
@@ -80,7 +80,7 @@ export function RunHistoryList() {
                 <TableCell className="text-xs text-muted-foreground tabular-nums">
                   {duration ?? "—"}
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground" title={format(new Date(run.created_at), "yyyy-MM-dd HH:mm:ss")}>
+                <TableCell className="text-xs text-muted-foreground pr-6" title={format(new Date(run.created_at), "yyyy-MM-dd HH:mm:ss")}>
                   {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
                 </TableCell>
               </TableRow>
