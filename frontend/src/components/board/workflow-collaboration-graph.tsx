@@ -249,32 +249,41 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
     };
   });
 
-  // Layouted special nodes — align Y to the centroid of connected step nodes
+  // Layouted special nodes — align Y to visual midpoint of connected step nodes
   const startPos = graph.node(START_ID);
   const endPos = graph.node(END_ID);
 
-  // Compute centroid Y of connected nodes for vertical alignment
-  const rootCentroidY =
-    rootStepIds.length > 0
-      ? rootStepIds.reduce((sum, id) => sum + graph.node(id).y, 0) / rootStepIds.length
-      : startPos.y;
-  const leafCentroidY =
-    leafStepIds.length > 0
-      ? leafStepIds.reduce((sum, id) => sum + graph.node(id).y, 0) / leafStepIds.length
-      : endPos.y;
+  function computeVisualCenterY(stepIds: string[]) {
+    if (stepIds.length === 0) return 0;
+    let minTop = Infinity;
+    let maxBottom = -Infinity;
+    for (const id of stepIds) {
+      const pos = graph.node(id);
+      const step = model.steps.find((s) => s.stepId === id);
+      const h = step ? estimateNodeHeight(step) : 92;
+      const top = pos.y - h / 2;
+      const bottom = pos.y + h / 2;
+      if (top < minTop) minTop = top;
+      if (bottom > maxBottom) maxBottom = bottom;
+    }
+    return (minTop + maxBottom) / 2;
+  }
+
+  const rootCenterY = computeVisualCenterY(rootStepIds);
+  const leafCenterY = computeVisualCenterY(leafStepIds);
 
   const specialNodes: SpecialFlowNode[] = [
     {
       id: START_ID,
       type: "special",
-      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: rootCentroidY - SPECIAL_NODE_HEIGHT / 2 },
+      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: rootCenterY - SPECIAL_NODE_HEIGHT / 2 },
       data: { label: "开始", variant: "start" },
       draggable: false,
     },
     {
       id: END_ID,
       type: "special",
-      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: leafCentroidY - SPECIAL_NODE_HEIGHT / 2 },
+      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: leafCenterY - SPECIAL_NODE_HEIGHT / 2 },
       data: { label: "结束", variant: "end" },
       draggable: false,
     },
