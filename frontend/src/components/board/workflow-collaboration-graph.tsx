@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import dagre from "@dagrejs/dagre";
-import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node, type NodeProps, type NodeTypes } from "@xyflow/react";
+import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps, type NodeTypes } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useTheme } from "next-themes";
 import { ArrowDown, ArrowUp, Bot, Brain, CircleDashed, Scale, Users } from "lucide-react";
@@ -92,6 +92,8 @@ function WorkflowStepNode({ data, selected }: NodeProps<WorkflowCollaborationNod
         selected ? "ring-primary/35 shadow-lg" : tokens.ring
       )}
     >
+      <Handle type="target" position={Position.Left} className="!invisible" />
+      <Handle type="source" position={Position.Right} className="!invisible" />
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
