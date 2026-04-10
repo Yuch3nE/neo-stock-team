@@ -158,10 +158,10 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
   graph.setDefaultEdgeLabel(() => ({}));
   graph.setGraph({
     rankdir: "LR",
-    nodesep: 40,
-    ranksep: 120,
-    marginx: 20,
-    marginy: 20,
+    nodesep: 28,
+    ranksep: 56,
+    marginx: 16,
+    marginy: 16,
   });
 
   const nodes: WorkflowCollaborationNode[] = model.steps.map((step) => ({
@@ -200,23 +200,26 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
 
   const layoutedEdges: Edge[] = model.edges.map((edge) => {
     const sourceStep = model.steps.find((step) => step.stepId === edge.source);
-    const color = sourceStep?.status === "completed" ? "#10b981" : sourceStep?.status === "running" ? "#38bdf8" : "#64748b";
+    const isRunning = sourceStep?.status === "running";
+    const isDone = sourceStep?.status === "completed";
+    const color = isDone ? "#10b981" : isRunning ? "#38bdf8" : "#94a3b8";
 
     return {
       id: `${edge.source}->${edge.target}`,
       source: edge.source,
       target: edge.target,
       type: "smoothstep",
-      animated: sourceStep?.status === "running",
+      animated: isRunning,
       style: {
         stroke: color,
-        strokeWidth: sourceStep?.status === "running" ? 2.5 : 2,
+        strokeWidth: isRunning ? 2 : 1.5,
+        strokeLinecap: "round" as const,
       },
       markerEnd: {
         type: MarkerType.ArrowClosed,
         color,
-        width: 18,
-        height: 18,
+        width: 14,
+        height: 14,
       },
     };
   });
@@ -261,7 +264,7 @@ export function WorkflowCollaborationGraph({ model, selectedStepId, onSelectStep
         edges={edges}
         nodeTypes={nodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.16 }}
+        fitViewOptions={{ padding: 0.12 }}
         onNodeClick={(_, node) => onSelectStep?.(node.id)}
         nodesDraggable={false}
         nodesConnectable={false}
