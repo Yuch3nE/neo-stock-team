@@ -485,7 +485,7 @@ cache-dir = "/tmp/uv-cache"
 
 ```bash
 # 后端
-uv run uvicorn neo_stock_team.main:app --host 0.0.0.0 --port 58000
+uv run uvicorn neo_stock_team.main:app --host 0.0.0.0 --port 53001
 
 # 前端
 pnpm --prefix frontend dev

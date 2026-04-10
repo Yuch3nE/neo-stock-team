@@ -133,16 +133,16 @@ UV_CACHE_DIR=/tmp/uv-cache uv run alembic upgrade head
 ### 5. 启动后端
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run uvicorn neo_stock_team.main:app --reload --port 58000
+UV_CACHE_DIR=/tmp/uv-cache uv run uvicorn neo_stock_team.main:app --reload --port 53001
 ```
 
 后端地址：
 
 | 用途 | 地址 |
 |------|------|
-| 健康检查 | `http://127.0.0.1:58000/api/health` |
-| Swagger UI | `http://127.0.0.1:58000/docs` |
-| ReDoc | `http://127.0.0.1:58000/redoc` |
+| 健康检查 | `http://127.0.0.1:53001/api/health` |
+| Swagger UI | `http://127.0.0.1:53001/docs` |
+| ReDoc | `http://127.0.0.1:53001/redoc` |
 
 ### 6. 启动前端
 
@@ -153,7 +153,7 @@ cd frontend
 npm run dev
 ```
 
-前端默认在 `http://localhost:53000` 运行，自动代理 API 请求到后端 `58000` 端口。
+前端默认在 `http://localhost:53000` 运行，自动代理 API 请求到后端 `53001` 端口。
 
 ## 使用流程
 
