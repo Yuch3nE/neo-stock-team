@@ -157,7 +157,11 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
               <FieldLabel>管理者助手</FieldLabel>
               <Select value={managerId || "__none__"} onValueChange={(value) => setManagerId(!value || value === "__none__" ? "" : value)}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="不指定" />
+                  <SelectValue placeholder="不指定">
+                    {managerId
+                      ? (allAgents?.find((a) => a.id === managerId)?.name ?? "加载中…")
+                      : "— 不指定 —"}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">— 不指定 —</SelectItem>
@@ -175,7 +179,11 @@ export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保�
                 <FieldLabel>裁判助手</FieldLabel>
                 <Select value={judgeId || "__none__"} onValueChange={(value) => setJudgeId(!value || value === "__none__" ? "" : value)}>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="不指定" />
+                    <SelectValue placeholder="不指定">
+                      {judgeId
+                        ? (allAgents?.find((a) => a.id === judgeId)?.name ?? "加载中…")
+                        : "— 不指定 —"}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">— 不指定 —</SelectItem>

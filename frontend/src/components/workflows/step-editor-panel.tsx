@@ -99,7 +99,11 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
               onValueChange={(value) => onUpdate({ agent: !value || value === "__none__" ? undefined : value })}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="选择 Agent" />
+                <SelectValue placeholder="选择 Agent">
+                  {step.agent
+                    ? (agents?.find((a) => a.id === step.agent)?.name ?? "加载中…")
+                    : "— 未指定 —"}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__none__">— 未指定 —</SelectItem>
@@ -119,7 +123,11 @@ export function StepEditorPanel({ steps, stepIndex, step, onUpdate, onRemove }: 
               onValueChange={(value) => onUpdate({ department: !value || value === "__none__" ? undefined : value })}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="选择 Department" />
+                <SelectValue placeholder="选择 Department">
+                  {step.department
+                    ? (departments?.find((d) => d.id === step.department)?.name ?? "加载中…")
+                    : "— 未指定 —"}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__none__">— 未指定 —</SelectItem>
