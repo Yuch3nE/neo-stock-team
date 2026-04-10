@@ -333,6 +333,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                     session=session,
                     event_emitter=collector_emitter,
                     mcp_client=mcp_client,
+                    workflow_started_at=state["run"].get("started_at"),
                 )
                 if event_emitter:
                     event_emitter.emit(
@@ -353,6 +354,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                     "session": session,
                     "event_emitter": event_emitter,
                     "mcp_client": mcp_client,
+                    "workflow_started_at": state["run"].get("started_at"),
                 }
                 if collector_exclusive_tool_sources:
                     run_department_kwargs["excluded_tool_sources"] = collector_exclusive_tool_sources

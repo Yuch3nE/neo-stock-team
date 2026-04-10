@@ -61,6 +61,7 @@ def _make_run_info(workflow_run_id: str = "run-1", user_input: str = "test input
         user_input=user_input,
         config_snapshot_hash="abc123",
         failure_reason=None,
+        started_at="2026-01-01T00:00:00+00:00",
     )
 
 
@@ -73,6 +74,7 @@ async def _mock_run_department(
     session: Any,
     event_emitter: Any = None,
     mcp_client: Any = None,
+    workflow_started_at: str | None = None,
 ) -> DepartmentResultPackage:
     """Mock run_department：返回包含 step_id 和上游摘要的确定性结果。"""
     upstream_summary = ""

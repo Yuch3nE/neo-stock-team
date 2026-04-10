@@ -129,8 +129,11 @@ def build_collector_messages(
     agent_lookup: dict[str, Any],
     department_lookup: dict[str, Any],
     user_input: str | None,
+    workflow_started_at: str | None = None,
 ) -> list[SystemMessage | HumanMessage]:
     system_parts = [COLLECTOR_SYSTEM_PROMPT]
+    if workflow_started_at:
+        system_parts.append(f"\n当前时间：{workflow_started_at}")
     system_parts.append(f"\nCollector 名称：{collector.name}")
     if collector.description:
         system_parts.append(f"\nCollector 说明：{collector.description}")
@@ -156,6 +159,7 @@ async def run_collector(
     session: AsyncSession | None,
     event_emitter: EventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
+    workflow_started_at: str | None = None,
 ) -> DepartmentResultPackage:
     model = await resolve_model_config(collector.llm_config_id, session)
     tools = await resolve_tool_sources(
@@ -169,6 +173,7 @@ async def run_collector(
         agent_lookup=agent_lookup,
         department_lookup=department_lookup,
         user_input=user_input,
+        workflow_started_at=workflow_started_at,
     )
     result = await run_agent(
         model=model,

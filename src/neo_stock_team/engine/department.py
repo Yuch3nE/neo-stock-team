@@ -89,6 +89,7 @@ async def run_department(
     session: AsyncSession,
     event_emitter: EventEmitter | None = None,
     mcp_client: MultiServerMCPClient | None = None,
+    workflow_started_at: str | None = None,
 ) -> DepartmentResultPackage:
     """Department 执行高层入口（生产路径）。
 
@@ -145,6 +146,7 @@ async def run_department(
         session=session,
         event_emitter=event_emitter,
         mcp_client=mcp_client,
+        workflow_started_at=workflow_started_at,
     )
 
 
@@ -159,6 +161,7 @@ async def execute_department(
     session: AsyncSession | None = None,
     event_emitter: EventEmitter | None = None,
     mcp_client: MultiServerMCPClient | None = None,
+    workflow_started_at: str | None = None,
 ) -> DepartmentResultPackage:
     """Department 执行纯逻辑入口（可测试路径）。
 
@@ -189,6 +192,7 @@ async def execute_department(
             session=session,
             event_emitter=dept_emitter,
             mcp_client=mcp_client,
+            workflow_started_at=workflow_started_at,
         )
     else:
         result_package = await _execute_standard(
@@ -201,6 +205,7 @@ async def execute_department(
             session=session,
             event_emitter=dept_emitter,
             mcp_client=mcp_client,
+            workflow_started_at=workflow_started_at,
         )
 
     if event_emitter:
@@ -228,6 +233,7 @@ async def _execute_simplified(
     session: AsyncSession | None,
     event_emitter: EventEmitter | DepartmentEventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
+    workflow_started_at: str | None = None,
 ) -> DepartmentResultPackage:
     """单人 Department 简化路径：Agent 输出即 final_result，跳过 manager 收口。"""
     from neo_stock_team.engine.prompts import build_member_context_messages, build_member_system_message
@@ -244,7 +250,7 @@ async def _execute_simplified(
         excluded_tool_sources=excluded_tool_sources,
     )
 
-    system_msg = build_member_system_message(agent, department.objective)
+    system_msg = build_member_system_message(agent, department.objective, current_datetime=workflow_started_at)
     context_msgs = build_member_context_messages(
         upstream_results=upstream_results,
         previous_outputs=[],
@@ -282,6 +288,7 @@ async def _execute_standard(
     session: AsyncSession | None,
     event_emitter: EventEmitter | DepartmentEventEmitter | None,
     mcp_client: MultiServerMCPClient | None,
+    workflow_started_at: str | None = None,
 ) -> DepartmentResultPackage:
     """标准路径：WorkMode 协作 → manager 收口 → final_result。"""
     # 1. 执行协作
@@ -297,6 +304,7 @@ async def _execute_standard(
         user_input=user_input,
         event_emitter=event_emitter,
         mcp_client=mcp_client,
+        workflow_started_at=workflow_started_at,
     )
 
     # 2. Manager 收口（如果没有 manager，则直接使用协作结果）
@@ -373,6 +381,7 @@ async def _execute_standard(
         member_outputs=collab_result.member_outputs,
         upstream_results=upstream_results,
         extra_context=extra_ctx,
+        current_datetime=workflow_started_at,
     )
 
     manager_result = await run_agent(

@@ -77,6 +77,7 @@ class DebateMode(WorkMode):
         user_input: str | None = None,
         event_emitter: EventEmitter | DepartmentEventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
+        workflow_started_at: str | None = None,
     ) -> CollaborationResult:
         total_rounds = department.debate_rounds or DEFAULT_DEBATE_ROUNDS
 
@@ -110,9 +111,9 @@ class DebateMode(WorkMode):
         )
 
         # 构建 system messages
-        bull_sys = build_debate_system_message(bull_agent, "正方（看多）", department.objective)
-        bear_sys = build_debate_system_message(bear_agent, "反方（看空）", department.objective)
-        judge_sys = build_debate_system_message(judge_agent, "裁判", department.objective)
+        bull_sys = build_debate_system_message(bull_agent, "正方（看多）", department.objective, current_datetime=workflow_started_at)
+        bear_sys = build_debate_system_message(bear_agent, "反方（看空）", department.objective, current_datetime=workflow_started_at)
+        judge_sys = build_debate_system_message(judge_agent, "裁判", department.objective, current_datetime=workflow_started_at)
 
         all_data_attachments = []
         debate_transcript_parts: list[str] = []

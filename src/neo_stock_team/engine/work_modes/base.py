@@ -78,6 +78,7 @@ class WorkMode(ABC):
         user_input: str | None = None,
         event_emitter: EventEmitter | DepartmentEventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
+        workflow_started_at: str | None = None,
     ) -> CollaborationResult:
         """执行内部协作。
 

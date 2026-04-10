@@ -50,6 +50,7 @@ class SequentialMode(WorkMode):
         user_input: str | None = None,
         event_emitter: EventEmitter | DepartmentEventEmitter | None = None,
         mcp_client: MultiServerMCPClient | None = None,
+        workflow_started_at: str | None = None,
     ) -> CollaborationResult:
         member_outputs: list[MemberOutput] = []
         all_data_attachments = []
@@ -80,7 +81,7 @@ class SequentialMode(WorkMode):
             )
 
             # 构建消息
-            system_msg = build_member_system_message(agent, department.objective)
+            system_msg = build_member_system_message(agent, department.objective, current_datetime=workflow_started_at)
             context_msgs = build_member_context_messages(
                 upstream_results=upstream_results,
                 previous_outputs=member_outputs,

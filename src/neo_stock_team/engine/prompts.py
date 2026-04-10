@@ -8,12 +8,19 @@ if TYPE_CHECKING:
     from neo_stock_team.engine.work_modes.base import AgentConfig, DepartmentConfig, MemberOutput
 
 
-def build_member_system_message(agent: AgentConfig, objective: str | None) -> SystemMessage:
+def build_member_system_message(
+    agent: AgentConfig,
+    objective: str | None,
+    current_datetime: str | None = None,
+) -> SystemMessage:
     """构建成员 Agent 的系统消息。
 
     组合 system_prompt + role_description + guidance_prompt + department objective。
     """
     parts: list[str] = []
+
+    if current_datetime:
+        parts.append(f"当前时间：{current_datetime}")
 
     if agent.system_prompt:
         parts.append(agent.system_prompt)
@@ -117,6 +124,7 @@ def build_manager_messages(
     member_outputs: list[MemberOutput],
     upstream_results: dict[str, Any] | None,
     extra_context: str | None = None,
+    current_datetime: str | None = None,
 ) -> list[BaseMessage]:
     """构建 manager 收口的消息列表。
 
@@ -127,6 +135,8 @@ def build_manager_messages(
 
     # System message
     system_parts: list[str] = []
+    if current_datetime:
+        system_parts.append(f"当前时间：{current_datetime}")
     if manager.system_prompt:
         system_parts.append(manager.system_prompt)
     if manager.role_description:
@@ -167,9 +177,13 @@ def build_debate_system_message(
     agent: AgentConfig,
     role_label: str,
     objective: str | None,
+    current_datetime: str | None = None,
 ) -> SystemMessage:
     """构建辩论参与者（正方/反方/裁判）的 system message。"""
     parts: list[str] = []
+
+    if current_datetime:
+        parts.append(f"当前时间：{current_datetime}")
 
     if agent.system_prompt:
         parts.append(agent.system_prompt)

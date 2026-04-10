@@ -417,6 +417,7 @@ async def execute_workflow(
             "user_input": user_input or "",
             "config_snapshot_hash": config_hash,
             "failure_reason": None,
+            "started_at": now.isoformat(),
         }
 
         # 8. 执行 graph（使用独立 session）

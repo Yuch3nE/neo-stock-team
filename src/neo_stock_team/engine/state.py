@@ -20,6 +20,8 @@ class RunInfo(TypedDict):
     user_input: str
     config_snapshot_hash: str
     failure_reason: str | None
+    started_at: str
+    """Workflow 开始执行时的 ISO 8601 时间戳（UTC），用于注入 agent prompt 中告知当前时间。"""
 
 
 class TopologyInfo(TypedDict):
