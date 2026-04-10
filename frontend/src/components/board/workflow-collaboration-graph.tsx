@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
 import { type CollaborationRoleModel, type WorkflowCollaborationModel, type WorkflowCollaborationStepModel } from "@/lib/workflow-collaboration";
 
-const NODE_WIDTH = 360;
+const NODE_WIDTH = 240;
 
 type WorkflowCollaborationNode = Node<
   {
@@ -69,174 +69,74 @@ function getStatusLabel(status: string) {
   }
 }
 
-function getRoleTokens(role: CollaborationRoleModel) {
-  if (role.team === "bull") {
-    return {
-      icon: ArrowUp,
-      chipClassName: "border-primary/20 bg-primary/10 text-primary",
-      cardClassName: "border-primary/15 bg-primary/5 text-foreground",
-    };
-  }
-
-  if (role.team === "bear") {
-    return {
-      icon: ArrowDown,
-      chipClassName: "border-destructive/20 bg-destructive/10 text-destructive",
-      cardClassName: "border-destructive/15 bg-destructive/5 text-foreground",
-    };
-  }
-
-  if (role.kind === "manager") {
-    return {
-      icon: Brain,
-      chipClassName: "border-secondary bg-secondary text-secondary-foreground",
-      cardClassName: "border-border/60 bg-muted/40 text-foreground",
-    };
-  }
-
-  if (role.kind === "judge") {
-    return {
-      icon: Scale,
-      chipClassName: "border-border/60 bg-muted/70 text-foreground",
-      cardClassName: "border-border/60 bg-muted/20 text-foreground",
-    };
-  }
-
-  if (role.kind === "agent") {
-    return {
-      icon: Bot,
-      chipClassName: "border-primary/30 bg-primary/10 text-primary",
-      cardClassName: "border-primary/20 bg-primary/[0.06] text-foreground",
-    };
-  }
-
-  return {
-    icon: Users,
-    chipClassName: "border-border/60 bg-muted/50 text-muted-foreground",
-    cardClassName: "border-border/60 bg-background/70 text-foreground",
-  };
-}
-
-function getRoleStatusLabel(status: string) {
-  switch (status) {
-    case "running":
-      return "处理中";
-    case "completed":
-      return "完成";
-    case "failed":
-      return "失败";
-    default:
-      return "等待";
-  }
-}
-
-function RoleCard({ role, compact = false }: { role: CollaborationRoleModel; compact?: boolean }) {
-  const { icon: Icon, chipClassName, cardClassName } = getRoleTokens(role);
-  const isActive = role.isStreaming || role.status === "running";
-
-  return (
-    <div
-      className={cn(
-        "rounded-xl border px-3 py-3 transition-all",
-        compact ? "min-h-[96px]" : "min-h-[112px]",
-        cardClassName,
-        isActive && "shadow-[0_0_0_1px_rgba(56,189,248,0.35)]"
-      )}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-background/70", chipClassName)}>
-            <Icon className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold">{role.title}</div>
-            <div className="truncate text-[11px] text-muted-foreground">{role.subtitle}</div>
-          </div>
-        </div>
-        <Badge variant={isActive ? "secondary" : "outline"} className="text-[10px]">
-          {getRoleStatusLabel(role.status)}
-        </Badge>
-      </div>
-    </div>
-  );
+function getRoleIcon(role: CollaborationRoleModel) {
+  if (role.team === "bull") return ArrowUp;
+  if (role.team === "bear") return ArrowDown;
+  if (role.kind === "manager") return Brain;
+  if (role.kind === "judge") return Scale;
+  if (role.kind === "agent") return Bot;
+  return Users;
 }
 
 function WorkflowStepNode({ data, selected }: NodeProps<WorkflowCollaborationNode>) {
   const step = data.step;
   const tokens = getStepStatusTokens(step.status);
-  const memberRoles = step.roles.filter((role) => role.kind === "member");
-  const agentRoles = step.roles.filter((role) => role.kind === "agent");
-  const judgeRoles = step.roles.filter((role) => role.kind === "judge");
-  const managerRoles = step.roles.filter((role) => role.kind === "manager");
+  const activeRoles = step.roles.filter((r) => r.status === "running" || r.isStreaming).length;
+  const completedRoles = step.roles.filter((r) => r.status === "completed").length;
 
   return (
     <div
       className={cn(
-        "rounded-[26px] border bg-card/95 p-4 text-card-foreground shadow-lg ring-1",
+        "rounded-2xl border bg-card/95 px-4 py-3 text-card-foreground shadow-md ring-1 transition-shadow",
         tokens.border,
-        selected ? "ring-primary/35" : tokens.ring
+        selected ? "ring-primary/35 shadow-lg" : tokens.ring
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className={cn("h-2.5 w-2.5 rounded-full", tokens.dot)} />
-            <span className="font-mono text-[10px] tracking-[0.24em] text-muted-foreground uppercase">Step</span>
+            <span className={cn("h-2 w-2 rounded-full", tokens.dot)} />
+            <span className="truncate text-sm font-semibold">{step.title}</span>
           </div>
-          <div className="mt-2 truncate text-lg font-semibold">{step.title}</div>
-          <div className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{step.subtitle}</div>
+          {step.currentPhase && (
+            <div className="mt-1 truncate text-[11px] text-muted-foreground">{step.currentPhase}</div>
+          )}
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <Badge variant={tokens.badge} className="text-[10px]">
-            {getStatusLabel(step.status)}
-          </Badge>
-          <Badge variant="outline" className="text-[10px]">
-            {step.workMode}
-          </Badge>
-        </div>
+        <Badge variant={tokens.badge} className="shrink-0 text-[10px]">
+          {getStatusLabel(step.status)}
+        </Badge>
       </div>
 
-      {step.currentPhase && (
-        <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-          当前阶段：{step.currentPhase}
-        </div>
-      )}
-
-      <div className="mt-4 flex flex-col gap-3">
-        {step.workMode === "debate" ? (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              {memberRoles.map((role) => (
-                <RoleCard key={role.key} role={role} compact />
-              ))}
+      {/* 角色摘要行 */}
+      <div className="mt-2.5 flex items-center gap-1.5">
+        {step.roles.slice(0, 5).map((role) => {
+          const Icon = getRoleIcon(role);
+          const isActive = role.isStreaming || role.status === "running";
+          const isDone = role.status === "completed";
+          return (
+            <div
+              key={role.key}
+              title={role.title}
+              className={cn(
+                "flex h-6 w-6 items-center justify-center rounded-md border text-[10px]",
+                isActive
+                  ? "border-primary/30 bg-primary/10 text-primary"
+                  : isDone
+                    ? "border-border/60 bg-foreground/5 text-foreground"
+                    : "border-border/40 bg-muted/30 text-muted-foreground"
+              )}
+            >
+              <Icon className="h-3 w-3" />
             </div>
-            {judgeRoles.map((role) => (
-              <RoleCard key={role.key} role={role} />
-            ))}
-            {managerRoles.map((role) => (
-              <RoleCard key={role.key} role={role} />
-            ))}
-          </>
-        ) : (
-          <>
-            {!!memberRoles.length && (
-              <div className={cn("grid gap-3", memberRoles.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
-                {memberRoles.map((role) => (
-                  <RoleCard key={role.key} role={role} compact />
-                ))}
-              </div>
-            )}
-            {agentRoles.map((role) => (
-              <RoleCard key={role.key} role={role} />
-            ))}
-            {judgeRoles.map((role) => (
-              <RoleCard key={role.key} role={role} />
-            ))}
-            {managerRoles.map((role) => (
-              <RoleCard key={role.key} role={role} />
-            ))}
-          </>
+          );
+        })}
+        {step.roles.length > 5 && (
+          <span className="text-[10px] text-muted-foreground">+{step.roles.length - 5}</span>
         )}
+        <div className="ml-auto flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          <Badge variant="outline" className="px-1.5 py-0 text-[10px]">{step.workMode}</Badge>
+          <span className="tabular-nums">{completedRoles}/{step.roles.length}</span>
+        </div>
       </div>
     </div>
   );
@@ -247,11 +147,8 @@ const nodeTypes: NodeTypes = {
 };
 
 function estimateNodeHeight(step: WorkflowCollaborationStepModel) {
-  const baseHeight = 176;
-  const memberRows = step.workMode === "debate" ? 1 : Math.max(1, Math.ceil(step.roles.filter((role) => role.kind === "member").length / 2));
-  const extraRows = step.roles.filter((role) => role.kind !== "member").length + (step.currentPhase ? 1 : 0);
-
-  return baseHeight + memberRows * 96 + extraRows * 84;
+  // Compact node: title row (~40px) + role icon row (~32px) + padding (~20px) + optional phase (~20px)
+  return step.currentPhase ? 112 : 92;
 }
 
 function buildGraphLayout(model: WorkflowCollaborationModel) {

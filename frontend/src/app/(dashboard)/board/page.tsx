@@ -1,14 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { GitFork, Layers3, Play, Sparkles, Target } from "lucide-react";
+import { Play } from "lucide-react";
 
 import { RunProgressBanner } from "@/components/board/run-progress-banner";
 import { WorkflowCollaborationWorkbench } from "@/components/board/workflow-collaboration-workbench";
 import { WorkflowSelector } from "@/components/workspace/workflow-selector";
-import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
-import { WorkspaceMetricCard } from "@/components/workspace/workspace-metric-card";
-import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -115,8 +112,6 @@ export default function BoardPage() {
     return summary;
   }, [mergedStepStatuses, selectedWorkflow]);
 
-  const workflowDescription = selectedWorkflow?.description?.trim() || "围绕当前选中的流程发起一次任务，并在下方实时观察协作过程和角色输出。";
-
   const isRunExecuting = runDetail?.status === "pending" || runDetail?.status === "running";
 
   const handleStartRun = async () => {
@@ -155,27 +150,19 @@ export default function BoardPage() {
         ) : null
       }
     >
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
-        <WorkspacePanel
-          title="流程控制台"
-          description="在看板里完成选择、输入和启动，右侧会同步展示当前运行阶段。"
-          action={
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <Sparkles className="size-4" />
-            </div>
-          }
-          contentClassName="flex flex-col gap-4 pt-4"
-        >
+      <div className="flex flex-col gap-4">
+        {/* 控制栏：流程选择 + 输入 + 启动 + 运行进度，一行搞定 */}
+        <div className="flex flex-wrap items-end gap-4 rounded-2xl border border-border/60 bg-card/95 px-5 py-4 shadow-sm">
           {workflowsLoading ? (
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-32" />
-            </div>
+            <>
+              <Skeleton className="h-10 w-48" />
+              <Skeleton className="h-10 flex-1" />
+              <Skeleton className="h-10 w-28" />
+            </>
           ) : (
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-              <div className="flex flex-col gap-2">
-                <div className="text-sm font-medium text-muted-foreground">选择流程</div>
+            <>
+              <div className="flex shrink-0 flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">选择流程</span>
                 <WorkflowSelector
                   workflows={workflows ?? []}
                   value={selectedWorkflow}
@@ -184,8 +171,8 @@ export default function BoardPage() {
                 />
               </div>
 
-              <div className="flex flex-col gap-2">
-                <div className="text-sm font-medium text-muted-foreground">运行输入</div>
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">运行输入</span>
                 <Input
                   placeholder="例如：分析贵州茅台，重点关注近期资金流与风险点"
                   value={userInput}
@@ -199,29 +186,18 @@ export default function BoardPage() {
                 />
               </div>
 
-              <div className="flex items-end">
-                <Button
-                  onClick={() => void handleStartRun()}
-                  disabled={!selectedWorkflow || workflowsLoading || startRunMutation.isPending || isRunExecuting}
-                >
-                  <Play data-icon="inline-start" />
-                  {startRunMutation.isPending ? "启动中..." : isRunExecuting ? "流程运行中" : "启动流程"}
-                </Button>
-              </div>
-            </div>
+              <Button
+                onClick={() => void handleStartRun()}
+                disabled={!selectedWorkflow || workflowsLoading || startRunMutation.isPending || isRunExecuting}
+              >
+                <Play data-icon="inline-start" />
+                {startRunMutation.isPending ? "启动中..." : isRunExecuting ? "流程运行中" : "启动流程"}
+              </Button>
+            </>
           )}
+        </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <WorkspaceMetricCard icon={GitFork} label="步骤数" value={selectedWorkflow?.steps.length ?? 0} />
-            <WorkspaceMetricCard icon={Layers3} label="涉及部门" value={selectedDepartmentIds.length} />
-            <WorkspaceMetricCard icon={Target} label="当前目标" value={selectedWorkflow?.name ?? "等待选择流程"} />
-          </div>
-
-          <WorkspacePanel tone="muted" title="流程简介" description={workflowDescription} size="sm" contentClassName="pt-0">
-            <div />
-          </WorkspacePanel>
-        </WorkspacePanel>
-
+        {/* 运行进度条（仅运行时显示） */}
         <RunProgressBanner
           runId={activeRunId}
           workflowName={selectedWorkflow?.name}
@@ -234,9 +210,8 @@ export default function BoardPage() {
           failedSteps={stepStatusSummary.failed}
           pendingSteps={stepStatusSummary.pending}
         />
-      </div>
 
-      <WorkspacePanel title="实时协作工作台" description="左侧查看流程协作舞台，右侧查看按角色分段的输出流。">
+        {/* 协作工作台 */}
         {selectedWorkflow ? (
           <WorkflowCollaborationWorkbench
             steps={selectedWorkflow.steps}
@@ -245,15 +220,8 @@ export default function BoardPage() {
             stepStatuses={mergedStepStatuses}
             stepRuns={runSteps}
           />
-        ) : (
-          <WorkspaceEmptyState
-            icon={Play}
-            title="等待加载流程"
-            description="选择可执行的流程后，这里会展示完整的协作舞台。"
-            className="h-[360px]"
-          />
-        )}
-      </WorkspacePanel>
+        ) : null}
+      </div>
     </WorkspaceShell>
   );
 }
