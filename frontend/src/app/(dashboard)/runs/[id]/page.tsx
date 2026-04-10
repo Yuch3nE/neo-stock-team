@@ -229,6 +229,16 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
         </TabsContent>
 
         <TabsContent value="report" className="flex flex-col gap-6">
+          {workflow?.report_prompt ? (
+            <details className="group rounded-md border border-border/60 bg-muted/30 text-sm">
+              <summary className="cursor-pointer select-none px-4 py-2.5 font-medium text-muted-foreground hover:text-foreground">
+                自定义报告提示词
+              </summary>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words px-4 py-3 font-mono text-xs leading-relaxed text-foreground/80">
+                {workflow.report_prompt}
+              </pre>
+            </details>
+          ) : null}
           {finalDoc ? (
             <WorkspacePanel title={finalDoc.title ?? "最终报告"} description={reportSourceLabel ?? undefined}>
               <MarkdownRenderer content={finalDoc.content} />
