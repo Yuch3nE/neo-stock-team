@@ -82,7 +82,7 @@ export function MCPServerList() {
               <TableHead>最近测试</TableHead>
               <TableHead>测试状态</TableHead>
               <TableHead>启用状态</TableHead>
-              <TableHead className="text-right">操作</TableHead>
+              <TableHead>操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -104,8 +104,8 @@ export function MCPServerList() {
                 <TableCell>
                   <Badge variant={server.is_active ? "default" : "outline"}>{server.is_active ? "启用" : "停用"}</Badge>
                 </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-1">
+                <TableCell>
+                  <div className="flex gap-1">
                     <Button size="icon-sm" variant="outline" onClick={() => setTestTarget(server.id)} title="测试并发现工具">
                       <Play className="h-3.5 w-3.5" />
                     </Button>

@@ -153,7 +153,7 @@ export function ModelList() {
               <TableHead>启用状态</TableHead>
               <TableHead>连通性</TableHead>
               <TableHead>推理模式</TableHead>
-              <TableHead className="text-right">操作</TableHead>
+              <TableHead>操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -189,8 +189,8 @@ export function ModelList() {
                     <span className="text-sm text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-1">
+                <TableCell>
+                  <div className="flex gap-1">
                     <Button
                       size="icon-sm"
                       variant={model.is_default ? "default" : "outline"}
