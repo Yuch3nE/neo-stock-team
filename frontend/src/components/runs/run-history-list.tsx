@@ -47,11 +47,11 @@ export function RunHistoryList() {
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="w-[200px]">工作流</TableHead>
-            <TableHead className="w-[100px]">状态</TableHead>
-            <TableHead className="w-[100px]">耗时</TableHead>
-            <TableHead>创建时间</TableHead>
-            <TableHead className="w-[100px] text-right">运行 ID</TableHead>
+            <TableHead>工作流</TableHead>
+            <TableHead className="w-[80px]">状态</TableHead>
+            <TableHead className="w-[80px]">耗时</TableHead>
+            <TableHead className="w-[120px]">创建时间</TableHead>
+            <TableHead className="w-[80px] text-right">运行 ID</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
