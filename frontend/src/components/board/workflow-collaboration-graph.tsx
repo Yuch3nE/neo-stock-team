@@ -185,8 +185,8 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
   graph.setDefaultEdgeLabel(() => ({}));
   graph.setGraph({
     rankdir: "LR",
-    nodesep: 28,
-    ranksep: 56,
+    nodesep: 32,
+    ranksep: 64,
     marginx: 16,
     marginy: 16,
   });
@@ -294,7 +294,7 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
       id: `${edge.source}->${edge.target}`,
       source: edge.source,
       target: edge.target,
-      type: "smoothstep",
+      type: "default",
       animated: isRunning,
       style: {
         stroke: color,
@@ -304,8 +304,8 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
       markerEnd: {
         type: MarkerType.ArrowClosed,
         color,
-        width: 14,
-        height: 14,
+        width: 12,
+        height: 12,
       },
     };
   });
