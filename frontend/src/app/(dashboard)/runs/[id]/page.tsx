@@ -106,11 +106,11 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
     return { ...deptNameMap, ...collectorNameMap } as Record<string, string>;
   }, [deptNameMap, collectorNameMap]);
 
-  // 优先取 workflow 级归纳报告，其次取 markdown 类型或 final_result 类型
+  // 优先取 workflow 级归纳报告，其次取 markdown 类型或最后一个 final_result
   const finalDoc =
     docs?.find((doc) => doc.source_type === "workflow") ??
     docs?.find((doc) => doc.doc_type === "markdown") ??
-    docs?.find((doc) => doc.doc_type === "final_result") ??
+    docs?.findLast((doc) => doc.doc_type === "final_result") ??
     null;
   const attachments = docs?.filter((doc) => doc !== finalDoc) ?? [];
 
