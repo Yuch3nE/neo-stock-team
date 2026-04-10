@@ -24,8 +24,8 @@ interface DepartmentFormProps {
 
 const WORK_MODES = ["sequential", "debate"] as const;
 const WORK_MODE_LABELS: Record<string, string> = {
-  sequential: "顺序",
-  debate: "辩论",
+  sequential: "顺序协作",
+  debate: "辩论模式",
 };
 
 export function DepartmentForm({ initial, onSubmit, loading, submitLabel = "保存" }: DepartmentFormProps) {

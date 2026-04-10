@@ -24,8 +24,9 @@ import { useDeleteDepartment, useDepartments } from "@/hooks/use-departments";
 import { showErrorToast } from "@/lib/utils";
 
 const WORK_MODE_LABELS: Record<string, string> = {
-  sequential: "顺序",
-  debate: "辩论",
+  sequential: "顺序协作",
+  debate: "辩论模式",
+  simplified: "简化模式",
 };
 
 export function DepartmentList() {
