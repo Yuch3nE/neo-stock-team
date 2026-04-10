@@ -47,11 +47,11 @@ export function RunHistoryList() {
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
+            <TableHead className="w-[80px]">运行 ID</TableHead>
             <TableHead>工作流</TableHead>
             <TableHead className="w-[80px]">状态</TableHead>
             <TableHead className="w-[80px]">耗时</TableHead>
             <TableHead className="w-[120px]">创建时间</TableHead>
-            <TableHead className="w-[80px] text-right">运行 ID</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -60,6 +60,13 @@ export function RunHistoryList() {
             const duration = formatDuration(run.started_at, run.ended_at);
             return (
               <TableRow key={run.id} className="group cursor-pointer">
+                <TableCell>
+                  <Link href={`/runs/${run.id}`}>
+                    <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground group-hover:text-foreground transition-colors">
+                      {run.id.slice(0, 8)}
+                    </code>
+                  </Link>
+                </TableCell>
                 <TableCell>
                   <Link href={`/runs/${run.id}`} className="block">
                     <span className="font-medium text-sm group-hover:text-primary transition-colors">
@@ -75,13 +82,6 @@ export function RunHistoryList() {
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground" title={format(new Date(run.created_at), "yyyy-MM-dd HH:mm:ss")}>
                   {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Link href={`/runs/${run.id}`}>
-                    <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground group-hover:text-foreground transition-colors">
-                      {run.id.slice(0, 8)}
-                    </code>
-                  </Link>
                 </TableCell>
               </TableRow>
             );
