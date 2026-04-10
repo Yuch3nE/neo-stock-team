@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import { Play } from "lucide-react";
 
-import { DagPreview } from "@/components/workflows/dag-preview";
+import { WorkflowCollaborationGraph } from "@/components/board/workflow-collaboration-graph";
 import { StreamingPanel } from "@/components/runs/streaming-panel";
 import { WorkflowSelector } from "@/components/workspace/workflow-selector";
 import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
@@ -16,11 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useAgents } from "@/hooks/use-agents";
 import { useDepartments } from "@/hooks/use-departments";
 import { useRun, useStartRun } from "@/hooks/use-runs";
 import { useSSE } from "@/hooks/use-sse";
 import { useWorkflows } from "@/hooks/use-workflows";
 import { useRunStore } from "@/stores/run-store";
+import { buildWorkflowCollaborationModel } from "@/lib/workflow-collaboration";
 import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
 import { toast } from "sonner";
 import type { WorkflowResponse } from "@/types/api";
@@ -28,6 +30,7 @@ import type { WorkflowResponse } from "@/types/api";
 export default function WorkspacePage() {
   const { data: workflows, isLoading: workflowsLoading } = useWorkflows();
   const { data: departments } = useDepartments();
+  const { data: agents } = useAgents();
 
   const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowResponse | null>(null);
   const [userInput, setUserInput] = useState("");
@@ -46,6 +49,22 @@ export default function WorkspacePage() {
 
   const stepStatuses = useRunStore((s) => s.stepStatuses);
   const discoveredDepartments = useRunStore((s) => s.discoveredDepartments);
+  const events = useRunStore((s) => s.events);
+
+  const collaborationModel = useMemo(
+    () =>
+      selectedWorkflow
+        ? buildWorkflowCollaborationModel({
+            steps: selectedWorkflow.steps,
+            departments: departments ?? [],
+            agents: agents ?? [],
+            collectorId: selectedWorkflow.collector_id,
+            stepStatuses,
+            events,
+          })
+        : null,
+    [selectedWorkflow, departments, agents, stepStatuses, events]
+  );
 
   useEffect(() => {
     if (!selectedWorkflow && workflows && workflows.length > 0) {
@@ -162,9 +181,9 @@ export default function WorkspacePage() {
           className="overflow-hidden"
           contentClassName="flex flex-1 flex-col pt-0"
         >
-          {selectedWorkflow && selectedWorkflow.steps.length > 0 ? (
+          {selectedWorkflow && selectedWorkflow.steps.length > 0 && collaborationModel ? (
             <div className="flex-1 overflow-hidden rounded-lg bg-muted/30">
-              <DagPreview steps={selectedWorkflow.steps} stepStatuses={stepStatuses} height="100%" />
+              <WorkflowCollaborationGraph model={collaborationModel} height="100%" />
             </div>
           ) : (
             <WorkspaceEmptyState
