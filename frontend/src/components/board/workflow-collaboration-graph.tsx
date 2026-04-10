@@ -188,10 +188,10 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
   graph.setDefaultEdgeLabel(() => ({}));
   graph.setGraph({
     rankdir: "LR",
-    nodesep: 32,
-    ranksep: 64,
-    marginx: 16,
-    marginy: 16,
+    nodesep: 20,
+    ranksep: 40,
+    marginx: 12,
+    marginy: 12,
   });
 
   // Step nodes
