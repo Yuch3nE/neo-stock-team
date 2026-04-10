@@ -500,12 +500,12 @@ pnpm --prefix frontend dev
 services:
   backend:
     build: .
-    ports: ["8000:8000"]
+    ports: ["53001:53001"]
     depends_on: [postgres, redis]
 
   frontend:
     build: ./frontend
-    ports: ["3000:3000"]
+    ports: ["53000:53000"]
 
   postgres:
     image: postgres:16

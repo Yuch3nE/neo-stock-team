@@ -4,7 +4,7 @@ import { refreshAccessToken } from "@/lib/api-client";
 import type { GuidanceCopilotRequest, GuidanceCopilotStreamEvent, SSEEvent } from "@/types/api";
 
 // SSE 直连后端，绕过 Next.js 代理（rewrites 会缓冲 SSE 流）
-const SSE_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const SSE_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:53001";
 const GUIDANCE_COPILOT_STREAM_PATH = "/api/agents/guidance-copilot/stream";
 
 export type SSEEventCallback = (event: SSEEvent) => void;
