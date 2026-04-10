@@ -165,6 +165,12 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
         </TabsList>
 
         <TabsContent value="overview" className="flex flex-col gap-6">
+          {run.user_input ? (
+            <WorkspacePanel title="用户输入">
+              <p className="whitespace-pre-wrap text-sm text-foreground/90">{run.user_input}</p>
+            </WorkspacePanel>
+          ) : null}
+
           {workflow ? (
             <WorkspacePanel title={`执行 DAG · ${workflow.name}`}>
               <div className="h-[420px] rounded-md border border-border/60 bg-muted/30">

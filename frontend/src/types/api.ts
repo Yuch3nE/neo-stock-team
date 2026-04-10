@@ -425,6 +425,7 @@ export interface WorkflowRunResponse {
   id: string;
   workflow_id: string;
   user_id: string;
+  user_input: string | null;
   status: "pending" | "running" | "completed" | "failed" | "cancelled" | "interrupted";
   current_step_id: string | null;
   started_at: string | null;

@@ -48,9 +48,9 @@ export function RunHistoryList() {
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-[10%] pl-6">运行 ID</TableHead>
-            <TableHead className="w-[40%]">工作流</TableHead>
+            <TableHead className="w-[38%]">工作流 / 输入</TableHead>
             <TableHead className="w-[12%]">状态</TableHead>
-            <TableHead className="w-[14%]">耗时</TableHead>
+            <TableHead className="w-[16%]">耗时</TableHead>
             <TableHead className="w-[24%] pr-6">创建时间</TableHead>
           </TableRow>
         </TableHeader>
@@ -72,6 +72,11 @@ export function RunHistoryList() {
                     <span className="font-medium text-sm group-hover:text-primary transition-colors">
                       {workflowName ?? "未知工作流"}
                     </span>
+                    {run.user_input ? (
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={run.user_input}>
+                        {run.user_input}
+                      </span>
+                    ) : null}
                   </Link>
                 </TableCell>
                 <TableCell>

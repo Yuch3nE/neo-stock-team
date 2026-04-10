@@ -15,6 +15,7 @@ class WorkflowRunResponse(TimezoneResponseModel):
     id: str
     workflow_id: str
     user_id: str
+    user_input: str | None = None
     status: str
     current_step_id: str | None = None
     started_at: datetime | None = None
