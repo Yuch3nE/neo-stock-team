@@ -175,7 +175,11 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
                 <FieldLabel>挂载采集器</FieldLabel>
                 <Select value={collectorId || "__none__"} onValueChange={(value) => setCollectorId(!value || value === "__none__" ? "" : value)}>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="选择采集器" />
+                    <SelectValue placeholder="选择采集器">
+                      {collectorId
+                        ? (collectors?.find((c) => c.id === collectorId)?.name ?? "加载中…")
+                        : "— 不挂载采集器 —"}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">— 不挂载采集器 —</SelectItem>
