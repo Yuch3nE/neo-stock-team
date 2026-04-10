@@ -83,7 +83,7 @@ export function StreamingPanel({ departmentId, stepId, title, workMode }: Stream
 
       {hasDebate ? (
         <Dialog open={debateOpen} onOpenChange={setDebateOpen}>
-          <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+          <DialogContent className="max-h-[90vh] w-[90vw] max-w-5xl overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{title ?? departmentId} — 辩论过程</DialogTitle>
             </DialogHeader>

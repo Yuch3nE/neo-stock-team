@@ -38,26 +38,26 @@ const ROLE_META: Record<
   },
 };
 
-function RoundDivider({ round }: { round: number }) {
+function RoundDivider({ round, total }: { round: number; total?: number | null }) {
   return (
-    <div className="flex items-center gap-3 py-2">
-      <div className="h-px flex-1 bg-amber-500/20" />
-      <span className="rounded-full bg-amber-500/10 px-3 py-0.5 text-xs font-bold text-amber-600 dark:text-amber-400">
-        Round {round}
+    <div className="flex items-center gap-3 py-3">
+      <div className="h-px flex-1 bg-amber-500/30" />
+      <span className="rounded-full bg-amber-500/10 px-4 py-1 text-sm font-bold text-amber-600 dark:text-amber-400">
+        第 {round} 轮{total ? ` / 共 ${total} 轮` : ""}
       </span>
-      <div className="h-px flex-1 bg-amber-500/20" />
+      <div className="h-px flex-1 bg-amber-500/30" />
     </div>
   );
 }
 
 function VerdictDivider() {
   return (
-    <div className="flex items-center gap-3 py-2">
-      <div className="h-px flex-1 bg-blue-500/30" />
-      <span className="rounded-full bg-blue-500/10 px-3 py-0.5 text-xs font-bold text-blue-600 dark:text-blue-400">
-        最终裁决
+    <div className="flex items-center gap-3 py-3">
+      <div className="h-px flex-1 bg-blue-500/40" />
+      <span className="rounded-full bg-blue-500/15 px-4 py-1 text-sm font-bold text-blue-600 dark:text-blue-400">
+        ⚖️ 最终裁决
       </span>
-      <div className="h-px flex-1 bg-blue-500/30" />
+      <div className="h-px flex-1 bg-blue-500/40" />
     </div>
   );
 }
@@ -77,15 +77,18 @@ function MessageCard({ message }: { message: DebateMessage }) {
       />
       {/* card */}
       <div className={cn("rounded-lg border p-4", meta.borderCls, meta.bgCls)}>
-        <div className="mb-2 flex items-center gap-2">
-          <span className="text-base">{meta.emoji}</span>
-          <span className={cn("text-sm font-bold", meta.textCls)}>{message.agentName}</span>
-          {message.isStreaming ? <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" /> : null}
+        <div className="mb-3 flex items-center gap-2">
+          <span className="text-lg">{meta.emoji}</span>
+          <span className={cn("text-sm font-bold", meta.textCls)}>{meta.label}</span>
+          <span className="text-xs text-muted-foreground">({message.agentName})</span>
+          {message.isStreaming ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" /> : null}
         </div>
         {message.content ? (
-          <MarkdownRenderer content={message.content} className="text-xs leading-6" />
+          <div className="prose prose-sm dark:prose-invert max-w-none">
+            <MarkdownRenderer content={message.content} />
+          </div>
         ) : (
-          <div className="text-xs text-muted-foreground">{message.isStreaming ? "生成中…" : "等待输出…"}</div>
+          <div className="text-sm text-muted-foreground">{message.isStreaming ? "生成中…" : "等待输出…"}</div>
         )}
       </div>
     </div>
@@ -97,7 +100,7 @@ interface DebateTimelineProps {
   totalRounds?: number | null;
 }
 
-export function DebateTimeline({ messages }: DebateTimelineProps) {
+export function DebateTimeline({ messages, totalRounds }: DebateTimelineProps) {
   if (messages.length === 0) {
     return <div className="py-6 text-center text-xs text-muted-foreground">等待辩论开始…</div>;
   }
@@ -116,13 +119,13 @@ export function DebateTimeline({ messages }: DebateTimelineProps) {
   const sortedRounds = [...rounds.entries()].sort(([a], [b]) => a - b);
 
   return (
-    <div className="relative flex flex-col gap-3">
+    <div className="relative flex flex-col gap-4">
       {/* vertical timeline line */}
       <div className="absolute bottom-0 left-[4.5px] top-0 w-px bg-border/60" />
 
       {sortedRounds.map(([round, msgs]) => (
-        <div key={round} className="flex flex-col gap-3">
-          <RoundDivider round={round} />
+        <div key={round} className="flex flex-col gap-4">
+          <RoundDivider round={round} total={totalRounds} />
           {msgs.map((msg, i) => (
             <MessageCard key={`${round}-${msg.role}-${i}`} message={msg} />
           ))}
@@ -130,7 +133,7 @@ export function DebateTimeline({ messages }: DebateTimelineProps) {
       ))}
 
       {verdict ? (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           <VerdictDivider />
           <MessageCard message={verdict} />
         </div>
