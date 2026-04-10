@@ -50,6 +50,15 @@ function stepStatusLabel(status: string) {
   return map[status] ?? status;
 }
 
+function workModeLabel(mode: string) {
+  const map: Record<string, string> = {
+    sequential: "顺序协作",
+    debate: "辩论模式",
+    simplified: "简化模式",
+  };
+  return map[mode] ?? mode;
+}
+
 export default function RunDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data: run, isLoading: runLoading } = useRun(id);
@@ -198,7 +207,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                         </Badge>
                       ) : step.work_mode ? (
                         <Badge variant="outline" className="text-[10px]">
-                          {step.work_mode}
+                          {workModeLabel(step.work_mode)}
                         </Badge>
                       ) : null}
                     </div>
