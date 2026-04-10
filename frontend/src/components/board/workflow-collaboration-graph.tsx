@@ -328,6 +328,11 @@ export function WorkflowCollaborationGraph({ model, selectedStepId, onSelectStep
 
   const { nodes, edges } = useMemo(() => buildGraphLayout(model), [model]);
 
+  const displayNodes = useMemo(
+    () => nodes.map((node) => ({ ...node, selected: node.id === selectedStepId })),
+    [nodes, selectedStepId]
+  );
+
   if (model.steps.length === 0) {
     return (
       <WorkspaceEmptyState
@@ -343,10 +348,7 @@ export function WorkflowCollaborationGraph({ model, selectedStepId, onSelectStep
     <div style={{ width: "100%", height }}>
       <ReactFlow
         colorMode={resolvedTheme === "dark" ? "dark" : "light"}
-        nodes={nodes.map((node) => ({
-          ...node,
-          selected: node.id === selectedStepId,
-        }))}
+        nodes={displayNodes}
         edges={edges}
         nodeTypes={nodeTypes}
         fitView
