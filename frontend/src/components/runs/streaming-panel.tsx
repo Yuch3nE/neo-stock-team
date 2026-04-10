@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Swords } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
 import { useRunStore } from "@/stores/run-store";
 import { runStatusLabel, runStatusVariant } from "@/lib/status";
@@ -26,13 +28,14 @@ export function StreamingPanel({ departmentId, stepId, title, workMode }: Stream
   const events = useRunStore((s) => s.events);
   const scrollRef = useRef<HTMLDivElement>(null);
   const statusMeta = getWorkspaceStatusMeta(stepStatus);
+  const [debateOpen, setDebateOpen] = useState(false);
 
   const debateMessages = useMemo(() => {
     if (workMode !== "debate") return [];
     return extractDebateMessages(events, departmentId);
   }, [workMode, events, departmentId]);
 
-  const isDebateMode = workMode === "debate" && debateMessages.length > 0;
+  const hasDebate = workMode === "debate" && debateMessages.length > 0;
 
   // 自动滚动到底部：直接操作 ScrollArea viewport
   useEffect(() => {
@@ -49,15 +52,21 @@ export function StreamingPanel({ departmentId, stepId, title, workMode }: Stream
           <span className="truncate text-sm font-medium">{title ?? departmentId}</span>
           {isStreaming && <Loader2 className={statusMeta.accentClassName + " h-3 w-3 animate-spin"} />}
         </div>
-        <Badge variant={stepStatus ? runStatusVariant(stepStatus) : "outline"} className="text-[10px]">
-          {stepStatus ? runStatusLabel(stepStatus) : "等待中"}
-        </Badge>
+        <div className="flex items-center gap-2">
+          {hasDebate ? (
+            <Button variant="outline" size="sm" className="h-6 gap-1 px-2 text-[10px]" onClick={() => setDebateOpen(true)}>
+              <Swords className="h-3 w-3" />
+              查看辩论
+            </Button>
+          ) : null}
+          <Badge variant={stepStatus ? runStatusVariant(stepStatus) : "outline"} className="text-[10px]">
+            {stepStatus ? runStatusLabel(stepStatus) : "等待中"}
+          </Badge>
+        </div>
       </div>
       <div ref={scrollRef} className="flex-1 overflow-hidden">
         <ScrollArea className="h-full p-3">
-        {isDebateMode ? (
-          <DebateTimeline messages={debateMessages} />
-        ) : delta ? (
+        {delta ? (
           <div>
             <MarkdownRenderer content={delta} className="text-xs" />
           </div>
@@ -71,6 +80,17 @@ export function StreamingPanel({ departmentId, stepId, title, workMode }: Stream
         )}
       </ScrollArea>
       </div>
+
+      {hasDebate ? (
+        <Dialog open={debateOpen} onOpenChange={setDebateOpen}>
+          <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{title ?? departmentId} — 辩论过程</DialogTitle>
+            </DialogHeader>
+            <DebateTimeline messages={debateMessages} />
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </div>
   );
 }
