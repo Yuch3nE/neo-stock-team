@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -9,19 +9,30 @@ import { useRunStore } from "@/stores/run-store";
 import { runStatusLabel, runStatusVariant } from "@/lib/status";
 import { MarkdownRenderer } from "@/components/reports/markdown-renderer";
 import { getWorkspaceStatusMeta } from "@/lib/workspace-status";
+import { DebateTimeline } from "@/components/board/debate-timeline";
+import { extractDebateMessages } from "@/lib/debate-messages";
 
 interface StreamingPanelProps {
   departmentId: string;
   stepId?: string;
   title?: string;
+  workMode?: string | null;
 }
 
-export function StreamingPanel({ departmentId, stepId, title }: StreamingPanelProps) {
+export function StreamingPanel({ departmentId, stepId, title, workMode }: StreamingPanelProps) {
   const delta = useRunStore((s) => s.streamingDeltas[departmentId] ?? "");
   const isStreaming = useRunStore((s) => s.streamingActive[departmentId] ?? false);
   const stepStatus = useRunStore((s) => (stepId ? s.stepStatuses[stepId] : null));
+  const events = useRunStore((s) => s.events);
   const scrollRef = useRef<HTMLDivElement>(null);
   const statusMeta = getWorkspaceStatusMeta(stepStatus);
+
+  const debateMessages = useMemo(() => {
+    if (workMode !== "debate") return [];
+    return extractDebateMessages(events, departmentId);
+  }, [workMode, events, departmentId]);
+
+  const isDebateMode = workMode === "debate" && debateMessages.length > 0;
 
   // 自动滚动到底部：直接操作 ScrollArea viewport
   useEffect(() => {
@@ -44,7 +55,9 @@ export function StreamingPanel({ departmentId, stepId, title }: StreamingPanelPr
       </div>
       <div ref={scrollRef} className="flex-1 overflow-hidden">
         <ScrollArea className="h-full p-3">
-        {delta ? (
+        {isDebateMode ? (
+          <DebateTimeline messages={debateMessages} />
+        ) : delta ? (
           <div>
             <MarkdownRenderer content={delta} className="text-xs" />
           </div>

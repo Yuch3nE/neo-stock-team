@@ -12,7 +12,7 @@ import type { StepConfig } from "@/types/api";
 
 interface RunSplitViewProps {
   steps: StepConfig[];
-  departments: Array<{ id: string; name: string }>;
+  departments: Array<{ id: string; name: string; work_mode?: string }>;
   collectorAttached?: boolean;
   collectorName?: string;
   heightClassName?: string;
@@ -85,7 +85,7 @@ export function RunSplitView({ steps, departments, collectorAttached, collectorN
                 : steps.find((s) => s.department === dept.id);
             return (
               <div key={dept.id} className="min-h-[250px] flex-1 overflow-hidden rounded-md border border-border/60 bg-background">
-                <StreamingPanel departmentId={dept.id} stepId={step?.id} title={dept.name} />
+                <StreamingPanel departmentId={dept.id} stepId={step?.id} title={dept.name} workMode={dept.work_mode} />
               </div>
             );
           })
