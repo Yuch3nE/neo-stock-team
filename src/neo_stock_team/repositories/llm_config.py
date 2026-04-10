@@ -26,6 +26,10 @@ async def get_llm_config(session: AsyncSession, config_id: str, owner_id: str | 
 
 
 async def create_llm_config(session: AsyncSession, *, owner_id: str, **kwargs) -> LLMConfig:
+    # 若该用户还没有任何模型，将第一个设为默认
+    existing = await list_llm_configs(session, owner_id=owner_id)
+    if not existing:
+        kwargs.setdefault("is_default", True)
     config = LLMConfig(owner_id=owner_id, **kwargs)
     session.add(config)
     await session.commit()

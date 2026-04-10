@@ -37,10 +37,48 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     except Exception:
         logger.exception("lifespan: failed to mark stale runs as interrupted")
 
+    # 启动：为未设置模型的 Agent/Collector 自动分配默认模型
+    try:
+        await _backfill_default_llm_config()
+    except Exception:
+        logger.exception("lifespan: failed to backfill default llm_config_id")
+
     yield
 
     # 关闭：释放数据库连接池
     await engine.dispose()
+
+
+async def _backfill_default_llm_config() -> None:
+    """将 llm_config_id 为空的 Agent/Collector 自动绑定到其 owner 的默认模型。"""
+    from sqlalchemy import select, update
+
+    from neo_stock_team.models.agent import Agent
+    from neo_stock_team.models.collector import Collector
+    from neo_stock_team.models.llm_config import LLMConfig
+
+    async with async_session_factory() as session:
+        # 查出每个用户的默认模型 {owner_id: config_id}
+        stmt = select(LLMConfig.owner_id, LLMConfig.id).where(
+            LLMConfig.is_default.is_(True), LLMConfig.is_active.is_(True)
+        )
+        defaults = {row[0]: row[1] for row in (await session.execute(stmt)).all()}
+        if not defaults:
+            return
+
+        updated = 0
+        for owner_id, config_id in defaults.items():
+            for model_cls in (Agent, Collector):
+                result = await session.execute(
+                    update(model_cls)
+                    .where(model_cls.owner_id == owner_id, model_cls.llm_config_id.is_(None))
+                    .values(llm_config_id=config_id)
+                )
+                updated += result.rowcount  # type: ignore[operator]
+
+        if updated:
+            await session.commit()
+            logger.info("lifespan: backfilled llm_config_id for %d agent(s)/collector(s)", updated)
 
 
 app = FastAPI(

@@ -57,8 +57,14 @@ export function AgentForm({
   const { data: apiTools } = useAPITools();
 
   const currentGuidancePrompt = guidancePromptValue ?? guidancePrompt;
-  const selectedLlmConfig = llmConfigs?.find((config) => config.id === llmConfigId) ?? null;
   const defaultLlmConfig = llmConfigs?.find((config) => config.is_default) ?? null;
+
+  // 未指定模型时自动选中默认模型
+  useEffect(() => {
+    if (!llmConfigId && defaultLlmConfig) {
+      setLlmConfigId(defaultLlmConfig.id);
+    }
+  }, [llmConfigId, defaultLlmConfig]);
 
   const toolEntries = useMemo(
     () => toolSourcesToEntries(toolSources, null, LOCAL_TOOLS, mcpServers ?? [], apiTools ?? []),
@@ -97,7 +103,7 @@ export function AgentForm({
       role_description: roleDescription || undefined,
       system_prompt: systemPrompt,
       guidance_prompt: currentGuidancePrompt || undefined,
-      llm_config_id: llmConfigId || undefined,
+      llm_config_id: llmConfigId || defaultLlmConfig?.id || undefined,
       tool_sources_json: toolSources.length ? toolSources : undefined,
     });
   }
@@ -118,17 +124,16 @@ export function AgentForm({
               <Field>
                 <FieldLabel>对话模型</FieldLabel>
                 <div className="flex items-center gap-2">
-                  <Select value={llmConfigId || "__none__"} onValueChange={(value) => setLlmConfigId(!value || value === "__none__" ? "" : value)} disabled={isLlmConfigsLoading}>
+                  <Select value={llmConfigId} onValueChange={(value) => setLlmConfigId(value ?? "")} disabled={isLlmConfigsLoading || !llmConfigs?.length}>
                     <SelectTrigger className="w-full">
-                      <span className={cn("truncate", !selectedLlmConfig && "text-muted-foreground")}>
-                        {isLlmConfigsLoading ? "加载模型..." : selectedLlmConfig?.name ?? (defaultLlmConfig ? `全局默认（${defaultLlmConfig.name}）` : "全局默认模型")}
+                      <span className="truncate">
+                        {isLlmConfigsLoading ? "加载模型..." : llmConfigs?.find((c) => c.id === llmConfigId)?.name ?? "请选择模型"}
                       </span>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none__">{defaultLlmConfig ? `全局默认（${defaultLlmConfig.name}）` : "全局默认模型"}</SelectItem>
                       {llmConfigs?.map((config) => (
                         <SelectItem key={config.id} value={config.id}>
-                          {config.name}
+                          {config.name}{config.is_default ? "（默认）" : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>

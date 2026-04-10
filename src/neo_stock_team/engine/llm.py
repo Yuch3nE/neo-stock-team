@@ -462,8 +462,9 @@ async def resolve_model_config(
                     reasoning=default_config.reasoning,
                 )
 
-    # 最终兜底 gpt-4o
-    return create_chat_model(ModelConfig(provider="openai", model="gpt-4o"))
+    # 最终兜底：用户未配置任何默认模型时抛出明确异常
+    msg = "未找到可用的 LLM 配置：请先在模型管理中添加模型并设置一个默认模型"
+    raise ValueError(msg)
 
 
 def _stringify_llm_content(content: Any) -> str:

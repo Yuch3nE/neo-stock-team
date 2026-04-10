@@ -87,7 +87,6 @@ class ProviderSettings(BaseModel):
 class ModelsConfig(BaseModel):
     """大模型供应商全局配置。"""
 
-    default: str = "openai/gpt-4o"  # 格式：<provider>/<model-id>
     openai: ProviderSettings = ProviderSettings()
     anthropic: ProviderSettings = ProviderSettings()
     deepseek: ProviderSettings = ProviderSettings()

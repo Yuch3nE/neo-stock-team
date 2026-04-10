@@ -103,7 +103,6 @@ auth:
 
 # 大模型供应商（按需填入至少一个 api_key）
 models:
-  default: "openai/gpt-4o"   # 格式：<provider>/<model-id>
   openai:
     api_key: ""
     base_url: ""             # 代理时填写

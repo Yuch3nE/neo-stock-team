@@ -33,8 +33,6 @@ auth:
 #   - deepseek reasoner:   仅需使用 deepseek-reasoner 模型，无需额外参数
 #   - dashscope qwq:       仅需使用 qwq-32b 模型，无需额外参数
 models:
-  default: "openai/gpt-4o"   # 格式：<provider>/<model-id>
-
   openai:
     api_key: ""
     base_url: ""             # 留空使用官方地址；代理时填写如 https://api.example.com/v1
