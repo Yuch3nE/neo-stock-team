@@ -93,7 +93,7 @@ export function WorkflowList() {
               <TableHead>名称</TableHead>
               <TableHead>描述</TableHead>
               <TableHead>步骤数</TableHead>
-              <TableHead>操作</TableHead>
+              <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -104,8 +104,8 @@ export function WorkflowList() {
                 <TableCell>
                   <Badge variant="outline">{workflow.steps.length} 个步骤</Badge>
                 </TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-1">
                     <Link href={`/workflows/${workflow.id}/run`}>
                       <Button size="icon-sm" variant="outline" title="运行">
                         <Play className="h-3.5 w-3.5" />

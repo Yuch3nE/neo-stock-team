@@ -85,7 +85,7 @@ export function DepartmentList() {
               <TableHead>工作模式</TableHead>
               <TableHead>成员数</TableHead>
               <TableHead>目标描述</TableHead>
-              <TableHead>操作</TableHead>
+              <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -99,8 +99,8 @@ export function DepartmentList() {
                 </TableCell>
                 <TableCell>{department.member_agent_ids.length}</TableCell>
                 <TableCell className="max-w-xs truncate text-muted-foreground">{department.objective ?? "—"}</TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-1">
                     <Link href={`/departments/${department.id}/edit`}>
                       <Button size="icon-sm" variant="ghost" title="编辑">
                         <Pencil className="h-3.5 w-3.5" />

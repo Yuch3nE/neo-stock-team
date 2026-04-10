@@ -82,7 +82,7 @@ export function CollectorList() {
               <TableHead>模型</TableHead>
               <TableHead>工具数</TableHead>
               <TableHead>专属工具数</TableHead>
-              <TableHead>操作</TableHead>
+              <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -101,8 +101,8 @@ export function CollectorList() {
                 </TableCell>
                 <TableCell>{collector.tool_sources_json?.length ?? 0}</TableCell>
                 <TableCell>{collector.exclusive_tool_sources_json?.length ?? 0}</TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-1">
                     <Link href={`/collectors/${collector.id}/edit`}>
                       <Button size="icon-sm" variant="ghost" title="编辑">
                         <Pencil className="h-3.5 w-3.5" />

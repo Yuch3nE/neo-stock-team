@@ -81,7 +81,7 @@ export function AgentList() {
               <TableHead>助手定位</TableHead>
               <TableHead>模型</TableHead>
               <TableHead>工具数</TableHead>
-              <TableHead>操作</TableHead>
+              <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -99,8 +99,8 @@ export function AgentList() {
                   )}
                 </TableCell>
                 <TableCell>{agent.tool_sources_json?.length ?? 0}</TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-1">
                     <Link href={`/agents/${agent.id}/edit`}>
                       <Button size="icon-sm" variant="ghost" title="编辑">
                         <Pencil className="h-3.5 w-3.5" />
