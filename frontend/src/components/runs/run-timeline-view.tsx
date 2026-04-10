@@ -23,6 +23,7 @@ const EVENT_LABELS: Record<string, string> = {
   "debate.judge_evaluation": "裁判评估",
   "debate.judge_verdict": "裁判裁决",
   "workflow.completed": "工作流完成",
+  "workflow.synthesizing": "报告归纳",
   "workflow.failed": "工作流失败",
   "workflow.cancelled": "工作流取消",
 };
@@ -62,6 +63,8 @@ function buildDescription(event_type: string, data: Record<string, unknown>): st
       return `${prefix}裁判做出裁决`;
     case "workflow.completed":
       return "工作流运行成功完成";
+    case "workflow.synthesizing":
+      return "正在归纳各部门结论，生成综合报告…";
     case "workflow.failed":
       return "工作流运行失败";
     case "workflow.cancelled":

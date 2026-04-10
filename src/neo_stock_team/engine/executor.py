@@ -36,6 +36,7 @@ from neo_stock_team.engine.events import (
 )
 from neo_stock_team.engine.graph import build_workflow_graph, run_workflow_graph, snapshot_workflow_config
 from neo_stock_team.engine.context_vars import WORKFLOW_OWNER_ID
+from neo_stock_team.engine.synthesizer import SYNTHESIZER_DEPARTMENT_ID, synthesize_workflow_report
 from neo_stock_team.engine.state import RunInfo
 from neo_stock_team.repositories.api_tool import get_api_tool
 from neo_stock_team.repositories.agent import list_agents
@@ -43,6 +44,7 @@ from neo_stock_team.repositories.collector import get_collector
 from neo_stock_team.repositories.department import list_departments
 from neo_stock_team.repositories.mcp_server import get_mcp_server
 from neo_stock_team.repositories.observability import insert_observability_event
+from neo_stock_team.repositories.result import create_result_doc
 from neo_stock_team.repositories.run import get_workflow_run, update_run_status
 from neo_stock_team.repositories.workflow import get_workflow
 from neo_stock_team.schemas.workflow import StepConfig
@@ -468,6 +470,34 @@ async def execute_workflow(
                 {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id, "failure_reason": failure_reason},
             )
         else:
+            # 9.5 自动归纳最终报告
+            try:
+                await _publish_workflow_event(
+                    workflow_run_id,
+                    "workflow.synthesizing",
+                    {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id},
+                )
+                async with async_session_factory() as session:
+                    report = await synthesize_workflow_report(
+                        final_state,
+                        session=session,
+                        event_emitter=event_emitter,
+                        workflow_run_id=workflow_run_id,
+                    )
+                    if report:
+                        await create_result_doc(
+                            session,
+                            workflow_run_id=workflow_run_id,
+                            source_type="workflow",
+                            source_id=workflow_id,
+                            doc_type="final_result",
+                            title="综合分析报告",
+                            content=report,
+                        )
+                        logger.info("execute_workflow %s: synthesized report (%d chars)", workflow_run_id, len(report))
+            except Exception:
+                logger.exception("execute_workflow %s: report synthesis failed, skipping", workflow_run_id)
+
             async with async_session_factory() as session:
                 run_rec = await get_workflow_run(session, workflow_run_id)
                 if run_rec is not None:
