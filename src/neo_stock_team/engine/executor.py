@@ -16,6 +16,7 @@ from typing import Any
 from neo_stock_team.config import get_settings
 from neo_stock_team.db.session import async_session_factory
 from neo_stock_team.engine.collector import collector_config_from_model
+from neo_stock_team.schemas.base import APP_TIMEZONE
 from neo_stock_team.engine.events import (
     AGENT_COMPLETED,
     AGENT_LLM_END,
@@ -349,6 +350,8 @@ async def execute_workflow(
                 return
 
             now = datetime.now(UTC)
+            local_now = now.astimezone(APP_TIMEZONE)
+            started_at_str = f"{local_now.year}年{local_now.month}月{local_now.day}日 {local_now.strftime('%H:%M:%S')}"
             await update_run_status(session, run_rec, status="running", started_at=now)
 
         # 发布 workflow.started 事件
@@ -417,7 +420,7 @@ async def execute_workflow(
             "user_input": user_input or "",
             "config_snapshot_hash": config_hash,
             "failure_reason": None,
-            "started_at": now.isoformat(),
+            "started_at": started_at_str,
         }
 
         # 8. 执行 graph（使用独立 session）
