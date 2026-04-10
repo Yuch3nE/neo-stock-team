@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import dagre from "@dagrejs/dagre";
-import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps, type NodeTypes } from "@xyflow/react";
+import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useTheme } from "next-themes";
 import { ArrowDown, ArrowUp, Bot, Brain, CircleDashed, Scale, Users } from "lucide-react";
@@ -170,7 +170,9 @@ function SpecialNode({ data }: NodeProps<SpecialFlowNode>) {
   );
 }
 
-const nodeTypes: NodeTypes = {
+// nodeTypes defined at module scope — avoids React Flow warning #002 in production.
+// For dev HMR, we also memoize in the component below.
+const _nodeTypes = {
   "workflow-step": WorkflowStepNode,
   special: SpecialNode,
 };
@@ -326,6 +328,7 @@ interface WorkflowCollaborationGraphProps {
 export function WorkflowCollaborationGraph({ model, selectedStepId, onSelectStep, height = 760 }: WorkflowCollaborationGraphProps) {
   const { resolvedTheme } = useTheme();
 
+  const nodeTypes = useMemo(() => _nodeTypes, []);
   const { nodes, edges } = useMemo(() => buildGraphLayout(model), [model]);
 
   const displayNodes = useMemo(
