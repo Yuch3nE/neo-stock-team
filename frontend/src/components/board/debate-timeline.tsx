@@ -84,9 +84,7 @@ function MessageCard({ message }: { message: DebateMessage }) {
           {message.isStreaming ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" /> : null}
         </div>
         {message.content ? (
-          <div className="prose prose-sm dark:prose-invert max-w-none">
-            <MarkdownRenderer content={message.content} />
-          </div>
+          <MarkdownRenderer content={message.content} />
         ) : (
           <div className="text-sm text-muted-foreground">{message.isStreaming ? "生成中…" : "等待输出…"}</div>
         )}
