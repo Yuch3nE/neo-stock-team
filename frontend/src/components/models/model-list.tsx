@@ -1,8 +1,8 @@
 "use client";
 
-import { Cpu, Edit2, Play, Star, Trash2 } from "lucide-react";
+import { CheckCircle2, Cpu, Edit2, Loader2, Play, Star, Trash2, XCircle } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { showErrorToast } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -21,17 +21,70 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useDeleteLLMConfig, useLLMConfigs, useSetDefaultLLMConfig } from "@/hooks/use-llm-configs";
+import { useDeleteLLMConfig, useLLMConfigs, useSetDefaultLLMConfig, useTestLLMConfig } from "@/hooks/use-llm-configs";
+import type { LLMConfigResponse, LLMTestResult } from "@/types/api";
 
 import { ProviderBadge } from "./provider-badge";
 import { ModelTestDialog } from "./model-test-dialog";
+
+type ConnStatus = { state: "idle" } | { state: "testing" } | { state: "done"; result: LLMTestResult };
+
+function ConnectivityBadge({ status }: { status: ConnStatus }) {
+  if (status.state === "idle") return <span className="text-xs text-muted-foreground">—</span>;
+  if (status.state === "testing") return <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />;
+  const { result } = status;
+  if (result.success) {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-emerald-600" title={result.model_response ? `回复: ${result.model_response.slice(0, 80)}` : "连接正常"}>
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        {result.latency_ms != null ? `${Math.round(result.latency_ms)}ms` : "正常"}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-destructive" title={result.error_message ?? "连接失败"}>
+      <XCircle className="h-3.5 w-3.5" />
+      不可用
+    </span>
+  );
+}
 
 export function ModelList() {
   const { data: models, isLoading } = useLLMConfigs();
   const deleteModel = useDeleteLLMConfig();
   const setDefault = useSetDefaultLLMConfig();
+  const testModel = useTestLLMConfig();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [testTarget, setTestTarget] = useState<string | null>(null);
+  const [connMap, setConnMap] = useState<Record<string, ConnStatus>>({});
+
+  const testConnectivity = useCallback(
+    async (model: LLMConfigResponse) => {
+      if (!model.is_active) return;
+      setConnMap((prev) => ({ ...prev, [model.id]: { state: "testing" } }));
+      try {
+        const result = await testModel.mutateAsync({ id: model.id, body: { prompt: "hi" } });
+        setConnMap((prev) => ({ ...prev, [model.id]: { state: "done", result } }));
+      } catch {
+        setConnMap((prev) => ({
+          ...prev,
+          [model.id]: { state: "done", result: { success: false, latency_ms: null, model_response: null, error_type: "NetworkError", error_message: "请求失败" } },
+        }));
+      }
+    },
+    [testModel],
+  );
+
+  // 模型列表加载后自动测试启用的模型
+  useEffect(() => {
+    if (!models?.length) return;
+    for (const model of models) {
+      if (model.is_active) {
+        testConnectivity(model);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [models]);
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -94,6 +147,7 @@ export function ModelList() {
               <TableHead>模型标识</TableHead>
               <TableHead>服务地址</TableHead>
               <TableHead>启用状态</TableHead>
+              <TableHead>连通性</TableHead>
               <TableHead>推理模式</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
@@ -120,6 +174,9 @@ export function ModelList() {
                 </TableCell>
                 <TableCell>
                   <Badge variant={model.is_active ? "default" : "outline"}>{model.is_active ? "启用" : "禁用"}</Badge>
+                </TableCell>
+                <TableCell>
+                  <ConnectivityBadge status={connMap[model.id] ?? { state: "idle" }} />
                 </TableCell>
                 <TableCell>
                   {model.reasoning?.enabled ? (
