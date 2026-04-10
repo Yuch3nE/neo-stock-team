@@ -30,12 +30,12 @@ export function StreamingPanel({ departmentId, stepId, title, workMode }: Stream
   const statusMeta = getWorkspaceStatusMeta(stepStatus);
   const [debateOpen, setDebateOpen] = useState(false);
 
-  const debateMessages = useMemo(() => {
-    if (workMode !== "debate") return [];
+  const debateExtraction = useMemo(() => {
+    if (workMode !== "debate") return { messages: [], fullTranscript: null };
     return extractDebateMessages(events, departmentId);
   }, [workMode, events, departmentId]);
 
-  const hasDebate = workMode === "debate" && debateMessages.length > 0;
+  const hasDebate = workMode === "debate" && (debateExtraction.messages.length > 0 || !!debateExtraction.fullTranscript);
 
   // 自动滚动到底部：直接操作 ScrollArea viewport
   useEffect(() => {
@@ -87,7 +87,11 @@ export function StreamingPanel({ departmentId, stepId, title, workMode }: Stream
             <DialogHeader>
               <DialogTitle>{title ?? departmentId} — 辩论过程</DialogTitle>
             </DialogHeader>
-            <DebateTimeline messages={debateMessages} />
+            {debateExtraction.messages.length > 0 ? (
+              <DebateTimeline messages={debateExtraction.messages} />
+            ) : debateExtraction.fullTranscript ? (
+              <MarkdownRenderer content={debateExtraction.fullTranscript} />
+            ) : null}
           </DialogContent>
         </Dialog>
       ) : null}

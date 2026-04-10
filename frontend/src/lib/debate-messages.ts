@@ -1,6 +1,12 @@
 import type { SSEEvent } from "@/types/api";
 import type { DebateMessage } from "@/lib/workflow-collaboration";
 
+export interface DebateExtraction {
+  messages: DebateMessage[];
+  /** 完整辩论记录（来自 department.completed final_result），用于旧数据 fallback */
+  fullTranscript: string | null;
+}
+
 /**
  * 从 SSE 事件数组中提取指定部门的辩论消息。
  * 用于历史运行详情页，从回放事件中重建辩论时间线。
@@ -8,9 +14,10 @@ import type { DebateMessage } from "@/lib/workflow-collaboration";
 export function extractDebateMessages(
   events: SSEEvent[],
   departmentId: string
-): DebateMessage[] {
+): DebateExtraction {
   const messages: DebateMessage[] = [];
   let currentRound = 1;
+  let fullTranscript: string | null = null;
   // agent_id → role mapping (bull/bear), tracked from member_start events
   const agentRoleMap = new Map<string, "bull" | "bear">();
   // agent_id → agent_name
@@ -124,7 +131,16 @@ export function extractDebateMessages(
       });
       continue;
     }
+
+    // Extract full transcript from department.completed
+    if (event_type === "department.completed") {
+      const full = typeof data.final_result === "string" ? data.final_result : null;
+      if (full) {
+        fullTranscript = full;
+      }
+      continue;
+    }
   }
 
-  return messages;
+  return { messages, fullTranscript };
 }

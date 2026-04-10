@@ -25,7 +25,7 @@ export function RunSplitView({ steps, departments, collectorAttached, collectorN
 
   // 合并 prop 传入的 departments 和 SSE 事件中发现的 departments（去重），collector 排最前，synthesizer 排最后
   const allDeptIds = new Set(departments.map((d) => d.id));
-  const merged = [...departments, ...discoveredDepartments.filter((d) => !allDeptIds.has(d.id))];
+  const merged: Array<{ id: string; name: string; work_mode?: string }> = [...departments, ...discoveredDepartments.filter((d) => !allDeptIds.has(d.id))];
   const mergedDepartments = merged.sort((a, b) => {
     if (a.id === "__collector__") return -1;
     if (b.id === "__collector__") return 1;
