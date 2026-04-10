@@ -112,7 +112,15 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
     docs?.find((doc) => doc.doc_type === "markdown") ??
     docs?.findLast((doc) => doc.doc_type === "final_result") ??
     null;
-  const attachments = docs?.filter((doc) => doc !== finalDoc) ?? [];
+  // 附件 = 剔除 workflow 级归纳后的全部文档（部门 final_result + data_attachment 均保留）
+  const attachments = docs?.filter((doc) => doc.source_type !== "workflow") ?? [];
+
+  // 报告来源标签
+  const reportSourceLabel = finalDoc
+    ? finalDoc.source_type === "workflow"
+      ? "由系统自动归纳生成"
+      : `来源：${sourceNameMap[finalDoc.source_id] ?? finalDoc.source_id}`
+    : null;
 
   if (runLoading) {
     return (
@@ -222,7 +230,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
 
         <TabsContent value="report" className="flex flex-col gap-6">
           {finalDoc ? (
-            <WorkspacePanel title={finalDoc.title ?? "最终报告"}>
+            <WorkspacePanel title={finalDoc.title ?? "最终报告"} description={reportSourceLabel ?? undefined}>
               <MarkdownRenderer content={finalDoc.content} />
             </WorkspacePanel>
           ) : run.status === "completed" ? (
