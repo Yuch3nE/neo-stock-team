@@ -147,7 +147,8 @@ function WorkflowStepNode({ data, selected }: NodeProps<WorkflowCollaborationNod
 /* ---------- Special node: start / end ---------- */
 
 const SPECIAL_NODE_WIDTH = 100;
-const SPECIAL_NODE_HEIGHT = 40;
+// py-2 (8px*2) + text-xs line-height (16px) = 32px actual rendered height
+const SPECIAL_NODE_HEIGHT = 32;
 
 type SpecialNodeData = { label: string; variant: "start" | "end" };
 type SpecialFlowNode = Node<SpecialNodeData, "special">;
@@ -178,8 +179,8 @@ const _nodeTypes = {
 };
 
 function estimateNodeHeight(step: WorkflowCollaborationStepModel) {
-  // Compact node: title row (~40px) + role icon row (~32px) + padding (~20px) + optional phase (~20px)
-  return step.currentPhase ? 112 : 92;
+  // py-3*2(24) + title-row(20) + mt-2.5(10) + role-row(24) = 78px; +phase-row mt-1(4)+text(14)=18px
+  return step.currentPhase ? 96 : 78;
 }
 
 function buildGraphLayout(model: WorkflowCollaborationModel) {
@@ -249,22 +250,32 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
     };
   });
 
-  // Layouted special nodes — use dagre's computed center Y directly
+  // Layouted special nodes — center Y is derived from the connected step nodes' dagre Y,
+  // NOT from dagre's own Y for the special node (which differs due to different node heights).
   const startPos = graph.node(START_ID);
   const endPos = graph.node(END_ID);
+
+  function connectedStepsCenterY(stepIds: string[], fallbackY: number) {
+    if (stepIds.length === 0) return fallbackY;
+    const sum = stepIds.reduce((acc, id) => acc + graph.node(id).y, 0);
+    return sum / stepIds.length;
+  }
+
+  const startCenterY = connectedStepsCenterY(rootStepIds, startPos.y);
+  const endCenterY = connectedStepsCenterY(leafStepIds, endPos.y);
 
   const specialNodes: SpecialFlowNode[] = [
     {
       id: START_ID,
       type: "special",
-      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: startPos.y - SPECIAL_NODE_HEIGHT / 2 },
+      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: startCenterY - SPECIAL_NODE_HEIGHT / 2 },
       data: { label: "开始", variant: "start" },
       draggable: false,
     },
     {
       id: END_ID,
       type: "special",
-      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: endPos.y - SPECIAL_NODE_HEIGHT / 2 },
+      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: endCenterY - SPECIAL_NODE_HEIGHT / 2 },
       data: { label: "结束", variant: "end" },
       draggable: false,
     },
