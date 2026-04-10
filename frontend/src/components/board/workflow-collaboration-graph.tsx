@@ -144,8 +144,35 @@ function WorkflowStepNode({ data, selected }: NodeProps<WorkflowCollaborationNod
   );
 }
 
+/* ---------- Special node: start / end ---------- */
+
+const SPECIAL_NODE_WIDTH = 100;
+const SPECIAL_NODE_HEIGHT = 40;
+
+type SpecialNodeData = { label: string; variant: "start" | "end" };
+type SpecialFlowNode = Node<SpecialNodeData, "special">;
+
+function SpecialNode({ data }: NodeProps<SpecialFlowNode>) {
+  const isStart = data.variant === "start";
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-center rounded-full border px-4 py-2 text-xs font-medium shadow-sm",
+        isStart
+          ? "border-primary/30 bg-primary/10 text-primary"
+          : "border-border/60 bg-muted/40 text-muted-foreground"
+      )}
+    >
+      {isStart && <Handle type="source" position={Position.Right} className="!invisible" />}
+      {!isStart && <Handle type="target" position={Position.Left} className="!invisible" />}
+      {data.label}
+    </div>
+  );
+}
+
 const nodeTypes: NodeTypes = {
   "workflow-step": WorkflowStepNode,
+  special: SpecialNode,
 };
 
 function estimateNodeHeight(step: WorkflowCollaborationStepModel) {
@@ -164,7 +191,8 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
     marginy: 16,
   });
 
-  const nodes: WorkflowCollaborationNode[] = model.steps.map((step) => ({
+  // Step nodes
+  const stepNodes: WorkflowCollaborationNode[] = model.steps.map((step) => ({
     id: step.stepId,
     type: "workflow-step",
     position: { x: 0, y: 0 },
@@ -172,23 +200,44 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
     draggable: false,
   }));
 
-  for (const node of nodes) {
+  for (const node of stepNodes) {
     graph.setNode(node.id, {
       width: NODE_WIDTH,
       height: estimateNodeHeight(node.data.step),
     });
   }
 
+  // Identify root and leaf step IDs
+  const targetIds = new Set(model.edges.map((e) => e.target));
+  const sourceIds = new Set(model.edges.map((e) => e.source));
+  const rootStepIds = model.steps.filter((s) => !targetIds.has(s.stepId)).map((s) => s.stepId);
+  const leafStepIds = model.steps.filter((s) => !sourceIds.has(s.stepId)).map((s) => s.stepId);
+
+  // Special start/end nodes
+  const START_ID = "__graph_start__";
+  const END_ID = "__graph_end__";
+  graph.setNode(START_ID, { width: SPECIAL_NODE_WIDTH, height: SPECIAL_NODE_HEIGHT });
+  graph.setNode(END_ID, { width: SPECIAL_NODE_WIDTH, height: SPECIAL_NODE_HEIGHT });
+
+  // Edges: start → roots, leaves → end
+  for (const rootId of rootStepIds) {
+    graph.setEdge(START_ID, rootId);
+  }
+  for (const leafId of leafStepIds) {
+    graph.setEdge(leafId, END_ID);
+  }
+
+  // Normal step edges
   for (const edge of model.edges) {
     graph.setEdge(edge.source, edge.target);
   }
 
   dagre.layout(graph);
 
-  const layoutedNodes = nodes.map((node) => {
+  // Layouted step nodes
+  const layoutedStepNodes = stepNodes.map((node) => {
     const positioned = graph.node(node.id);
     const height = estimateNodeHeight(node.data.step);
-
     return {
       ...node,
       position: {
@@ -198,11 +247,48 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
     };
   });
 
-  const layoutedEdges: Edge[] = model.edges.map((edge) => {
+  // Layouted special nodes
+  const startPos = graph.node(START_ID);
+  const endPos = graph.node(END_ID);
+  const specialNodes: SpecialFlowNode[] = [
+    {
+      id: START_ID,
+      type: "special",
+      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: startPos.y - SPECIAL_NODE_HEIGHT / 2 },
+      data: { label: "开始", variant: "start" },
+      draggable: false,
+    },
+    {
+      id: END_ID,
+      type: "special",
+      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: endPos.y - SPECIAL_NODE_HEIGHT / 2 },
+      data: { label: "结束", variant: "end" },
+      draggable: false,
+    },
+  ];
+
+  // All edges
+  const allEdgeDefs = [
+    ...model.edges.map((e) => ({ source: e.source, target: e.target })),
+    ...rootStepIds.map((id) => ({ source: START_ID, target: id })),
+    ...leafStepIds.map((id) => ({ source: id, target: END_ID })),
+  ];
+
+  const layoutedEdges: Edge[] = allEdgeDefs.map((edge) => {
     const sourceStep = model.steps.find((step) => step.stepId === edge.source);
     const isRunning = sourceStep?.status === "running";
     const isDone = sourceStep?.status === "completed";
-    const color = isDone ? "#10b981" : isRunning ? "#38bdf8" : "#94a3b8";
+    const isSpecialSource = edge.source === START_ID;
+    const isSpecialTarget = edge.target === END_ID;
+    const color = isSpecialSource
+      ? "#94a3b8"
+      : isSpecialTarget && isDone
+        ? "#10b981"
+        : isDone
+          ? "#10b981"
+          : isRunning
+            ? "#38bdf8"
+            : "#94a3b8";
 
     return {
       id: `${edge.source}->${edge.target}`,
@@ -225,7 +311,7 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
   });
 
   return {
-    nodes: layoutedNodes,
+    nodes: [...specialNodes, ...layoutedStepNodes],
     edges: layoutedEdges,
   };
 }

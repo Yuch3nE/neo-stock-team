@@ -171,5 +171,6 @@ export function filterWorkflowCollaborationModel(model: WorkflowCollaborationMod
   return {
     steps: model.steps.filter((step) => visibleStepIds.has(step.stepId)),
     edges: model.edges.filter((edge: WorkflowCollaborationEdgeModel) => visibleStepIds.has(edge.source) && visibleStepIds.has(edge.target)),
+    collectorStepId: model.collectorStepId && visibleStepIds.has(model.collectorStepId) ? model.collectorStepId : null,
   };
 }

@@ -13,11 +13,12 @@ interface WorkflowCollaborationWorkbenchProps {
   steps: StepConfig[];
   departments: DepartmentResponse[];
   agents: AgentResponse[];
+  collectorId?: string | null;
   stepStatuses: Record<string, string>;
   stepRuns?: StepRunResponse[];
 }
 
-export function WorkflowCollaborationWorkbench({ steps, departments, agents, stepStatuses, stepRuns }: WorkflowCollaborationWorkbenchProps) {
+export function WorkflowCollaborationWorkbench({ steps, departments, agents, collectorId, stepStatuses, stepRuns }: WorkflowCollaborationWorkbenchProps) {
   const events = useRunStore((state) => state.events);
   const [pinnedStepId, setPinnedStepId] = useState<string | null>(null);
 
@@ -27,11 +28,12 @@ export function WorkflowCollaborationWorkbench({ steps, departments, agents, ste
         steps,
         departments,
         agents,
+        collectorId,
         stepStatuses,
         stepRuns,
         events,
       }),
-    [agents, departments, events, stepRuns, stepStatuses, steps]
+    [agents, collectorId, departments, events, stepRuns, stepStatuses, steps]
   );
 
   const runningStepId = useMemo(() => model.steps.find((step) => step.status === "running")?.stepId ?? null, [model.steps]);

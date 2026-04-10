@@ -38,6 +38,7 @@ export interface WorkflowCollaborationEdgeModel {
 export interface WorkflowCollaborationModel {
   steps: WorkflowCollaborationStepModel[];
   edges: WorkflowCollaborationEdgeModel[];
+  collectorStepId: string | null;
 }
 
 interface RoleBlueprint {
@@ -55,6 +56,7 @@ interface BuildWorkflowCollaborationModelArgs {
   steps: StepConfig[];
   departments: DepartmentResponse[];
   agents: AgentResponse[];
+  collectorId?: string | null;
   stepStatuses?: Record<string, string>;
   stepRuns?: StepRunResponse[];
   events?: SSEEvent[];
@@ -492,6 +494,7 @@ export function buildWorkflowCollaborationModel({
   steps,
   departments,
   agents,
+  collectorId,
   stepStatuses,
   stepRuns,
   events = [],
@@ -500,8 +503,44 @@ export function buildWorkflowCollaborationModel({
   const agentMap = new Map(agents.map((agent) => [agent.id, agent]));
   const stepRunMap = new Map((stepRuns ?? []).map((stepRun) => [stepRun.step_id, stepRun]));
 
+  const COLLECTOR_STEP_ID = "__collector__";
+  const hasCollector = Boolean(collectorId);
+  const collectorStepRun = stepRunMap.get(COLLECTOR_STEP_ID);
+
   const stepModels = new Map<string, WorkflowCollaborationStepModel>();
   const departmentToStepId = new Map<string, string>();
+
+  // Add collector step if workflow has a collector configured
+  if (hasCollector) {
+    const collectorAgent = collectorId ? agentMap.get(collectorId) : undefined;
+    const collectorModel: WorkflowCollaborationStepModel = {
+      stepId: COLLECTOR_STEP_ID,
+      title: collectorAgent?.name ?? "数据采集",
+      subtitle: "汇总前置数据",
+      status: stepStatuses?.[COLLECTOR_STEP_ID] ?? collectorStepRun?.status ?? "pending",
+      workMode: "collector",
+      currentPhase: collectorStepRun?.current_phase ?? null,
+      roles: [
+        {
+          key: `${COLLECTOR_STEP_ID}:collector`,
+          kind: "agent",
+          team: null,
+          agentId: collectorId ?? null,
+          agentName: collectorAgent?.name ?? "Collector",
+          title: collectorAgent?.name ?? "数据采集",
+          subtitle: "汇总前置数据",
+          status: "pending",
+          isStreaming: false,
+          content: "",
+          order: 0,
+        },
+      ],
+      currentRoleKey: null,
+      outputUpdatedAtSeq: 0,
+    };
+    stepModels.set(COLLECTOR_STEP_ID, collectorModel);
+    departmentToStepId.set(COLLECTOR_STEP_ID, COLLECTOR_STEP_ID);
+  }
 
   for (const step of steps) {
     const department = step.department ? departmentMap.get(step.department) : undefined;
@@ -517,13 +556,14 @@ export function buildWorkflowCollaborationModel({
 
   applyEventsToSteps(stepModels, departmentToStepId, events);
 
-  const normalizedSteps = steps.map((step) => {
-    const stepModel = stepModels.get(step.id);
+  const allStepIds = hasCollector ? [COLLECTOR_STEP_ID, ...steps.map((s) => s.id)] : steps.map((s) => s.id);
+  const normalizedSteps = allStepIds.map((stepId) => {
+    const stepModel = stepModels.get(stepId);
     if (!stepModel) {
-      throw new Error(`Missing collaboration step model for ${step.id}`);
+      throw new Error(`Missing collaboration step model for ${stepId}`);
     }
 
-    stepModel.status = stepStatuses?.[step.id] ?? stepModel.status;
+    stepModel.status = stepStatuses?.[stepId] ?? stepModel.status;
     const normalizedStatus = toCollaborationStatus(stepModel.status);
     if (normalizedStatus === "failed") {
       for (const role of stepModel.roles) {
@@ -537,17 +577,30 @@ export function buildWorkflowCollaborationModel({
     return stepModel;
   });
 
-  const edges = steps.flatMap((step) =>
-    step.depends_on
-      .filter((dependency) => dependency !== "__start__" && dependency !== "__end__")
-      .map((dependency) => ({
-        source: dependency,
-        target: step.id,
-      }))
-  );
+  // Build edges: collector → all root steps, then normal dependency edges
+  const edges: WorkflowCollaborationEdgeModel[] = [];
+
+  if (hasCollector) {
+    // Find root steps (no dependencies or only depend on __start__/__collector__)
+    const rootStepIds = steps
+      .filter((step) => step.depends_on.every((dep) => dep === "__start__" || dep === "__end__" || dep === COLLECTOR_STEP_ID))
+      .map((step) => step.id);
+    for (const rootId of rootStepIds) {
+      edges.push({ source: COLLECTOR_STEP_ID, target: rootId });
+    }
+  }
+
+  // Normal dependency edges (excluding virtual nodes and collector refs)
+  for (const step of steps) {
+    for (const dep of step.depends_on) {
+      if (dep === "__start__" || dep === "__end__" || dep === COLLECTOR_STEP_ID) continue;
+      edges.push({ source: dep, target: step.id });
+    }
+  }
 
   return {
     steps: normalizedSteps,
     edges,
+    collectorStepId: hasCollector ? COLLECTOR_STEP_ID : null,
   };
 }

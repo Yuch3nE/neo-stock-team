@@ -217,6 +217,7 @@ export default function BoardPage() {
             steps={selectedWorkflow.steps}
             departments={departments ?? []}
             agents={agents ?? []}
+            collectorId={selectedWorkflow.collector_id}
             stepStatuses={mergedStepStatuses}
             stepRuns={runSteps}
           />
