@@ -385,6 +385,7 @@ export interface WorkflowCreate {
   collector_id?: string;
   steps?: StepConfig[];
   topology?: Record<string, unknown>;
+  report_prompt?: string;
 }
 
 export interface WorkflowUpdate {
@@ -393,6 +394,7 @@ export interface WorkflowUpdate {
   collector_id?: string;
   steps?: StepConfig[];
   topology?: Record<string, unknown>;
+  report_prompt?: string;
 }
 
 export interface WorkflowResponse {
@@ -402,6 +404,7 @@ export interface WorkflowResponse {
   collector_id: string | null;
   steps: StepConfig[];
   topology: Record<string, unknown> | null;
+  report_prompt: string | null;
   owner_id: string;
   created_at: string;
   updated_at: string;

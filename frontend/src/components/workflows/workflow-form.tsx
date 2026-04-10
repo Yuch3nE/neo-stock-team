@@ -39,6 +39,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [collectorId, setCollectorId] = useState(initial?.collector_id ?? "");
+  const [reportPrompt, setReportPrompt] = useState(initial?.report_prompt ?? "");
   const [steps, setSteps] = useState<StepConfig[]>(() => {
     if (!initial?.steps) return [];
     return initial.steps.map((step) => {
@@ -64,6 +65,7 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
       description: description || undefined,
       collector_id: collectorId || undefined,
       steps: cleanSteps,
+      report_prompt: reportPrompt || undefined,
     });
   }
 
@@ -156,6 +158,17 @@ export function WorkflowForm({ initial, onSubmit, loading, submitLabel = "保存
                   onChange={(event) => setDescription(event.target.value)}
                   rows={2}
                   placeholder="可选，描述流程的用途…"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="report-prompt">报告归纳 Prompt</FieldLabel>
+                <Textarea
+                  id="report-prompt"
+                  value={reportPrompt}
+                  onChange={(event) => setReportPrompt(event.target.value)}
+                  rows={5}
+                  placeholder="可选，自定义最终报告的生成 Prompt（System Message）。留空则使用系统内置报告模板。"
+                  className="font-mono text-xs"
                 />
               </Field>
               <Field>
