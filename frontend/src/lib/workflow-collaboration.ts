@@ -405,8 +405,10 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
         const msg = step.debateMessages.find((m) => m.round === round && m.role === role.team);
         if (msg) {
           msg.isStreaming = false;
-          if (!msg.content && typeof data.output_preview === "string") {
-            msg.content = data.output_preview;
+          if (!msg.content) {
+            const full = typeof data.output === "string" ? data.output : null;
+            const preview = typeof data.output_preview === "string" ? data.output_preview : null;
+            msg.content = full || preview || "";
           }
         }
       }
@@ -498,16 +500,20 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
       }
       role.status = "running";
       role.isStreaming = false;
-      if (!role.content && typeof data.evaluation_preview === "string") {
-        role.content = data.evaluation_preview;
+      if (!role.content) {
+        const full = typeof data.evaluation === "string" ? data.evaluation : null;
+        const preview = typeof data.evaluation_preview === "string" ? data.evaluation_preview : null;
+        if (full || preview) role.content = full || preview || "";
       }
       // Create judge round message
       if (step.workMode === "debate") {
         const round = typeof data.round === "number" ? data.round : (debateRound.get(step.stepId) ?? 1);
         const msg = upsertDebateMessage(step, round, "judge", role.agentName, false);
         msg.isStreaming = false;
-        if (!msg.content && typeof data.evaluation_preview === "string") {
-          msg.content = data.evaluation_preview;
+        if (!msg.content) {
+          const full = typeof data.evaluation === "string" ? data.evaluation : null;
+          const preview = typeof data.evaluation_preview === "string" ? data.evaluation_preview : null;
+          msg.content = full || preview || "";
         }
       }
       activeRoleKeys.set(step.stepId, null);
@@ -523,15 +529,19 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
       }
       role.status = "completed";
       role.isStreaming = false;
-      if (!role.content && typeof data.verdict_preview === "string") {
-        role.content = data.verdict_preview;
+      if (!role.content) {
+        const full = typeof data.verdict === "string" ? data.verdict : null;
+        const preview = typeof data.verdict_preview === "string" ? data.verdict_preview : null;
+        if (full || preview) role.content = full || preview || "";
       }
       // Create verdict message
       if (step.workMode === "debate") {
         const msg = upsertDebateMessage(step, -1, "judge", role.agentName, true);
         msg.isStreaming = false;
-        if (!msg.content && typeof data.verdict_preview === "string") {
-          msg.content = data.verdict_preview;
+        if (!msg.content) {
+          const full = typeof data.verdict === "string" ? data.verdict : null;
+          const preview = typeof data.verdict_preview === "string" ? data.verdict_preview : null;
+          msg.content = full || preview || "";
         }
       }
       activeRoleKeys.set(step.stepId, null);

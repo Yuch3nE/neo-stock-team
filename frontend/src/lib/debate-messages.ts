@@ -68,9 +68,11 @@ export function extractDebateMessages(
         : messages.findLast((m) => m.isStreaming);
       if (msg) {
         msg.isStreaming = false;
-        // If no streaming content, use output_preview
-        if (!msg.content && typeof data.output_preview === "string") {
-          msg.content = data.output_preview;
+        // Prefer full output over preview
+        if (!msg.content) {
+          const full = typeof data.output === "string" ? data.output : null;
+          const preview = typeof data.output_preview === "string" ? data.output_preview : null;
+          msg.content = full || preview || "";
         }
       }
       if (agentId === activeAgentId) activeAgentId = null;
@@ -95,11 +97,13 @@ export function extractDebateMessages(
 
     if (event_type === "debate.judge_evaluation") {
       const judgeName = agentNameMap.get(data.judge_id as string) || "裁判";
+      const full = typeof data.evaluation === "string" ? data.evaluation : null;
+      const preview = typeof data.evaluation_preview === "string" ? data.evaluation_preview : null;
       messages.push({
         round: currentRound,
         role: "judge",
         agentName: judgeName,
-        content: typeof data.evaluation_preview === "string" ? data.evaluation_preview : "",
+        content: full || preview || "",
         isVerdict: false,
         isStreaming: false,
       });
@@ -108,11 +112,13 @@ export function extractDebateMessages(
 
     if (event_type === "debate.judge_verdict") {
       const judgeName = agentNameMap.get(data.judge_id as string) || "裁判";
+      const full = typeof data.verdict === "string" ? data.verdict : null;
+      const preview = typeof data.verdict_preview === "string" ? data.verdict_preview : null;
       messages.push({
         round: -1,
         role: "judge",
         agentName: judgeName,
-        content: typeof data.verdict_preview === "string" ? data.verdict_preview : "",
+        content: full || preview || "",
         isVerdict: true,
         isStreaming: false,
       });

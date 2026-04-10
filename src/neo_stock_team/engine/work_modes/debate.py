@@ -173,7 +173,7 @@ class DebateMode(WorkMode):
             if event_emitter:
                 event_emitter.emit(
                     DEPARTMENT_MEMBER_COMPLETED,
-                    {"agent_id": bull_id, "agent_name": bull_agent.name, "output_preview": latest_bull_arg[:200]},
+                    {"agent_id": bull_id, "agent_name": bull_agent.name, "output_preview": latest_bull_arg[:200], "output": latest_bull_arg},
                 )
 
             # --- Bear 发言 ---
@@ -218,7 +218,7 @@ class DebateMode(WorkMode):
             if event_emitter:
                 event_emitter.emit(
                     DEPARTMENT_MEMBER_COMPLETED,
-                    {"agent_id": bear_id, "agent_name": bear_agent.name, "output_preview": latest_bear_arg[:200]},
+                    {"agent_id": bear_id, "agent_name": bear_agent.name, "output_preview": latest_bear_arg[:200], "output": latest_bear_arg},
                 )
 
             # --- Judge 轮间评判 ---
@@ -254,6 +254,7 @@ class DebateMode(WorkMode):
                         "round": round_num,
                         "judge_id": judge_id,
                         "evaluation_preview": latest_judge_eval[:200],
+                        "evaluation": latest_judge_eval,
                     },
                 )
 
@@ -291,6 +292,7 @@ class DebateMode(WorkMode):
                 {
                     "judge_id": judge_id,
                     "verdict_preview": judge_verdict_result.output[:200],
+                    "verdict": judge_verdict_result.output,
                 },
             )
 
