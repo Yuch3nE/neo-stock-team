@@ -94,6 +94,8 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
     <div
       className={[
         "prose prose-sm dark:prose-invert max-w-none",
+        // 消除首个子元素的顶部间距
+        "[&>*:first-child]:mt-0",
         // 标题
         "prose-headings:font-semibold prose-headings:tracking-tight",
         "prose-h1:text-xl prose-h1:border-b prose-h1:border-border prose-h1:pb-2 prose-h1:mb-4",
