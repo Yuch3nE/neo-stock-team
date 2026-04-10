@@ -66,6 +66,9 @@ build-backend = "uv_build"
 asyncio_mode = "auto"
 testpaths = ["tests"]
 
+[tool.uv]
+env-file = ".env"
+
 [tool.pyright]
 pythonVersion = "3.12"
 typeCheckingMode = "basic"
