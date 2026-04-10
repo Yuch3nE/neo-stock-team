@@ -5,6 +5,8 @@ export interface DebateExtraction {
   messages: DebateMessage[];
   /** 完整辩论记录（来自 department.completed final_result），用于旧数据 fallback */
   fullTranscript: string | null;
+  /** 消息内容是否来自完整数据源（streaming_delta 或 output 全文字段） */
+  hasFullContent: boolean;
 }
 
 /**
@@ -18,6 +20,7 @@ export function extractDebateMessages(
   const messages: DebateMessage[] = [];
   let currentRound = 1;
   let fullTranscript: string | null = null;
+  let hasFullContent = false;
   // agent_id → role mapping (bull/bear), tracked from member_start events
   const agentRoleMap = new Map<string, "bull" | "bear">();
   // agent_id → agent_name
@@ -63,6 +66,7 @@ export function extractDebateMessages(
       const lastMsg = messages.findLast((m) => m.isStreaming);
       if (lastMsg) {
         lastMsg.content += (data.delta as string) ?? "";
+        hasFullContent = true;
       }
       continue;
     }
@@ -79,6 +83,7 @@ export function extractDebateMessages(
         if (!msg.content) {
           const full = typeof data.output === "string" ? data.output : null;
           const preview = typeof data.output_preview === "string" ? data.output_preview : null;
+          if (full) hasFullContent = true;
           msg.content = full || preview || "";
         }
       }
@@ -142,5 +147,5 @@ export function extractDebateMessages(
     }
   }
 
-  return { messages, fullTranscript };
+  return { messages, fullTranscript, hasFullContent };
 }

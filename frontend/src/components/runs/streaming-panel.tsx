@@ -31,7 +31,7 @@ export function StreamingPanel({ departmentId, stepId, title, workMode }: Stream
   const [debateOpen, setDebateOpen] = useState(false);
 
   const debateExtraction = useMemo(() => {
-    if (workMode !== "debate") return { messages: [], fullTranscript: null };
+    if (workMode !== "debate") return { messages: [], fullTranscript: null, hasFullContent: false };
     return extractDebateMessages(events, departmentId);
   }, [workMode, events, departmentId]);
 
@@ -87,10 +87,12 @@ export function StreamingPanel({ departmentId, stepId, title, workMode }: Stream
             <DialogHeader>
               <DialogTitle>{title ?? departmentId} — 辩论过程</DialogTitle>
             </DialogHeader>
-            {debateExtraction.messages.length > 0 ? (
+            {debateExtraction.hasFullContent && debateExtraction.messages.length > 0 ? (
               <DebateTimeline messages={debateExtraction.messages} />
             ) : debateExtraction.fullTranscript ? (
               <MarkdownRenderer content={debateExtraction.fullTranscript} />
+            ) : debateExtraction.messages.length > 0 ? (
+              <DebateTimeline messages={debateExtraction.messages} />
             ) : null}
           </DialogContent>
         </Dialog>
