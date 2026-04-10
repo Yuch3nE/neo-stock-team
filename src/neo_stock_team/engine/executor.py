@@ -64,7 +64,6 @@ _STREAMING_ONLY_EVENTS: frozenset[str] = frozenset(
         AGENT_LLM_END,
         AGENT_TOOL_CALLING,
         AGENT_TOOL_RESULT,
-        DEBATE_JUDGE_EVALUATION,
     }
 )
 
@@ -78,6 +77,7 @@ _PERSISTENT_EVENTS: frozenset[str] = frozenset(
         DEPARTMENT_COMPLETED,
         AGENT_COMPLETED,
         DEBATE_ROUND_START,
+        DEBATE_JUDGE_EVALUATION,
         DEBATE_JUDGE_VERDICT,
     }
 )
