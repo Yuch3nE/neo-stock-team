@@ -465,7 +465,7 @@ async def execute_workflow(
             await _publish_workflow_event(
                 workflow_run_id,
                 "workflow.failed",
-                {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id},
+                {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id, "failure_reason": failure_reason},
             )
         else:
             async with async_session_factory() as session:
@@ -513,7 +513,7 @@ async def execute_workflow(
             await _publish_workflow_event(
                 workflow_run_id,
                 "workflow.failed",
-                {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id},
+                {"workflow_id": workflow_id, "workflow_run_id": workflow_run_id, "failure_reason": f"未捕获异常: {type(exc).__name__}: {exc}"},
             )
         except Exception:
             logger.exception("execute_workflow: error marking run failed")
