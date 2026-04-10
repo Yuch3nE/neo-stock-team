@@ -96,6 +96,11 @@ export const useRunStore = create<RunStreamState>((set) => ({
         if (stepId) newStepStatuses[stepId] = (data.failed as boolean) ? "failed" : "completed";
         const deptId = (data.department_id as string) ?? "unknown";
         newStreamingActive[deptId] = false;
+        // 断线重连或页面刷新时，从持久化事件恢复输出内容
+        const finalResult = data.final_result as string | undefined;
+        if (finalResult && !newDeltas[deptId]) {
+          newDeltas[deptId] = finalResult;
+        }
       }
 
       return {

@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, FileText, GitFork } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkspaceEmptyState } from "@/components/workspace/workspace-empty-state";
 import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";
+import { useCollectors } from "@/hooks/use-collectors";
 import { useDepartments } from "@/hooks/use-departments";
 import { useRun, useRunDocs, useRunSteps } from "@/hooks/use-runs";
 import { useSSE } from "@/hooks/use-sse";
@@ -56,6 +57,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   const { data: docs } = useRunDocs(id);
   const { data: workflow } = useWorkflow(run?.workflow_id ?? "");
   const { data: departments } = useDepartments();
+  const { data: collectors } = useCollectors();
   const [sseLoaded, setSseLoaded] = useState(false);
 
   const { startRun: storeStartRun, clearRun } = useRunStore();
@@ -86,6 +88,18 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   const usedDeptIds = workflow?.steps.filter((step) => step.department).map((step) => step.department!) ?? [];
   const usedDepts = departments?.filter((department) => usedDeptIds.includes(department.id)) ?? [];
   const collectorAttached = !!(workflow?.collector_id);
+
+  // 部门/collector 名称查找表
+  const deptNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (departments) departments.forEach((d) => (map[d.id] = d.name));
+    return map;
+  }, [departments]);
+  const collectorNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (collectors) collectors.forEach((c) => (map[c.id] = c.name));
+    return map;
+  }, [collectors]);
 
   const finalDoc = docs?.find((doc) => doc.doc_type === "markdown" || doc.source_type === "workflow");
   const attachments = docs?.filter((doc) => doc !== finalDoc) ?? [];
@@ -136,19 +150,29 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           {workflow ? (
             <WorkspacePanel title={`执行 DAG · ${workflow.name}`}>
               <div className="h-[420px] rounded-md border border-border/60 bg-muted/30">
-                <DagPreview steps={workflow.steps} stepStatuses={mergedStepStatuses} collectorAttached={collectorAttached} />
+                <DagPreview steps={workflow.steps} stepStatuses={mergedStepStatuses} collectorAttached={collectorAttached} collectorName={workflow.collector_id ? collectorNameMap[workflow.collector_id] : undefined} />
               </div>
             </WorkspacePanel>
           ) : null}
 
           {steps && steps.length > 0 ? (
-            <WorkspacePanel title="节点执行状态">
+            <WorkspacePanel title="部门执行状态">
               <div className="flex flex-col gap-2">
-                {steps.map((step) => (
+                {steps.map((step) => {
+                  const displayName = step.collector_id
+                    ? collectorNameMap[step.collector_id] ?? step.collector_id
+                    : step.department_id
+                      ? deptNameMap[step.department_id] ?? step.department_id
+                      : step.step_id;
+                  return (
                   <div key={step.id} className="flex items-center justify-between border-b border-border/50 py-1.5 text-sm last:border-0">
                     <div className="flex items-center gap-3">
-                      <span className="font-medium">{step.step_id}</span>
-                      {step.work_mode ? (
+                      <span className="font-medium">{displayName}</span>
+                      {step.collector_id ? (
+                        <Badge variant="outline" className="text-[10px]">
+                          采集器
+                        </Badge>
+                      ) : step.work_mode ? (
                         <Badge variant="outline" className="text-[10px]">
                           {step.work_mode}
                         </Badge>
@@ -161,7 +185,8 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                       </Badge>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </WorkspacePanel>
           ) : null}
@@ -176,7 +201,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
         </TabsContent>
 
         <TabsContent value="stream">
-          <RunSplitView steps={workflow?.steps ?? []} departments={usedDepts} collectorAttached={collectorAttached} />
+          <RunSplitView steps={workflow?.steps ?? []} departments={usedDepts} collectorAttached={collectorAttached} collectorName={workflow?.collector_id ? collectorNameMap[workflow.collector_id] : undefined} />
         </TabsContent>
 
         <TabsContent value="timeline">

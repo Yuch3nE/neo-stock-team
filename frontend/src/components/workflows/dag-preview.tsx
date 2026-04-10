@@ -23,6 +23,7 @@ import { useAgents } from "@/hooks/use-agents";
 interface DagPreviewProps {
   steps: StepConfig[];
   collectorAttached?: boolean;
+  collectorName?: string;
   stepStatuses?: Record<string, string>;
   onNodeClick?: (stepId: string) => void;
   onEdgeCreate?: (source: string, target: string) => void;
@@ -53,7 +54,8 @@ function buildGraph(
   deptMap: Record<string, string>,
   agentMap: Record<string, string>,
   deptFullMap: Record<string, DepartmentResponse>,
-  selectedStepId?: string | null
+  selectedStepId?: string | null,
+  collectorName?: string,
 ) {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
@@ -255,6 +257,9 @@ function buildGraph(
   };
   nodes.unshift(startNode);
   if (collectorAttached) {
+    const collectorStatus = stepStatuses?.["__collector__"];
+    const collectorStyle = getStatusStyle(collectorStatus);
+    const displayCollectorName = collectorName || "Collector";
     nodes.push({
       id: collectorNodeId,
       type: "default",
@@ -263,9 +268,29 @@ function buildGraph(
       targetPosition: Position.Left,
       data: {
         label: (
-          <div className="flex h-full w-full flex-col justify-center rounded-[12px] border border-amber-300 bg-amber-50 px-4 text-left text-amber-950 shadow-sm dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-            <div className="text-sm font-semibold tracking-wide">Collector</div>
-            <div className="mt-1 text-xs opacity-80">系统前置节点</div>
+          <div className="relative flex h-full w-full flex-col justify-center rounded-[12px] border border-amber-300 bg-amber-50 px-4 text-left text-amber-950 shadow-sm dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+            {/* 侧边状态指示条 */}
+            <div className="absolute top-0 bottom-0 left-0 w-[6px] rounded-l-[12px]" style={{ backgroundColor: collectorStyle.border }} />
+            <div className="flex items-center justify-between gap-2 pl-2">
+              <span className="truncate text-sm font-semibold tracking-wide">{displayCollectorName}</span>
+              <span
+                className="flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap"
+                style={{
+                  backgroundColor: collectorStyle.background === "transparent" ? "#f1f5f9" : collectorStyle.background,
+                  color: collectorStyle.border === "#cbd5e1" ? "#64748b" : collectorStyle.border,
+                  border: `1px solid ${collectorStyle.border}40`,
+                }}
+              >
+                <span className="relative flex h-2 w-2">
+                  {collectorStatus === "running" && (
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" style={{ backgroundColor: collectorStyle.border }}></span>
+                  )}
+                  <span className="relative inline-flex h-2 w-2 rounded-full" style={{ backgroundColor: collectorStyle.border }}></span>
+                </span>
+                {collectorStyle.text}
+              </span>
+            </div>
+            <div className="mt-1 pl-2 text-xs opacity-80">数据采集器</div>
           </div>
         ),
       },
@@ -276,7 +301,7 @@ function buildGraph(
         height: 76,
         boxShadow: "0 8px 20px rgba(245,158,11,0.12)",
         padding: 0,
-        cursor: "default",
+        cursor: "pointer",
       },
     });
     edges.push({
@@ -321,6 +346,7 @@ function buildGraph(
 export function DagPreview({
   steps,
   collectorAttached = false,
+  collectorName,
   stepStatuses,
   onNodeClick,
   onEdgeCreate,
@@ -353,10 +379,10 @@ export function DagPreview({
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
   const rebuild = useCallback(() => {
-    const { nodes: n, edges: e } = buildGraph(steps, collectorAttached, stepStatuses, deptMap, agentMap, deptFullMap, selectedStepId);
+    const { nodes: n, edges: e } = buildGraph(steps, collectorAttached, stepStatuses, deptMap, agentMap, deptFullMap, selectedStepId, collectorName);
     setNodes(n);
     setEdges(e);
-  }, [steps, collectorAttached, stepStatuses, deptMap, agentMap, deptFullMap, selectedStepId, setNodes, setEdges]);
+  }, [steps, collectorAttached, stepStatuses, deptMap, agentMap, deptFullMap, selectedStepId, collectorName, setNodes, setEdges]);
 
   useEffect(() => {
     rebuild();
@@ -364,7 +390,7 @@ export function DagPreview({
 
   const handleNodeClick = useCallback(
     (evt: React.MouseEvent, node: Node) => {
-      if (node.id === "__start__" || node.id === "__end__" || node.id === "__collector__") {
+      if (node.id === "__start__" || node.id === "__end__") {
         return;
       }
       if (onNodeClick) {

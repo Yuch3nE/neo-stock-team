@@ -210,6 +210,7 @@ async def execute_department(
                 "department_id": department.id,
                 "step_id": step_id,
                 "final_result_preview": result_package["final_result"][:200],
+                "final_result": result_package["final_result"],
             },
         )
 

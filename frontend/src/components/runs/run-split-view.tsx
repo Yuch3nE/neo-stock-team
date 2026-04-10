@@ -14,17 +14,23 @@ interface RunSplitViewProps {
   steps: StepConfig[];
   departments: Array<{ id: string; name: string }>;
   collectorAttached?: boolean;
+  collectorName?: string;
   heightClassName?: string;
 }
 
-export function RunSplitView({ steps, departments, collectorAttached, heightClassName = "h-[calc(100vh-220px)] min-h-[600px]" }: RunSplitViewProps) {
+export function RunSplitView({ steps, departments, collectorAttached, collectorName, heightClassName = "h-[calc(100vh-220px)] min-h-[600px]" }: RunSplitViewProps) {
   const stepStatuses = useRunStore((s) => s.stepStatuses);
   const discoveredDepartments = useRunStore((s) => s.discoveredDepartments);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
 
-  // 合并 prop 传入的 departments 和 SSE 事件中发现的 departments（去重）
+  // 合并 prop 传入的 departments 和 SSE 事件中发现的 departments（去重），collector 排最前
   const allDeptIds = new Set(departments.map((d) => d.id));
-  const mergedDepartments = [...departments, ...discoveredDepartments.filter((d) => !allDeptIds.has(d.id))];
+  const merged = [...departments, ...discoveredDepartments.filter((d) => !allDeptIds.has(d.id))];
+  const mergedDepartments = merged.sort((a, b) => {
+    if (a.id === "__collector__") return -1;
+    if (b.id === "__collector__") return 1;
+    return 0;
+  });
 
   const handleNodeClick = (stepId: string) => {
     setSelectedStepId((prev) => (prev === stepId ? null : stepId));
@@ -49,7 +55,7 @@ export function RunSplitView({ steps, departments, collectorAttached, heightClas
       >
         <div className="relative w-full flex-1 overflow-hidden rounded-lg bg-muted/30" style={{ minHeight: 0 }}>
           <div className="absolute inset-0">
-            <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} collectorAttached={collectorAttached} height="100%" />
+            <DagPreview steps={steps} stepStatuses={stepStatuses} onNodeClick={handleNodeClick} selectedStepId={selectedStepId} collectorAttached={collectorAttached} collectorName={collectorName} height="100%" />
           </div>
         </div>
       </WorkspacePanel>
@@ -69,7 +75,9 @@ export function RunSplitView({ steps, departments, collectorAttached, heightClas
           />
         ) : (
           displayDepartments.map((dept) => {
-            const step = steps.find((s) => s.department === dept.id);
+            const step = dept.id === "__collector__"
+              ? steps.find((s) => s.id === "__collector__")
+              : steps.find((s) => s.department === dept.id);
             return (
               <div key={dept.id} className="min-h-[250px] flex-1 overflow-hidden rounded-md border border-border/60 bg-background">
                 <StreamingPanel departmentId={dept.id} stepId={step?.id} title={dept.name} />

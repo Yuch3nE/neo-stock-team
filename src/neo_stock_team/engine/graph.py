@@ -19,7 +19,7 @@ from neo_stock_team.engine.collector import (
     run_collector,
 )
 from neo_stock_team.engine.department import is_auto_department, make_auto_department_id, run_department
-from neo_stock_team.engine.events import DEPARTMENT_COMPLETED, DEPARTMENT_START
+from neo_stock_team.engine.events import DEPARTMENT_COMPLETED, DEPARTMENT_START, DepartmentEventEmitter
 from neo_stock_team.engine.state import RunInfo, StepRuntimeInfo, TopologyInfo, WorkflowState
 from neo_stock_team.engine.topology import (
     compute_latest_upstream_results,
@@ -317,6 +317,12 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                             "step_id": step_id,
                         },
                     )
+                # 用 DepartmentEventEmitter 包装，确保 streaming_delta 等事件携带 department_id
+                collector_emitter = (
+                    DepartmentEventEmitter(event_emitter, COLLECTOR_DEPARTMENT_ID, active_collector_config.name, step_id=step_id)
+                    if event_emitter
+                    else None
+                )
                 result_package = await run_collector(
                     collector=active_collector_config,
                     workflow_steps=workflow_step_configs,
@@ -325,7 +331,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                     step_id=step_id,
                     user_input=user_input,
                     session=session,
-                    event_emitter=event_emitter,
+                    event_emitter=collector_emitter,
                     mcp_client=mcp_client,
                 )
                 if event_emitter:
@@ -335,6 +341,7 @@ def _make_execute_fn(step_config: StepConfig) -> Any:
                             "department_id": COLLECTOR_DEPARTMENT_ID,
                             "step_id": step_id,
                             "final_result_preview": result_package["final_result"][:200],
+                            "final_result": result_package["final_result"],
                         },
                     )
             else:

@@ -16,6 +16,8 @@ export function DataAttachmentViewer({ doc }: DataAttachmentViewerProps) {
   function renderContent() {
     switch (doc.doc_type) {
       case "markdown":
+      case "final_result":
+      case "data_attachment":
         return <MarkdownRenderer content={content} />;
       case "json": {
         let parsed: unknown;
