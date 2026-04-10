@@ -160,8 +160,7 @@ function StepStreamCard({
         className="flex w-full items-start justify-between gap-3 border-b border-border/50 px-5 py-4 text-left"
       >
         <div className="min-w-0">
-          <div className="font-mono text-[10px] tracking-[0.24em] text-muted-foreground uppercase">{step.stepId}</div>
-          <div className="mt-2 truncate text-base font-semibold">{step.title}</div>
+          <div className="truncate text-base font-semibold">{step.title}</div>
           <div className="mt-1 text-xs text-muted-foreground">{step.currentPhase ? `当前阶段：${step.currentPhase}` : step.subtitle}</div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
