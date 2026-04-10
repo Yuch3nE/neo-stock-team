@@ -249,41 +249,22 @@ function buildGraphLayout(model: WorkflowCollaborationModel) {
     };
   });
 
-  // Layouted special nodes — align Y to visual midpoint of connected step nodes
+  // Layouted special nodes — use dagre's computed center Y directly
   const startPos = graph.node(START_ID);
   const endPos = graph.node(END_ID);
-
-  function computeVisualCenterY(stepIds: string[]) {
-    if (stepIds.length === 0) return 0;
-    let minTop = Infinity;
-    let maxBottom = -Infinity;
-    for (const id of stepIds) {
-      const pos = graph.node(id);
-      const step = model.steps.find((s) => s.stepId === id);
-      const h = step ? estimateNodeHeight(step) : 92;
-      const top = pos.y - h / 2;
-      const bottom = pos.y + h / 2;
-      if (top < minTop) minTop = top;
-      if (bottom > maxBottom) maxBottom = bottom;
-    }
-    return (minTop + maxBottom) / 2;
-  }
-
-  const rootCenterY = computeVisualCenterY(rootStepIds);
-  const leafCenterY = computeVisualCenterY(leafStepIds);
 
   const specialNodes: SpecialFlowNode[] = [
     {
       id: START_ID,
       type: "special",
-      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: rootCenterY - SPECIAL_NODE_HEIGHT / 2 },
+      position: { x: startPos.x - SPECIAL_NODE_WIDTH / 2, y: startPos.y - SPECIAL_NODE_HEIGHT / 2 },
       data: { label: "开始", variant: "start" },
       draggable: false,
     },
     {
       id: END_ID,
       type: "special",
-      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: leafCenterY - SPECIAL_NODE_HEIGHT / 2 },
+      position: { x: endPos.x - SPECIAL_NODE_WIDTH / 2, y: endPos.y - SPECIAL_NODE_HEIGHT / 2 },
       data: { label: "结束", variant: "end" },
       draggable: false,
     },
@@ -348,7 +329,6 @@ interface WorkflowCollaborationGraphProps {
 export function WorkflowCollaborationGraph({ model, selectedStepId, onSelectStep, height = 760 }: WorkflowCollaborationGraphProps) {
   const { resolvedTheme } = useTheme();
 
-  const nodeTypes = useMemo(() => _nodeTypes, []);
   const { nodes, edges } = useMemo(() => buildGraphLayout(model), [model]);
 
   const displayNodes = useMemo(
@@ -373,7 +353,7 @@ export function WorkflowCollaborationGraph({ model, selectedStepId, onSelectStep
         colorMode={resolvedTheme === "dark" ? "dark" : "light"}
         nodes={displayNodes}
         edges={edges}
-        nodeTypes={nodeTypes}
+        nodeTypes={_nodeTypes}
         fitView
         fitViewOptions={{ padding: 0.12 }}
         onNodeClick={(_, node) => onSelectStep?.(node.id)}
