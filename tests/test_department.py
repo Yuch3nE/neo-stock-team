@@ -567,19 +567,21 @@ async def test_standard_path_missing_manager(monkeypatch):
         name="缺少manager",
         work_mode="sequential",
         member_agent_ids=["a1", "a2"],
-        manager_agent_id=None,  # 多成员但无 manager
+        manager_agent_id=None,  # 多成员但无 manager → 直接使用协作结果
     )
     agent_configs = {
         "a1": _make_agent_config("a1"),
         "a2": _make_agent_config("a2"),
     }
 
-    with pytest.raises(ValueError, match="manager_agent_id"):
-        await execute_department(
-            department=dept,
-            step_id="step_bad",
-            agent_configs=agent_configs,
-        )
+    result = await execute_department(
+        department=dept,
+        step_id="step_bad",
+        agent_configs=agent_configs,
+    )
+    # 无 manager 时直接拼接成员输出
+    assert result["department_id"] == "bad_dept"
+    assert result["final_result"] is not None
 
 
 # --- Debate Department 集成测试 ---

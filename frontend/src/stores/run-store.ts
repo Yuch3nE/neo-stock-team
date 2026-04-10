@@ -63,6 +63,7 @@ export const useRunStore = create<RunStreamState>((set) => ({
       const displayEvent: SSEEvent = {
         ...event,
         seq: event.seq > 0 ? event.seq : counter,
+        receivedAt: Date.now(),
       };
 
       // 从事件中提取关键信息

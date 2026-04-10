@@ -20,17 +20,20 @@ export function StreamingPanel({ departmentId, stepId, title }: StreamingPanelPr
   const delta = useRunStore((s) => s.streamingDeltas[departmentId] ?? "");
   const isStreaming = useRunStore((s) => s.streamingActive[departmentId] ?? false);
   const stepStatus = useRunStore((s) => (stepId ? s.stepStatuses[stepId] : null));
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const statusMeta = getWorkspaceStatusMeta(stepStatus);
 
-  // 自动滚动到底部
+  // 自动滚动到底部：直接操作 ScrollArea viewport
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const viewport = scrollRef.current?.querySelector<HTMLElement>("[data-slot='scroll-area-viewport']");
+    if (viewport) {
+      viewport.scrollTop = viewport.scrollHeight;
+    }
   }, [delta]);
 
   return (
     <div className="flex h-full flex-col rounded-lg border">
-      <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-muted/40 px-3 py-2">
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-medium">{title ?? departmentId}</span>
           {isStreaming && <Loader2 className={statusMeta.accentClassName + " h-3 w-3 animate-spin"} />}
@@ -39,11 +42,11 @@ export function StreamingPanel({ departmentId, stepId, title }: StreamingPanelPr
           {stepStatus ? runStatusLabel(stepStatus) : "等待中"}
         </Badge>
       </div>
-      <ScrollArea className="flex-1 p-3">
+      <div ref={scrollRef} className="flex-1 overflow-hidden">
+        <ScrollArea className="h-full p-3">
         {delta ? (
           <div>
             <MarkdownRenderer content={delta} className="text-xs" />
-            <div ref={bottomRef} />
           </div>
         ) : (
           <WorkspaceEmptyState
@@ -54,6 +57,7 @@ export function StreamingPanel({ departmentId, stepId, title }: StreamingPanelPr
           />
         )}
       </ScrollArea>
+      </div>
     </div>
   );
 }

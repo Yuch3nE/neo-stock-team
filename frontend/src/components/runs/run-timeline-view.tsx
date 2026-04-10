@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useMemo } from "react";
+import { format } from "date-fns";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { useRunStore } from "@/stores/run-store";
@@ -27,16 +28,20 @@ const EVENT_LABELS: Record<string, string> = {
 };
 
 function EventRow({ event, index }: { event: SSEEvent; index: number }) {
-  const { event_type, data } = event;
+  const { event_type, data, receivedAt } = event;
 
   const label = EVENT_LABELS[event_type] ?? event_type.split(".").slice(-1)[0];
   const isStart = event_type.includes("start");
   const isEnd = event_type.includes("completed") || event_type.includes("end");
+  const isFailed = event_type.includes("failed");
 
   let badgeVariant: "default" | "secondary" | "destructive" | "outline" = "outline";
   if (isStart) badgeVariant = "secondary";
   if (isEnd) badgeVariant = "default";
-  if (event_type.includes("failed")) badgeVariant = "destructive";
+  if (isFailed) badgeVariant = "destructive";
+
+  // 时间戳
+  const timeStr = receivedAt ? format(new Date(receivedAt), "HH:mm:ss") : "";
 
   // 构建描述文本
   let description = "";
@@ -47,13 +52,19 @@ function EventRow({ event, index }: { event: SSEEvent; index: number }) {
   else if (data.step_id) description += `step: ${data.step_id as string}`;
   if (!description) description = JSON.stringify(data).slice(0, 120);
 
+  // 失败原因
+  const failureReason = isFailed ? ((data.failure_reason as string) || (data.error as string) || (data.message as string)) : null;
+
   return (
     <div className="flex items-start gap-2 border-b border-border/40 py-1.5 last:border-0">
-      <span className="w-8 flex-shrink-0 font-mono text-[10px] text-muted-foreground">#{index + 1}</span>
+      <span className="w-14 flex-shrink-0 font-mono text-[10px] text-muted-foreground">{timeStr}</span>
       <Badge variant={badgeVariant} className="h-4 shrink-0 text-[10px]">
         {label}
       </Badge>
-      <span className="text-xs break-all text-muted-foreground">{description}</span>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-xs break-all text-muted-foreground">{description}</span>
+        {failureReason && <span className="text-xs break-all text-destructive">{failureReason}</span>}
+      </div>
     </div>
   );
 }

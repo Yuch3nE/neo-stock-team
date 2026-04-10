@@ -298,11 +298,28 @@ async def _execute_standard(
         mcp_client=mcp_client,
     )
 
-    # 2. Manager 收口
+    # 2. Manager 收口（如果没有 manager，则直接使用协作结果）
     manager_id = department.manager_agent_id
     if manager_id is None:
-        msg = f"标准路径要求 manager_agent_id，Department {department.id!r}"
-        raise ValueError(msg)
+        # 无 manager：直接将协作结果（extra_context 或拼接 member 输出）作为 final_result
+        if collab_result.extra_context:
+            final_text = collab_result.extra_context
+        else:
+            final_text = "\n\n".join(
+                f"## {mo.agent_name}\n{mo.result.output}" for mo in collab_result.member_outputs if not mo.result.is_failed
+            )
+        logger.info(
+            "standard department %s: %d 成员完成, 无 manager 直接输出",
+            department.id,
+            len(collab_result.member_outputs),
+        )
+        return DepartmentResultPackage(
+            department_id=department.id,
+            step_id=step_id,
+            final_result=final_text,
+            data_attachments=list(collab_result.data_attachments) if collab_result.data_attachments else None,
+            completed_at=datetime.now(UTC).isoformat(),
+        )
 
     manager = agent_configs.get(manager_id)
     if manager is None:

@@ -483,6 +483,8 @@ export interface SSEEvent {
   seq: number;
   event_type: SSEEventType | string;
   data: Record<string, unknown>;
+  /** 前端接收时间戳（毫秒） */
+  receivedAt?: number;
 }
 
 // ---------------------- API Error ----------------------
