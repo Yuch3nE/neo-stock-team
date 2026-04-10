@@ -1,16 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { formatDistanceToNow } from "date-fns";
+import { format, formatDistanceToNow, differenceInSeconds } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRuns } from "@/hooks/use-runs";
 import { useWorkflows } from "@/hooks/use-workflows";
 import { runStatusLabel, runStatusVariant } from "@/lib/status";
-import { Eye } from "lucide-react";
+
+function formatDuration(startedAt: string | null, endedAt: string | null): string | null {
+  if (!startedAt || !endedAt) return null;
+  const secs = differenceInSeconds(new Date(endedAt), new Date(startedAt));
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  const remainSecs = secs % 60;
+  if (mins < 60) return `${mins}m ${remainSecs}s`;
+  const hrs = Math.floor(mins / 60);
+  const remainMins = mins % 60;
+  return `${hrs}h ${remainMins}m`;
+}
 
 export function RunHistoryList() {
   const { data: runs, isLoading } = useRuns();
@@ -33,41 +43,49 @@ export function RunHistoryList() {
   }
 
   return (
-    <div className="rounded-md border bg-card text-card-foreground shadow-sm">
+    <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
       <Table>
         <TableHeader>
-          <TableRow>
-            <TableHead>运行 ID</TableHead>
-              <TableHead>流程</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead>当前步骤</TableHead>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="w-[200px]">工作流</TableHead>
+            <TableHead className="w-[100px]">状态</TableHead>
+            <TableHead className="w-[100px]">耗时</TableHead>
             <TableHead>创建时间</TableHead>
-            <TableHead className="text-right">操作</TableHead>
+            <TableHead className="w-[100px] text-right">运行 ID</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {runs.map((run) => (
-            <TableRow key={run.id}>
-              <TableCell className="font-mono text-xs">{run.id.slice(0, 8)}…</TableCell>
-              <TableCell className="max-w-[160px] truncate text-sm">
-                {workflowNameMap[run.workflow_id] ?? run.workflow_id.slice(0, 8) + "…"}
-              </TableCell>
-              <TableCell>
-                <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status)}</Badge>
-              </TableCell>
-              <TableCell className="text-sm text-muted-foreground">{run.current_step_id ?? "—"}</TableCell>
-              <TableCell className="text-sm text-muted-foreground">
-                {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
-              </TableCell>
-              <TableCell className="text-right">
-                <Link href={`/runs/${run.id}`}>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" title="查看详情">
-                    <Eye className="h-3.5 w-3.5" />
-                  </Button>
-                </Link>
-              </TableCell>
-            </TableRow>
-          ))}
+          {runs.map((run) => {
+            const workflowName = workflowNameMap[run.workflow_id];
+            const duration = formatDuration(run.started_at, run.ended_at);
+            return (
+              <TableRow key={run.id} className="group cursor-pointer">
+                <TableCell>
+                  <Link href={`/runs/${run.id}`} className="block">
+                    <span className="font-medium text-sm group-hover:text-primary transition-colors">
+                      {workflowName ?? "未知工作流"}
+                    </span>
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={runStatusVariant(run.status)} className="text-[10px]">{runStatusLabel(run.status)}</Badge>
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground tabular-nums">
+                  {duration ?? "—"}
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground" title={format(new Date(run.created_at), "yyyy-MM-dd HH:mm:ss")}>
+                  {formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: zhCN })}
+                </TableCell>
+                <TableCell className="text-right">
+                  <Link href={`/runs/${run.id}`}>
+                    <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground group-hover:text-foreground transition-colors">
+                      {run.id.slice(0, 8)}
+                    </code>
+                  </Link>
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
     </div>
