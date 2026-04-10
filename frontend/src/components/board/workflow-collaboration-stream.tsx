@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CircleDashed, Bot, Brain, ChevronDown, ChevronUp, Loader2, Scale, Users } from "lucide-react";
+import { DebateTimeline } from "@/components/board/debate-timeline";
 import { MarkdownRenderer } from "@/components/reports/markdown-renderer";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -174,9 +175,13 @@ function StepStreamCard({
       </button>
 
       <div className="flex flex-col gap-3 px-4 py-4">
-        {roles.map((role) => (
-          <StreamSection key={role.key} role={role} />
-        ))}
+        {step.workMode === "debate" && step.debateMessages.length > 0 ? (
+          <DebateTimeline messages={step.debateMessages} totalRounds={step.debateTotalRounds} />
+        ) : (
+          roles.map((role) => (
+            <StreamSection key={role.key} role={role} />
+          ))
+        )}
       </div>
     </div>
   );

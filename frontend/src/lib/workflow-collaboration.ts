@@ -4,6 +4,15 @@ export type CollaborationRoleKind = "agent" | "member" | "manager" | "judge";
 export type CollaborationStatus = "pending" | "running" | "completed" | "failed";
 export type CollaborationTeam = "bull" | "bear" | null;
 
+export interface DebateMessage {
+  round: number; // -1 = final verdict
+  role: "bull" | "bear" | "judge";
+  agentName: string;
+  content: string;
+  isVerdict: boolean;
+  isStreaming: boolean;
+}
+
 export interface CollaborationRoleModel {
   key: string;
   kind: CollaborationRoleKind;
@@ -26,6 +35,8 @@ export interface WorkflowCollaborationStepModel {
   workMode: string;
   currentPhase: string | null;
   roles: CollaborationRoleModel[];
+  debateMessages: DebateMessage[];
+  debateTotalRounds: number | null;
   currentRoleKey: string | null;
   outputUpdatedAtSeq: number;
 }
@@ -291,6 +302,8 @@ function createStepModel(
       isStreaming: false,
       content: "",
     })),
+    debateMessages: [],
+    debateTotalRounds: department?.debate_rounds ?? null,
     currentRoleKey: null,
     outputUpdatedAtSeq: 0,
   };
@@ -298,6 +311,25 @@ function createStepModel(
 
 function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepModel>, departmentToStepId: Map<string, string>, events: SSEEvent[]) {
   const activeRoleKeys = new Map<string, string | null>();
+  const debateRound = new Map<string, number>(); // stepId → current round
+
+  function upsertDebateMessage(step: WorkflowCollaborationStepModel, round: number, role: DebateMessage["role"], agentName: string, isVerdict: boolean) {
+    const existing = step.debateMessages.find((m) => m.round === round && m.role === role);
+    if (existing) return existing;
+    const msg: DebateMessage = { round, role, agentName, content: "", isVerdict, isStreaming: false };
+    step.debateMessages.push(msg);
+    return msg;
+  }
+
+  function getActiveDebateMessage(step: WorkflowCollaborationStepModel) {
+    const activeKey = activeRoleKeys.get(step.stepId);
+    if (!activeKey) return null;
+    const role = step.roles.find((r) => r.key === activeKey);
+    if (!role) return null;
+    const round = debateRound.get(step.stepId) ?? 1;
+    const debateRole: DebateMessage["role"] = role.team === "bull" ? "bull" : role.team === "bear" ? "bear" : "judge";
+    return step.debateMessages.find((m) => m.round === round && m.role === debateRole) ?? null;
+  }
 
   for (const event of events) {
     const { event_type, data } = event;
@@ -325,6 +357,8 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
     }
 
     if (event_type === "debate.round_start") {
+      const round = typeof data.round === "number" ? data.round : 1;
+      debateRound.set(step.stepId, round);
       const judgeRole = step.roles.find((role) => role.kind === "judge");
       if (judgeRole?.content) {
         appendRoleContent(judgeRole, "\n\n");
@@ -345,6 +379,12 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
       if (role.content) {
         appendRoleContent(role, "\n\n");
       }
+      // Create debate message for debate steps
+      if (step.workMode === "debate" && (role.team === "bull" || role.team === "bear")) {
+        const round = debateRound.get(step.stepId) ?? 1;
+        const msg = upsertDebateMessage(step, round, role.team, role.agentName, false);
+        msg.isStreaming = true;
+      }
       continue;
     }
 
@@ -358,6 +398,17 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
       role.isStreaming = false;
       if (!role.content && typeof data.output_preview === "string") {
         role.content = data.output_preview;
+      }
+      // Finalize debate message
+      if (step.workMode === "debate" && (role.team === "bull" || role.team === "bear")) {
+        const round = debateRound.get(step.stepId) ?? 1;
+        const msg = step.debateMessages.find((m) => m.round === round && m.role === role.team);
+        if (msg) {
+          msg.isStreaming = false;
+          if (!msg.content && typeof data.output_preview === "string") {
+            msg.content = data.output_preview;
+          }
+        }
       }
       activeRoleKeys.set(step.stepId, null);
       if (step.currentRoleKey === role.key) {
@@ -405,7 +456,16 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
       }
       role.status = "running";
       role.isStreaming = true;
-      appendRoleContent(role, typeof data.delta === "string" ? data.delta : "");
+      const delta = typeof data.delta === "string" ? data.delta : "";
+      appendRoleContent(role, delta);
+      // Append to debate message
+      if (step.workMode === "debate") {
+        const debateMsg = getActiveDebateMessage(step);
+        if (debateMsg) {
+          debateMsg.content += delta;
+          debateMsg.isStreaming = true;
+        }
+      }
       step.currentRoleKey = roleKey;
       markUpdated();
       continue;
@@ -441,6 +501,15 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
       if (!role.content && typeof data.evaluation_preview === "string") {
         role.content = data.evaluation_preview;
       }
+      // Create judge round message
+      if (step.workMode === "debate") {
+        const round = typeof data.round === "number" ? data.round : (debateRound.get(step.stepId) ?? 1);
+        const msg = upsertDebateMessage(step, round, "judge", role.agentName, false);
+        msg.isStreaming = false;
+        if (!msg.content && typeof data.evaluation_preview === "string") {
+          msg.content = data.evaluation_preview;
+        }
+      }
       activeRoleKeys.set(step.stepId, null);
       step.currentRoleKey = role.key;
       markUpdated();
@@ -456,6 +525,14 @@ function applyEventsToSteps(stepModels: Map<string, WorkflowCollaborationStepMod
       role.isStreaming = false;
       if (!role.content && typeof data.verdict_preview === "string") {
         role.content = data.verdict_preview;
+      }
+      // Create verdict message
+      if (step.workMode === "debate") {
+        const msg = upsertDebateMessage(step, -1, "judge", role.agentName, true);
+        msg.isStreaming = false;
+        if (!msg.content && typeof data.verdict_preview === "string") {
+          msg.content = data.verdict_preview;
+        }
       }
       activeRoleKeys.set(step.stepId, null);
       step.currentRoleKey = role.key;
@@ -535,6 +612,8 @@ export function buildWorkflowCollaborationModel({
           order: 0,
         },
       ],
+      debateMessages: [],
+      debateTotalRounds: null,
       currentRoleKey: null,
       outputUpdatedAtSeq: 0,
     };
