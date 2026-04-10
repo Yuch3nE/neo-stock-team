@@ -101,6 +101,11 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
     return map;
   }, [collectors]);
 
+  // source_id → 名称映射表（部门 + 采集器合并）
+  const sourceNameMap = useMemo(() => {
+    return { ...deptNameMap, ...collectorNameMap } as Record<string, string>;
+  }, [deptNameMap, collectorNameMap]);
+
   const finalDoc = docs?.find((doc) => doc.doc_type === "markdown" || doc.source_type === "workflow");
   const attachments = docs?.filter((doc) => doc !== finalDoc) ?? [];
 
@@ -227,7 +232,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
               <div className="flex flex-col gap-3">
                 <h2 className="text-base font-semibold">数据附件</h2>
                 {attachments.map((doc) => (
-                  <DataAttachmentViewer key={doc.id} doc={doc} />
+                  <DataAttachmentViewer key={doc.id} doc={doc} sourceNameMap={sourceNameMap} />
                 ))}
               </div>
             </>

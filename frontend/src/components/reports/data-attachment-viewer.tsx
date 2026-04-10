@@ -6,11 +6,27 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { MarkdownRenderer } from "./markdown-renderer";
 import type { ResultDocResponse } from "@/types/api";
 
+const SOURCE_TYPE_LABELS: Record<string, string> = {
+  department: "部门",
+  collector: "采集器",
+  workflow: "工作流",
+};
+
+const DOC_TYPE_LABELS: Record<string, string> = {
+  final_result: "最终结果",
+  data_attachment: "数据附件",
+  markdown: "Markdown",
+  json: "JSON",
+  table: "表格",
+};
+
 interface DataAttachmentViewerProps {
   doc: ResultDocResponse;
+  /** source_id → 显示名称 的映射表 */
+  sourceNameMap?: Record<string, string>;
 }
 
-export function DataAttachmentViewer({ doc }: DataAttachmentViewerProps) {
+export function DataAttachmentViewer({ doc, sourceNameMap }: DataAttachmentViewerProps) {
   const content = doc.content;
 
   function renderContent() {
@@ -40,16 +56,20 @@ export function DataAttachmentViewer({ doc }: DataAttachmentViewerProps) {
     }
   }
 
+  const sourceName = sourceNameMap?.[doc.source_id] ?? doc.source_id;
+  const sourceTypeLabel = SOURCE_TYPE_LABELS[doc.source_type] ?? doc.source_type;
+  const docTypeLabel = DOC_TYPE_LABELS[doc.doc_type] ?? doc.doc_type;
+
   return (
     <Card>
       <CardHeader className="pb-2">
         <div className="flex items-center gap-2">
-          <CardTitle className="text-sm">{doc.title ?? doc.source_id}</CardTitle>
+          <CardTitle className="text-sm">{doc.title ?? sourceName}</CardTitle>
           <Badge variant="outline" className="text-[10px]">
-            {doc.doc_type}
+            {docTypeLabel}
           </Badge>
           <Badge variant="secondary" className="text-[10px]">
-            {doc.source_type}
+            {sourceTypeLabel} · {sourceName}
           </Badge>
         </div>
         {doc.summary && <p className="text-xs text-muted-foreground">{doc.summary}</p>}
