@@ -90,6 +90,7 @@ def _make_mock_run_department(step_contents: dict[str, str] | None = None):
         session: AsyncSession,
         event_emitter=None,
         mcp_client=None,
+        workflow_started_at: str | None = None,
     ) -> DepartmentResultPackage:
         content = (step_contents or {}).get(
             step_id,
