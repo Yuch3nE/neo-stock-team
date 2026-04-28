@@ -74,3 +74,5 @@ logs/
 *.db-journal
 *.db-shm
 *.db-wal
+
+docs/TradingAgents-AShare
